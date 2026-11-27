@@ -16,6 +16,7 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
 * [Compiling Normal C to Optrich WAT](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition.
+* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Options for compiling Rust, C++, Zig, and Go to `optrich-vm-03` (LLVM IR long-term path vs. `wasm32` linear-memory-in-a-handle translator).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the custom C-to-WAT compiler.
 
 ## Status
