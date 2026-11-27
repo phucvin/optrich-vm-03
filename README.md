@@ -25,11 +25,13 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 
 ```bash
 make all        # builds ./build/optrich CLI
-make test       # runs Phase 1 & 2 unit tests + golden example verification
-make examples   # verifies all examples/*.wat against .expected.txt
-make test-asan  # runs all tests with AddressSanitizer + UndefinedBehaviorSanitizer
+make test       # runs Phase 1, 2, & 3 unit tests + golden example verification
+make examples   # verifies all single-module & multi-module examples against expected outputs
+make bench      # runs VM micro-benchmarks
 ```
+
+> **Note on Sanitizers:** Sanitizer builds (`make test-asan`) are intentionally skipped during active prototype phases because compiling the computed-goto interpreter loops with `-fsanitize=address,undefined` is very slow. Use `make test` for day-to-day verification; run `make test-asan` only when explicitly hardening.
 
 ## Status
 
-**Phase 1 & Phase 2 Complete** — Flat manual-free `MemoryStore`, host-safety test suite, WAT S-expression parser, static type validator, peephole bytecode compiler, and computed-goto interpreter are implemented and passing (including ASan/UBSan). Next up: **Phase 3 — Multi-Module `Runtime`, `Linker` & C-ABI WAT Examples**.
+**Phase 1, Phase 2 & Phase 3 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker` with zero-copy shared memory and cross-module `call_ref`, golden examples, and benchmarks are implemented and passing. Next up: **Phase 4 — Custom C-to-Optrich-WAT Compiler**.

@@ -1,14 +1,25 @@
 #include "optrich/compiler.hpp"
-#include "optrich/vm.hpp"
+#include "optrich/runtime.hpp"
 
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace optrich;
+
+static std::string readTextFile(const std::string& path) {
+    std::ifstream in(path);
+    if (!in) {
+        throw std::runtime_error("cannot open file '" + path + "'");
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
 
 static void printTypedValue(const TypedValue& tv) {
     switch (tv.type) {
@@ -21,44 +32,35 @@ static void printTypedValue(const TypedValue& tv) {
     }
 }
 
-static ImportMap makeDefaultHostImports() {
-    ImportMap imports;
-    imports.add("env", "print_i32", [](MemoryStore&, const std::vector<TypedValue>& args) {
-        std::cout << args[0].val.i32 << "\n";
-        return std::vector<TypedValue>{};
-    });
-    imports.add("env", "print_i64", [](MemoryStore&, const std::vector<TypedValue>& args) {
-        std::cout << args[0].val.i64 << "\n";
-        return std::vector<TypedValue>{};
-    });
-    imports.add("env", "print_f64", [](MemoryStore&, const std::vector<TypedValue>& args) {
-        std::cout << args[0].val.f64 << "\n";
-        return std::vector<TypedValue>{};
-    });
-    imports.add("env", "print_str", [](MemoryStore& mem, const std::vector<TypedValue>& args) {
-        HandleId h = args[0].val.handle;
-        uint32_t off = args[1].val.u32;
-        uint32_t len = args[2].val.u32;
-        std::string s(len, '\0');
-        if (len > 0) {
-            mem.readBytes(h, off, s.data(), len);
-        }
-        std::cout << s << "\n";
-        return std::vector<TypedValue>{};
-    });
-    return imports;
-}
-
 static void printUsage() {
-    std::cerr << "Usage: optrich [--mem-stats] <file.wat> [export_name [args...]]\n";
+    std::cerr
+        << "Usage: optrich [options] <file.wat> [export_name [args...]]\n"
+        << "Options:\n"
+        << "  --link <name>=<file.wat>  Link a dependency module before <file.wat> (repeatable)\n"
+        << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
 }
 
 int main(int argc, char** argv) {
+    std::vector<std::pair<std::string, std::string>> linkedMods;
     bool showMemStats = false;
+
     int argi = 1;
     while (argi < argc) {
         std::string a = argv[argi];
-        if (a == "--mem-stats") {
+        if (a == "--link") {
+            if (argi + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            std::string spec = argv[++argi];
+            size_t eq = spec.find('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
+                std::cerr << "Error: --link expects <name>=<file.wat>, got '" << spec << "'\n";
+                return 1;
+            }
+            linkedMods.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
+            ++argi;
+        } else if (a == "--mem-stats") {
             showMemStats = true;
             ++argi;
         } else if (a == "-h" || a == "--help") {
@@ -74,22 +76,19 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::string filePath = argv[argi++];
+    std::string mainPath   = argv[argi++];
     std::string exportName = (argi < argc) ? argv[argi++] : "main";
 
-    std::ifstream in(filePath);
-    if (!in) {
-        std::cerr << "Error: cannot open file '" << filePath << "'\n";
-        return 1;
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-
     try {
-        CompiledModule mod = compileWat(ss.str());
-        MemoryStore mem;
-        ImportMap imports = makeDefaultHostImports();
-        ModuleInstance inst(mem, mod, imports);
+        Runtime rt;
+        rt.registerDefaultHostFuncs(std::cout);
+
+        for (const auto& [name, path] : linkedMods) {
+            rt.instantiateWat(name, readTextFile(path));
+        }
+
+        LinkedInstance& mainInst = rt.instantiateWat("__main__", readTextFile(mainPath));
+        const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);
         if (it == mod.exportedFuncs.end()) {
@@ -127,7 +126,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        auto results = inst.invoke(exportName, args);
+        auto results = mainInst.invoke(exportName, args);
         for (size_t i = 0; i < results.size(); ++i) {
             if (i > 0) std::cout << " ";
             printTypedValue(results[i]);
@@ -135,8 +134,8 @@ int main(int argc, char** argv) {
         if (!results.empty()) std::cout << "\n";
 
         if (showMemStats) {
-            std::cout << "[mem] live_blocks=" << mem.liveBlockCount()
-                      << " live_bytes=" << mem.liveBytes() << "\n";
+            std::cout << "[mem] live_blocks=" << rt.memory().liveBlockCount()
+                      << " live_bytes=" << rt.memory().liveBytes() << "\n";
         }
         return 0;
     } catch (const CompileError& e) {
@@ -145,5 +144,8 @@ int main(int argc, char** argv) {
     } catch (const TrapError& e) {
         std::cerr << "TrapError: " << e.what() << "\n";
         return 3;
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
+        return 1;
     }
 }

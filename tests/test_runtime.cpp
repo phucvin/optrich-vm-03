@@ -1,0 +1,311 @@
+#include "optrich/runtime.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace optrich;
+
+static int gPassed = 0;
+
+#define EXPECT_TRUE(cond)                                                          \
+    do {                                                                           \
+        if (!(cond)) {                                                             \
+            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__                    \
+                      << " expected true: " #cond "\n";                            \
+            std::exit(1);                                                          \
+        }                                                                          \
+    } while (0)
+
+#define EXPECT_EQ(a, b)                                                            \
+    do {                                                                           \
+        auto _va = (a);                                                            \
+        auto _vb = (b);                                                            \
+        if (!(_va == _vb)) {                                                       \
+            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__                    \
+                      << " expected " #a " == " #b "\n";                           \
+            std::exit(1);                                                          \
+        }                                                                          \
+    } while (0)
+
+#define EXPECT_TRAP(expr)                                                          \
+    do {                                                                           \
+        bool _trapped = false;                                                     \
+        try {                                                                      \
+            (void)(expr);                                                          \
+        } catch (const TrapError&) {                                               \
+            _trapped = true;                                                       \
+        }                                                                          \
+        if (!_trapped) {                                                           \
+            std::cerr << "FAIL " << __FILE__ << ":" << __LINE__                    \
+                      << " expected TrapError for: " #expr "\n";                   \
+            std::exit(1);                                                          \
+        }                                                                          \
+    } while (0)
+
+#define RUN_TEST(fn)                                                               \
+    do {                                                                           \
+        fn();                                                                      \
+        ++gPassed;                                                                 \
+    } while (0)
+
+static void testZeroCopyCrossModulePipeline() {
+    const char* producerWat = R"(
+    (module
+      ;; Allocates an array of n i32s: [10, 20, 30, ...] and returns (handle, offset, count)
+      (func (export "make_seq") (param $n i32) (result handle i32 i32)
+        (local $h handle)
+        (local $i i32)
+        (local.set $h (mem.alloc (i32.mul (local.get $n) (i32.const 4))))
+        (loop $fill
+          (if (i32.lt_s (local.get $i) (local.get $n))
+            (then
+              (mem.write_i32 (local.get $h) (i32.mul (local.get $i) (i32.const 4))
+                (i32.mul (i32.add (local.get $i) (i32.const 1)) (i32.const 10)))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $fill))))
+        (local.get $h)
+        (i32.const 0)
+        (local.get $n))
+    )
+    )";
+
+    const char* transformWat = R"(
+    (module
+      ;; Doubles elements in-place on a caller-owned slice (zero-copy!)
+      (func (export "scale_in_place") (param $h handle) (param $off i32) (param $count i32) (param $factor i32)
+        (local $i i32)
+        (local $pos i32)
+        (loop $lp
+          (if (i32.lt_s (local.get $i) (local.get $count))
+            (then
+              (local.set $pos (i32.add (local.get $off) (i32.mul (local.get $i) (i32.const 4))))
+              (mem.write_i32 (local.get $h) (local.get $pos)
+                (i32.mul (mem.read_i32 (local.get $h) (local.get $pos)) (local.get $factor)))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $lp)))))
+    )
+    )";
+
+    const char* consumerWat = R"(
+    (module
+      (import "producer" "make_seq" (func $make_seq (param i32) (result handle i32 i32)))
+      (import "transform" "scale_in_place" (func $scale (param handle i32 i32 i32)))
+
+      (func (export "run") (param $n i32) (result i32)
+        (local $h handle)
+        (local $off i32)
+        (local $cnt i32)
+        (local $i i32)
+        (local $sum i32)
+
+        (call $make_seq (local.get $n))
+        (local.set $cnt) (local.set $off) (local.set $h)
+
+        ;; Scale in place by 3 in another module
+        (call $scale (local.get $h) (local.get $off) (local.get $cnt) (i32.const 3))
+
+        ;; Sum in consumer
+        (loop $acc
+          (if (i32.lt_s (local.get $i) (local.get $cnt))
+            (then
+              (local.set $sum
+                (i32.add (local.get $sum)
+                  (mem.read_i32 (local.get $h)
+                    (i32.add (local.get $off) (i32.mul (local.get $i) (i32.const 4))))))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $acc))))
+
+        (mem.free (local.get $h))
+        (local.get $sum))
+    )
+    )";
+
+    Runtime rt;
+    rt.instantiateWat("producer", producerWat);
+    rt.instantiateWat("transform", transformWat);
+    rt.instantiateWat("consumer", consumerWat);
+
+    // [10, 20, 30, 40, 50] * 3 = [30, 60, 90, 120, 150] => sum = 450
+    auto res = rt.invoke("consumer", "run", {TypedValue::i32(5)});
+    EXPECT_EQ(res[0].val.i32, 450);
+    EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
+}
+
+static void testCrossModuleCallRefAndModuleIsolation() {
+    // Module A has its own mutable global $bias and static (data ...),
+    // and passes a funcref callback + struct handle to Module B.
+    const char* modAWat = R"(
+    (module
+      (type $cb (func (param i32) (result i32)))
+      (import "runner" "apply_twice" (func $apply_twice (param handle i32) (result i32)))
+
+      (global $bias (mut i32) (i32.const 100))
+      (data $tag "MODA")
+
+      (func $add_bias (type $cb) (param $x i32) (result i32)
+        ;; Accesses Module A's own global and data segment even when called via call_ref from Module B!
+        (global.set $bias (i32.add (global.get $bias) (i32.const 1)))
+        (i32.add (local.get $x)
+          (i32.add (global.get $bias)
+                   (mem.read_u8 (mem.data $tag) (i32.const 0))))) ;; 'M' = 77
+
+      (func (export "run") (result i32)
+        (local $ctx handle)
+        (local $res i32)
+        ;; Store funcref inside a shared flat block and pass to runner module
+        (local.set $ctx (mem.alloc (i32.const 4)))
+        (mem.write_func (local.get $ctx) (i32.const 0) (ref.func $add_bias))
+        (local.set $res (call $apply_twice (local.get $ctx) (i32.const 10)))
+        (mem.free (local.get $ctx))
+        (local.get $res))
+
+      (func (export "get_bias") (result i32)
+        (global.get $bias))
+    )
+    )";
+
+    const char* runnerWat = R"(
+    (module
+      (type $cb (func (param i32) (result i32)))
+      (global $bias (mut i32) (i32.const 9999)) ;; Different module's global with same name
+
+      (func (export "apply_twice") (param $ctx handle) (param $x i32) (result i32)
+        (local $fn funcref)
+        (local.set $fn (mem.read_func (local.get $ctx) (i32.const 0)))
+        (call_ref (type $cb)
+          (call_ref (type $cb) (local.get $x) (local.get $fn))
+          (local.get $fn)))
+    )
+    )";
+
+    Runtime rt;
+    rt.instantiateWat("runner", runnerWat);
+    rt.instantiateWat("modA", modAWat);
+
+    // Call 1: bias becomes 101, returns 10 + 101 + 77 = 188
+    // Call 2: bias becomes 102, returns 188 + 102 + 77 = 367
+    EXPECT_EQ(rt.invoke("modA", "run")[0].val.i32, 367);
+    EXPECT_EQ(rt.invoke("modA", "get_bias")[0].val.i32, 102);
+}
+
+static void testCrossModuleReallocAndHostFuncRef() {
+    const char* vecWat = R"(
+    (module
+      ;; Dynamic i32 array: header block { data_h: handle (0), len: i32 (4), cap: i32 (8) }
+      (func (export "vec_new") (result handle)
+        (local $v handle)
+        (local.set $v (mem.alloc (i32.const 12)))
+        (mem.write_handle (local.get $v) (i32.const 0) (mem.alloc (i32.const 8))) ;; cap = 2
+        (mem.write_i32    (local.get $v) (i32.const 4) (i32.const 0))
+        (mem.write_i32    (local.get $v) (i32.const 8) (i32.const 2))
+        (local.get $v))
+
+      (func (export "vec_push") (param $v handle) (param $val i32)
+        (local $data handle)
+        (local $len i32)
+        (local $cap i32)
+        (local.set $data (mem.read_handle (local.get $v) (i32.const 0)))
+        (local.set $len  (mem.read_i32    (local.get $v) (i32.const 4)))
+        (local.set $cap  (mem.read_i32    (local.get $v) (i32.const 8)))
+        (if (i32.eq (local.get $len) (local.get $cap))
+          (then
+            (local.set $cap (i32.mul (local.get $cap) (i32.const 2)))
+            (local.set $data (mem.realloc (local.get $data) (i32.mul (local.get $cap) (i32.const 4))))
+            (mem.write_handle (local.get $v) (i32.const 0) (local.get $data))
+            (mem.write_i32    (local.get $v) (i32.const 8) (local.get $cap))))
+        (mem.write_i32 (local.get $data) (i32.mul (local.get $len) (i32.const 4)) (local.get $val))
+        (mem.write_i32 (local.get $v) (i32.const 4) (i32.add (local.get $len) (i32.const 1))))
+
+      (func (export "vec_free") (param $v handle)
+        (mem.free (mem.read_handle (local.get $v) (i32.const 0)))
+        (mem.free (local.get $v)))
+    )
+    )";
+
+    const char* appWat = R"(
+    (module
+      (import "vec" "vec_new"  (func $vec_new  (result handle)))
+      (import "vec" "vec_push" (func $vec_push (param handle i32)))
+      (import "vec" "vec_free" (func $vec_free (param handle)))
+
+      (func (export "main") (result i32)
+        (local $v handle)
+        (local $data handle)
+        (local $i i32)
+        (local $sum i32)
+        (local.set $v (call $vec_new))
+        ;; Push 1..10 (triggers multiple mem.reallocs in vec module)
+        (loop $push
+          (if (i32.lt_s (local.get $i) (i32.const 10))
+            (then
+              (call $vec_push (local.get $v) (i32.add (local.get $i) (i32.const 1)))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $push))))
+        ;; Read directly from vec's backing buffer in app module (zero-copy!)
+        (local.set $data (mem.read_handle (local.get $v) (i32.const 0)))
+        (local.set $i (i32.const 0))
+        (loop $acc
+          (if (i32.lt_s (local.get $i) (i32.const 10))
+            (then
+              (local.set $sum (i32.add (local.get $sum)
+                (mem.read_i32 (local.get $data) (i32.mul (local.get $i) (i32.const 4)))))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (br $acc))))
+        (call $vec_free (local.get $v))
+        (local.get $sum))
+    )
+    )";
+
+    Runtime rt;
+    rt.instantiateWat("vec", vecWat);
+    rt.instantiateWat("app", appWat);
+
+    EXPECT_EQ(rt.invoke("app", "main")[0].val.i32, 55);
+    EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
+}
+
+static void testLinkerNegativeChecks() {
+    Runtime rt;
+    rt.instantiateWat("lib", R"(
+      (module
+        (func (export "foo") (param i32) (result i32) (local.get 0)))
+    )");
+
+    // Unresolved import traps
+    EXPECT_TRAP(rt.instantiateWat("bad1", R"(
+      (module
+        (import "lib" "missing" (func (param i32) (result i32))))
+    )"));
+
+    // Signature mismatch traps
+    EXPECT_TRAP(rt.instantiateWat("bad2", R"(
+      (module
+        (import "lib" "foo" (func (param i64) (result i64))))
+    )"));
+
+    // Duplicate module name traps
+    EXPECT_TRAP(rt.instantiateWat("lib", R"((module))"));
+
+    // Cross-module call_ref signature mismatch traps
+    rt.instantiateWat("caller", R"(
+      (module
+        (type $wrong (func (param i32 i32) (result i32)))
+        (import "lib" "foo" (func $foo (param i32) (result i32)))
+        (func (export "bad_call_ref") (result i32)
+          (call_ref (type $wrong) (i32.const 1) (i32.const 2) (ref.func $foo))))
+    )");
+    EXPECT_TRAP(rt.invoke("caller", "bad_call_ref"));
+}
+
+int main() {
+    RUN_TEST(testZeroCopyCrossModulePipeline);
+    RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
+    RUN_TEST(testCrossModuleReallocAndHostFuncRef);
+    RUN_TEST(testLinkerNegativeChecks);
+
+    std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
+    return 0;
+}

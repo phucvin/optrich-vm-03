@@ -1,0 +1,128 @@
+#pragma once
+
+#include "optrich/bytecode.hpp"
+#include "optrich/compiler.hpp"
+#include "optrich/memory_store.hpp"
+#include "optrich/types.hpp"
+#include "optrich/vm.hpp"
+
+#include <iosfwd>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace optrich {
+
+class Runtime;
+
+// A linked module instance hosted inside a multi-module Runtime.
+// Shares MemoryStore, call stack, and flat FuncRef table with sibling instances.
+class LinkedInstance {
+public:
+    std::vector<TypedValue> invoke(std::string_view exportName,
+                                   const std::vector<TypedValue>& args = {});
+    TypedValue getGlobal(std::string_view exportName) const;
+    HandleId   dataHandle(uint32_t dataIdx) const { return dataHandles_.at(dataIdx); }
+    FuncRef    exportedFuncRef(std::string_view exportName) const;
+
+    const std::string&    name() const noexcept   { return name_; }
+    const CompiledModule& module() const noexcept { return *mod_; }
+
+private:
+    friend class Runtime;
+
+    std::string                  name_;
+    Runtime*                     rt_ = nullptr;
+    const CompiledModule*        mod_ = nullptr;
+    std::vector<Slot>            globals_;
+    std::vector<HandleId>        dataHandles_;
+    // Maps module-local function index [0..totalFuncCount) -> global runtime FuncRef (1-based)
+    std::vector<FuncRef>         funcRefs_;
+    // Maps import index [0..imports.size()) -> global runtime FuncRef (1-based)
+    std::vector<FuncRef>         importTargets_;
+};
+
+// Unified multi-module Runtime + Linker sharing one MemoryStore and one flat FuncRef registry.
+class Runtime {
+public:
+    static constexpr size_t kDefaultStackSlots = 65536;
+    static constexpr size_t kMaxCallDepth      = 4096;
+
+    explicit Runtime(uint32_t maxBlockSize = MemoryStore::kDefaultMaxBlockSize);
+
+    // Linker: register a host function callable via (import "mod" "field" ...) or call_ref.
+    FuncRef registerHostFunc(std::string_view modName,
+                             std::string_view fieldName,
+                             FuncType sig,
+                             HostFunc fn);
+
+    // Register standard env.print_* host helpers (print_i32, print_i64, print_f64, print_str).
+    void registerDefaultHostFuncs(std::ostream& out);
+
+    // Compile and instantiate a WAT module, linking its imports and exporting its symbols under `name`.
+    LinkedInstance& instantiateWat(std::string_view name,
+                                   std::string_view watSrc,
+                                   CompileOptions opts = {});
+
+    // Instantiate an already-compiled module under `name`.
+    LinkedInstance& instantiate(std::string_view name, CompiledModule mod);
+
+    // Lookup an instantiated module by name.
+    LinkedInstance& instance(std::string_view name);
+
+    // Invoke an exported function on a named module.
+    std::vector<TypedValue> invoke(std::string_view modName,
+                                   std::string_view exportName,
+                                   const std::vector<TypedValue>& args = {});
+
+    // Invoke any runtime FuncRef directly.
+    std::vector<TypedValue> invokeFuncRef(FuncRef fref,
+                                          const std::vector<TypedValue>& args = {});
+
+    MemoryStore& memory() noexcept { return mem_; }
+    const MemoryStore& memory() const noexcept { return mem_; }
+
+private:
+    friend class LinkedInstance;
+
+    struct FuncEntry {
+        enum class Kind : uint8_t { Null, Guest, Host };
+        Kind            kind = Kind::Null;
+        FuncType        sig;
+        LinkedInstance* inst = nullptr;
+        uint32_t        definedFuncIdx = 0;
+        HostFunc        hostFn;
+    };
+
+    struct CallFrame {
+        LinkedInstance*     inst   = nullptr;
+        const CompiledFunc* fn     = nullptr;
+        const Instr*        pc     = nullptr;
+        Slot*               locals = nullptr;
+    };
+
+    FuncRef addGuestFunc(LinkedInstance* inst, uint32_t definedFuncIdx, const FuncType& sig);
+    void    callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd);
+    void    executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
+
+    MemoryStore mem_;
+
+    // Flat runtime FuncRef table (index 0 = null sentinel; valid FuncRefs are 1..N)
+    std::vector<FuncEntry> funcTable_;
+
+    // Linker symbol table: "module.field" -> FuncRef
+    std::unordered_map<std::string, FuncRef> linkedFuncs_;
+
+    // Owned modules and instances (stable addresses via unique_ptr)
+    std::vector<std::unique_ptr<CompiledModule>> modules_;
+    std::vector<std::unique_ptr<LinkedInstance>> instances_;
+    std::unordered_map<std::string, LinkedInstance*> instancesByName_;
+
+    // Shared flat operand/local stack and flat call frame stack
+    std::vector<Slot>      stack_;
+    std::vector<CallFrame> frames_;
+};
+
+} // namespace optrich

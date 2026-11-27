@@ -3,10 +3,10 @@ CXXFLAGS    := -std=c++20 -O3 -Wall -Wextra -Wpedantic -Iinclude
 DEBUG_FLAGS := -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Iinclude
 
 BUILD_DIR := build
-CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/vm.cpp
+CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/vm.cpp src/runtime.cpp
 CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 
-.PHONY: all test test-phase1 test-phase2 examples test-asan clean
+.PHONY: all test test-phase1 test-phase2 test-phase3 examples bench test-asan clean
 
 all: $(BUILD_DIR)/optrich
 
@@ -25,16 +25,25 @@ $(BUILD_DIR)/test_memory_store: tests/test_memory_store.cpp $(BUILD_DIR)/memory_
 $(BUILD_DIR)/test_wat_vm: tests/test_wat_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+$(BUILD_DIR)/test_runtime: tests/test_runtime.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
 test-phase1: $(BUILD_DIR)/test_memory_store
 	./$(BUILD_DIR)/test_memory_store
 
 test-phase2: $(BUILD_DIR)/test_wat_vm
 	./$(BUILD_DIR)/test_wat_vm
 
-test: test-phase1 test-phase2 examples
+test-phase3: $(BUILD_DIR)/test_runtime
+	./$(BUILD_DIR)/test_runtime
+
+test: test-phase1 test-phase2 test-phase3 examples
 
 examples: $(BUILD_DIR)/optrich
-	@echo "=== Verifying examples against .expected.txt ==="
+	@echo "=== Verifying single-module examples against .expected.txt ==="
 	@for f in examples/*.wat; do \
 		exp="$${f%.wat}.expected.txt"; \
 		if [ ! -f "$$exp" ]; then continue; fi; \
@@ -54,12 +63,31 @@ examples: $(BUILD_DIR)/optrich
 				;; \
 		esac; \
 	done
+	@echo "=== Verifying multi-module examples against expected.txt ==="
+	@for m in examples/*/modules.txt; do \
+		dir=$$(dirname "$$m"); \
+		exp="$$dir/expected.txt"; \
+		links=""; \
+		while IFS= read -r line; do \
+			[ -z "$$line" ] && continue; \
+			name="$${line%%=*}"; \
+			file="$${line#*=}"; \
+			links="$$links --link $$name=$$dir/$$file"; \
+		done < "$$m"; \
+		./$(BUILD_DIR)/optrich $$links "$$dir/main.wat" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
+		echo "PASS $$dir"; \
+	done
+
+bench: $(BUILD_DIR)/bench_vm
+	./$(BUILD_DIR)/bench_vm
 
 test-asan: | $(BUILD_DIR)
 	$(CXX) $(DEBUG_FLAGS) tests/test_memory_store.cpp src/memory_store.cpp -o $(BUILD_DIR)/test_memory_store_asan
 	./$(BUILD_DIR)/test_memory_store_asan
 	$(CXX) $(DEBUG_FLAGS) tests/test_wat_vm.cpp $(CORE_SRCS) -o $(BUILD_DIR)/test_wat_vm_asan
 	./$(BUILD_DIR)/test_wat_vm_asan
+	$(CXX) $(DEBUG_FLAGS) tests/test_runtime.cpp $(CORE_SRCS) -o $(BUILD_DIR)/test_runtime_asan
+	./$(BUILD_DIR)/test_runtime_asan
 
 clean:
 	rm -rf $(BUILD_DIR)

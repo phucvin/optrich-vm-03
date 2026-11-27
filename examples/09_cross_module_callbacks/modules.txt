@@ -1,0 +1,2 @@
+math_ops=math_ops.wat
+runner=runner.wat
