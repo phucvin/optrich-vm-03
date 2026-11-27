@@ -1074,6 +1074,14 @@ private:
             {"i64.trunc_f32_u",     {Op::I64TruncF32U, 1, ValType::F32, ValType::I64}},
             {"i64.trunc_f64_s",     {Op::I64TruncF64S, 1, ValType::F64, ValType::I64}},
             {"i64.trunc_f64_u",     {Op::I64TruncF64U, 1, ValType::F64, ValType::I64}},
+            {"i32.trunc_sat_f32_s", {Op::I32TruncSatF32S, 1, ValType::F32, ValType::I32}},
+            {"i32.trunc_sat_f32_u", {Op::I32TruncSatF32U, 1, ValType::F32, ValType::I32}},
+            {"i32.trunc_sat_f64_s", {Op::I32TruncSatF64S, 1, ValType::F64, ValType::I32}},
+            {"i32.trunc_sat_f64_u", {Op::I32TruncSatF64U, 1, ValType::F64, ValType::I32}},
+            {"i64.trunc_sat_f32_s", {Op::I64TruncSatF32S, 1, ValType::F32, ValType::I64}},
+            {"i64.trunc_sat_f32_u", {Op::I64TruncSatF32U, 1, ValType::F32, ValType::I64}},
+            {"i64.trunc_sat_f64_s", {Op::I64TruncSatF64S, 1, ValType::F64, ValType::I64}},
+            {"i64.trunc_sat_f64_u", {Op::I64TruncSatF64U, 1, ValType::F64, ValType::I64}},
             {"f32.convert_i32_s",   {Op::F32ConvertI32S, 1, ValType::I32, ValType::F32}},
             {"f32.convert_i32_u",   {Op::F32ConvertI32U, 1, ValType::I32, ValType::F32}},
             {"f32.convert_i64_s",   {Op::F32ConvertI64S, 1, ValType::I64, ValType::F32}},
@@ -1088,6 +1096,10 @@ private:
             {"i64.reinterpret_f64", {Op::I64ReinterpretF64, 1, ValType::F64, ValType::I64}},
             {"f32.reinterpret_i32", {Op::F32ReinterpretI32, 1, ValType::I32, ValType::F32}},
             {"f64.reinterpret_i64", {Op::F64ReinterpretI64, 1, ValType::I64, ValType::F64}},
+            {"handle.to_i32",       {Op::HandleToI32, 1, ValType::Handle, ValType::I32}},
+            {"handle.from_i32",     {Op::HandleFromI32, 1, ValType::I32, ValType::Handle}},
+            {"funcref.to_i32",      {Op::FuncRefToI32, 1, ValType::FuncRef, ValType::I32}},
+            {"funcref.from_i32",    {Op::FuncRefFromI32, 1, ValType::I32, ValType::FuncRef}},
         };
 
         auto it = kNumericOps.find(op);

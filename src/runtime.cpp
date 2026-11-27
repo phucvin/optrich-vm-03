@@ -51,6 +51,29 @@ Int wasmTrunc(F v) {
     }
 }
 
+template <typename Int, typename F>
+Int wasmTruncSat(F v) {
+    if (std::isnan(v)) return 0;
+    F t = std::trunc(v);
+    if constexpr (std::is_same_v<Int, int32_t>) {
+        if (t <= -2147483648.0) return std::numeric_limits<int32_t>::min();
+        if (t >= 2147483648.0)  return std::numeric_limits<int32_t>::max();
+        return static_cast<int32_t>(t);
+    } else if constexpr (std::is_same_v<Int, uint32_t>) {
+        if (t <= 0.0)          return 0;
+        if (t >= 4294967296.0) return std::numeric_limits<uint32_t>::max();
+        return static_cast<uint32_t>(t);
+    } else if constexpr (std::is_same_v<Int, int64_t>) {
+        if (t <= -9223372036854775808.0) return std::numeric_limits<int64_t>::min();
+        if (t >= 9223372036854775808.0)  return std::numeric_limits<int64_t>::max();
+        return static_cast<int64_t>(t);
+    } else {
+        if (t <= 0.0)                    return 0;
+        if (t >= 18446744073709551616.0) return std::numeric_limits<uint64_t>::max();
+        return static_cast<uint64_t>(t);
+    }
+}
+
 std::string linkKey(std::string_view mod, std::string_view field) {
     return std::string(mod) + "." + std::string(field);
 }
@@ -139,6 +162,67 @@ void Runtime::registerDefaultHostFuncs(std::ostream& out) {
                          std::string s(len, '\0');
                          if (len > 0) mem.readBytes(h, off, s.data(), len);
                          out << s << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+}
+
+void Runtime::registerTraceHostFuncs(std::ostream& out) {
+    auto readStr = [](MemoryStore& mem, HandleId h, uint32_t off, uint32_t len) {
+        std::string s(len, '\0');
+        if (len > 0) mem.readBytes(h, off, s.data(), len);
+        return s;
+    };
+
+    registerHostFunc("host", "trace_i32",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32, ValType::I32}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         out << label << ": " << args[3].val.i32 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "trace_i64",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32, ValType::I64}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         out << label << ": " << args[3].val.i64 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "trace_f64",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32, ValType::F64}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         out << label << ": " << args[3].val.f64 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "trace_str",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32,
+                               ValType::Handle, ValType::I32, ValType::I32}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         std::string val   = readStr(mem, args[3].val.handle, args[4].val.u32, args[5].val.u32);
+                         out << label << ": \"" << val << "\"\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "trace_handle",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32,
+                               ValType::Handle, ValType::I32}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         HandleId h        = args[3].val.handle;
+                         uint32_t off      = args[4].val.u32;
+                         if (h == kNullHandle) {
+                             out << label << ": null off=" << off << "\n";
+                         } else {
+                             out << label << ": h=" << h << " off=" << off
+                                 << " len=" << mem.byteLen(h) << "\n";
+                         }
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "trace_mem_stats",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
+                         out << label << ": live_blocks=" << mem.liveBlockCount() << "\n";
                          return std::vector<TypedValue>{};
                      });
 }
@@ -426,11 +510,14 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_I64Extend8S, &&L_I64Extend16S, &&L_I64Extend32S,
         &&L_I32TruncF32S, &&L_I32TruncF32U, &&L_I32TruncF64S, &&L_I32TruncF64U,
         &&L_I64TruncF32S, &&L_I64TruncF32U, &&L_I64TruncF64S, &&L_I64TruncF64U,
+        &&L_I32TruncSatF32S, &&L_I32TruncSatF32U, &&L_I32TruncSatF64S, &&L_I32TruncSatF64U,
+        &&L_I64TruncSatF32S, &&L_I64TruncSatF32U, &&L_I64TruncSatF64S, &&L_I64TruncSatF64U,
         &&L_F32ConvertI32S, &&L_F32ConvertI32U, &&L_F32ConvertI64S, &&L_F32ConvertI64U,
         &&L_F32DemoteF64,
         &&L_F64ConvertI32S, &&L_F64ConvertI32U, &&L_F64ConvertI64S, &&L_F64ConvertI64U,
         &&L_F64PromoteF32,
         &&L_I32ReinterpretF32, &&L_I64ReinterpretF64, &&L_F32ReinterpretI32, &&L_F64ReinterpretI64,
+        &&L_HandleToI32, &&L_HandleFromI32, &&L_FuncRefToI32, &&L_FuncRefFromI32,
 
         &&L_MemAlloc, &&L_MemFree, &&L_MemRealloc, &&L_MemLen, &&L_MemIsNull, &&L_MemEq, &&L_MemData,
         &&L_MemReadU8, &&L_MemReadI8, &&L_MemReadU16, &&L_MemReadI16,
@@ -828,6 +915,14 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(I64TruncF32U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f32); DISPATCH(); }
     CASE(I64TruncF64S)      { sp[-1].i64 = wasmTrunc<int64_t>(sp[-1].f64); DISPATCH(); }
     CASE(I64TruncF64U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I32TruncSatF32S)   { sp[-1].i32 = wasmTruncSat<int32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncSatF32U)   { sp[-1].u32 = wasmTruncSat<uint32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncSatF64S)   { sp[-1].i32 = wasmTruncSat<int32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I32TruncSatF64U)   { sp[-1].u32 = wasmTruncSat<uint32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncSatF32S)   { sp[-1].i64 = wasmTruncSat<int64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncSatF32U)   { sp[-1].u64 = wasmTruncSat<uint64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncSatF64S)   { sp[-1].i64 = wasmTruncSat<int64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncSatF64U)   { sp[-1].u64 = wasmTruncSat<uint64_t>(sp[-1].f64); DISPATCH(); }
     CASE(F32ConvertI32S)    { sp[-1].f32 = static_cast<float>(sp[-1].i32); DISPATCH(); }
     CASE(F32ConvertI32U)    { sp[-1].f32 = static_cast<float>(sp[-1].u32); DISPATCH(); }
     CASE(F32ConvertI64S)    { sp[-1].f32 = static_cast<float>(sp[-1].i64); DISPATCH(); }
@@ -842,6 +937,10 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(I64ReinterpretF64) { DISPATCH(); }
     CASE(F32ReinterpretI32) { DISPATCH(); }
     CASE(F64ReinterpretI64) { DISPATCH(); }
+    CASE(HandleToI32)       { sp[-1].u64 = sp[-1].handle; DISPATCH(); }
+    CASE(HandleFromI32)     { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
+    CASE(FuncRefToI32)      { sp[-1].u64 = sp[-1].funcref; DISPATCH(); }
+    CASE(FuncRefFromI32)    { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
 
     // ---- Optrich Memory Lifecycle & Queries ----
     CASE(MemAlloc)   { sp[-1].handle = mem.alloc(sp[-1].u32); DISPATCH(); }

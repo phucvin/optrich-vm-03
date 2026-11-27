@@ -1,0 +1,4 @@
+first_val: 2
+last_key: 3
+comparisons: 6
+return: 236

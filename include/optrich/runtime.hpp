@@ -61,6 +61,9 @@ public:
     // Register standard env.print_* host helpers (print_i32, print_i64, print_f64, print_str).
     void registerDefaultHostFuncs(std::ostream& out);
 
+    // Register host.trace_* helpers for golden-test step verification.
+    void registerTraceHostFuncs(std::ostream& out);
+
     // Compile and instantiate a WAT module, linking its imports and exporting its symbols under `name`.
     LinkedInstance& instantiateWat(std::string_view name,
                                    std::string_view watSrc,

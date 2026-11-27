@@ -1,0 +1,8 @@
+tag: 2
+ptr_eq: 1
+some: 77
+none: -1
+ok: 42
+err: -99
+after_free: live_blocks=7
+return: 121

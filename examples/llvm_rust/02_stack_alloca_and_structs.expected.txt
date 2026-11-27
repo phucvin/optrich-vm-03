@@ -1,0 +1,6 @@
+origin_x: 15
+origin_y: 17
+area: 42
+arr_sum: 59
+in_frame: live_blocks=6
+return: 101

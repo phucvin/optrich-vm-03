@@ -404,18 +404,18 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
 
 ## 9. Phased Implementation Plan
 
-### Milestone 4.1 — VM Primitives & Golden-Test Harness
-* Add `handle.to_i32`, `handle.from_i32`, `funcref.to_i32`, `funcref.from_i32` to `bytecode.hpp`, `wat_parser.cpp`, `compiler.cpp`, and `vm.cpp`.
-* Add saturating float-to-int opcodes (`i32`/`i64.trunc_sat_f32`/`f64_{s,u}`).
-* Add unit & negative host-safety tests verifying that forged handles via `handle.from_i32` trap on `mem.read_*`/`mem.free`, and forged/wrong-signature funcrefs via `funcref.from_i32` trap on `call_ref`.
-* Add the `examples/llvm_rust/` golden runner (registering `host::trace_*` imports and verifying `.guessed.wat` against `.expected.txt`).
+### Milestone 4.1 — VM Primitives & Golden-Test Harness *(Complete)*
+* Added `handle.to_i32`, `handle.from_i32`, `funcref.to_i32`, `funcref.from_i32`, and saturating float-to-int `trunc_sat` opcodes to `bytecode.hpp`, `compiler.cpp`, `vm.cpp`, and `runtime.cpp`.
+* Added `Runtime::registerTraceHostFuncs` (`host::trace_i32/i64/f64/str/handle/mem_stats`) and `tests/test_llvm_rust_golden.cpp` (`make test-llvm-rust`), including host-safety trap tests for forged handles and funcrefs.
 
-### Milestone 4.2 — Real Rust LLVM IR → `.guessed.wat` Design Validation (15 Examples)
-* Implement and verify all **15 examples** (§8.3) in batches:
-  * **Batch 1 (Foundations, 01–06):** Generate real `.ll` via `rustc --emit=llvm-ir`, hand-lower to `.guessed.wat`, run on `optrich-vm-03`, and lock in `.expected.txt`.
-  * **Batch 2 (Core Composition, 07–10):** Starting with **`07_disjoint_set_library`**, followed by `08_in_place_slice_pipeline`, `09_zero_copy_kv_parser`, and `10_shared_ring_buffer`.
-  * **Batch 3 (Advanced Composition & Safety, 11–15):** `11_cross_module_callbacks_and_closures`, `12_cross_module_dyn_trait_plugins`, `13_shared_arena_ast_eval`, `14_cross_module_graph_bfs`, and `15_host_safety_and_trap_guards`.
-* Feed every lesson learned from real `.ll` output back into §3–§5 before writing the compiler.
+### Milestone 4.2 — Real Rust LLVM IR → `.guessed.wat` Design Validation (15 Examples) *(Complete)*
+* Generated real 64-bit `.ll` files with `rustc --emit=llvm-ir`, hand-lowered all **15 examples** (§8.3) to `.guessed.wat`, and verified every single-module, multi-module, and negative trap case against `.expected.txt` via `make test-llvm-rust`.
+* **Key findings from real `rustc` LLVM IR validated by the suite:**
+  1. `llvm.fptosi.sat.i32.f64` / `llvm.fptoui.sat.i32.f64` map 1:1 to `i32.trunc_sat_f64_{s,u}` (`01_scalars_cfg_and_phi.ll`).
+  2. `Option<Box<Node>>` and `Option<&Cell>` compile to nullable opaque `ptr`s (`icmp eq ptr %0, null`) with recursive `drop_glue` (`03_heap_vec_and_box.ll`, `04_enums_niches_and_ptrtoint.ll`).
+  3. Rust's `Result<i32, i32>` and `extern "C"` slice coercions (`[2 x i64]` with `ptrtoint`/`inttoptr` constant GEPs in `05_static_globals_and_slices.ll`) work seamlessly with 64-bit `(handle << 32) | off` packing.
+  4. Rust `&dyn Trait` vtables emit `<{ [24 x i8], ptr }>` with the first trait method at byte offset `+24` (`06_fn_pointers_and_dyn_trait.ll`, `12_cross_module_dyn_trait_plugins/*.ll`), lowered cleanly via `(data ...)` + `(start $__optrich_init)` relocation patching and cross-module `call_ref`.
+  5. Multi-module shared-memory patterns (`07`–`14`)—including the **Disjoint Set library (`07`)**, zero-copy slice pipelines (`08`), zero-copy KV sub-slices (`09`), shared ring buffer (`10`), cross-module `call_ref` comparator (`11`), `&dyn Trait` plugins (`12`), shared bump-arena AST (`13`), and CSR graph BFS ownership transfer (`14`)—compose with zero copying and zero leaked blocks.
 
 ### Milestone 4.3 — `llvm2wat` Skeleton, Scalars & Control Flow
 * Set up `llvm2wat` build target (LLVM C API) and CLI (`llvm2wat input.ll -o output.wat`).

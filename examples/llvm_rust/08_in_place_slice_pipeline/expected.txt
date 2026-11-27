@@ -1,0 +1,6 @@
+producer_buf: h=6 off=0 len=16
+transform_buf: h=6 off=0 len=16
+checksum_buf: h=6 off=0 len=16
+sum: 100
+digest: 16379157
+return: 100

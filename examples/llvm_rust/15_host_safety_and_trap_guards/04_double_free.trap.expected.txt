@@ -1,0 +1,1 @@
+TrapError: memory trap: double-free on handle 1

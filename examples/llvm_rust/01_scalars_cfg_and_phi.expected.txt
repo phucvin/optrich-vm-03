@@ -1,0 +1,7 @@
+fib10: 55
+op_add: 42
+op_mul: 42
+op_xor: 58
+sat_sum: 2147483647
+ratio: 27.5
+return: 197

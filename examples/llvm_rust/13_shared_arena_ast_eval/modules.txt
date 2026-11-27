@@ -1,0 +1,3 @@
+arena=arena.guessed.wat
+builder=builder.guessed.wat
+evaluator=evaluator.guessed.wat

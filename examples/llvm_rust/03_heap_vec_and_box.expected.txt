@@ -1,0 +1,6 @@
+before: live_blocks=5
+list_sum: 100
+vec_len: 6
+vec_sum: 105
+after: live_blocks=5
+return: 205

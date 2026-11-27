@@ -1,0 +1,5 @@
+fn_some: 30
+fn_none: 15
+dyn_add: 40
+dyn_mul: 160
+return: 175

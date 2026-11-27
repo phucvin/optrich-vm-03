@@ -1,0 +1,10 @@
+input_buf: h=1 off=0 len=34
+count: 3
+k0: "host"
+v0: "localhost"
+k1: "port"
+v1: "8080"
+k2: "mode"
+v2: "fast"
+v2_ptr: h=1 off=30 len=34
+return: 3

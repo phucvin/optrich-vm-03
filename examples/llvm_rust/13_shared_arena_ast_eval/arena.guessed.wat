@@ -1,0 +1,31 @@
+;; Hand-lowered Optrich WAT from real rustc LLVM IR: 13_shared_arena_ast_eval/arena.ll
+;; Arena (16 bytes): base ptr [off@+0, h@+4], cap@+8, used@+12
+(module
+  (func (export "arena_new") (param $cap i32) (result handle i32)
+    (local $a handle) (local $base handle)
+    (local.set $a    (mem.alloc (i32.const 16)))
+    (local.set $base (mem.alloc (local.get $cap)))
+    (mem.write_i32    (local.get $a) (i32.const 0)  (i32.const 0))
+    (mem.write_handle (local.get $a) (i32.const 4)  (local.get $base))
+    (mem.write_i32    (local.get $a) (i32.const 8)  (local.get $cap))
+    (mem.write_i32    (local.get $a) (i32.const 12) (i32.const 0))
+    (local.get $a) (i32.const 0)
+  )
+
+  (func (export "arena_alloc") (param $a_h handle) (param $a_off i32) (param $size i32) (result handle i32)
+    (local $off i32) (local $next i32) (local $cap i32)
+    (local.set $off (i32.and (i32.add (mem.read_i32 (local.get $a_h) (i32.add (local.get $a_off) (i32.const 12))) (i32.const 7)) (i32.const -8)))
+    (local.set $next (i32.add (local.get $off) (local.get $size)))
+    (local.set $cap (mem.read_i32 (local.get $a_h) (i32.add (local.get $a_off) (i32.const 8))))
+    (if (i32.gt_u (local.get $next) (local.get $cap))
+      (then (return (handle.null) (i32.const 0))))
+    (mem.write_i32 (local.get $a_h) (i32.add (local.get $a_off) (i32.const 12)) (local.get $next))
+    (mem.read_handle (local.get $a_h) (i32.add (local.get $a_off) (i32.const 4)))
+    (i32.add (mem.read_i32 (local.get $a_h) (local.get $a_off)) (local.get $off))
+  )
+
+  (func (export "arena_free") (param $a_h handle) (param $a_off i32)
+    (mem.free (mem.read_handle (local.get $a_h) (i32.add (local.get $a_off) (i32.const 4))))
+    (mem.free (local.get $a_h))
+  )
+)

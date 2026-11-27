@@ -6,7 +6,7 @@ BUILD_DIR := build
 CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/vm.cpp src/runtime.cpp
 CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 
-.PHONY: all test test-phase1 test-phase2 test-phase3 examples bench test-asan clean
+.PHONY: all test test-phase1 test-phase2 test-phase3 test-llvm-rust examples bench test-asan clean
 
 all: $(BUILD_DIR)/optrich
 
@@ -28,6 +28,9 @@ $(BUILD_DIR)/test_wat_vm: tests/test_wat_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 $(BUILD_DIR)/test_runtime: tests/test_runtime.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+$(BUILD_DIR)/test_llvm_rust_golden: tests/test_llvm_rust_golden.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
 $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
@@ -40,7 +43,10 @@ test-phase2: $(BUILD_DIR)/test_wat_vm
 test-phase3: $(BUILD_DIR)/test_runtime
 	./$(BUILD_DIR)/test_runtime
 
-test: test-phase1 test-phase2 test-phase3 examples
+test-llvm-rust: $(BUILD_DIR)/test_llvm_rust_golden
+	./$(BUILD_DIR)/test_llvm_rust_golden
+
+test: test-phase1 test-phase2 test-phase3 test-llvm-rust examples
 
 examples: $(BUILD_DIR)/optrich
 	@echo "=== Verifying single-module examples against .expected.txt ==="

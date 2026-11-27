@@ -1,0 +1,5 @@
+msg1: "hel"
+msg2: "loworld!"
+total_written: 11
+remaining: 0
+return: 11
