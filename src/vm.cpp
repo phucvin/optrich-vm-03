@@ -1,0 +1,755 @@
+#include "optrich/vm.hpp"
+
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <string>
+
+namespace optrich {
+
+namespace {
+
+template <typename F>
+F wasmMin(F a, F b) {
+    if (std::isnan(a) || std::isnan(b)) return std::numeric_limits<F>::quiet_NaN();
+    if (a == 0 && b == 0) return std::signbit(a) ? a : b;
+    return a < b ? a : b;
+}
+
+template <typename F>
+F wasmMax(F a, F b) {
+    if (std::isnan(a) || std::isnan(b)) return std::numeric_limits<F>::quiet_NaN();
+    if (a == 0 && b == 0) return std::signbit(a) ? b : a;
+    return a > b ? a : b;
+}
+
+template <typename F>
+F wasmNearest(F v) {
+    if (std::isnan(v) || std::isinf(v) || v == 0) return v;
+    return std::nearbyint(v);
+}
+
+template <typename Int, typename F>
+Int wasmTrunc(F v) {
+    if (std::isnan(v)) throw TrapError("invalid conversion to integer (NaN)");
+    F t = std::trunc(v);
+    if constexpr (std::is_same_v<Int, int32_t>) {
+        if (t < -2147483648.0 || t >= 2147483648.0) throw TrapError("integer overflow in trunc");
+        return static_cast<int32_t>(t);
+    } else if constexpr (std::is_same_v<Int, uint32_t>) {
+        if (t < 0.0 || t >= 4294967296.0) throw TrapError("integer overflow in trunc");
+        return static_cast<uint32_t>(t);
+    } else if constexpr (std::is_same_v<Int, int64_t>) {
+        if (t < -9223372036854775808.0 || t >= 9223372036854775808.0) throw TrapError("integer overflow in trunc");
+        return static_cast<int64_t>(t);
+    } else {
+        if (t < 0.0 || t >= 18446744073709551616.0) throw TrapError("integer overflow in trunc");
+        return static_cast<uint64_t>(t);
+    }
+}
+
+} // namespace
+
+ModuleInstance::ModuleInstance(MemoryStore& mem,
+                               const CompiledModule& mod,
+                               const ImportMap& importMap)
+    : mem_(mem),
+      mod_(mod),
+      stack_(kDefaultStackSlots),
+      frames_(kMaxCallDepth) {
+    // 1. Resolve host imports
+    imports_.resize(mod_.imports.size());
+    for (size_t i = 0; i < mod_.imports.size(); ++i) {
+        const auto& imp = mod_.imports[i];
+        std::string key = imp.module + "." + imp.field;
+        auto it = importMap.funcs.find(key);
+        if (it == importMap.funcs.end()) {
+            throw TrapError("missing import '" + imp.module + "." + imp.field + "'");
+        }
+        imports_[i] = it->second;
+    }
+
+    // 2. Allocate static (data ...) segments in MemoryStore
+    dataHandles_.reserve(mod_.dataSegments.size());
+    for (const auto& seg : mod_.dataSegments) {
+        HandleId h = mem_.alloc(static_cast<uint32_t>(seg.bytes.size()));
+        if (!seg.bytes.empty()) {
+            mem_.writeBytes(h, 0, seg.bytes.data(), static_cast<uint32_t>(seg.bytes.size()));
+        }
+        dataHandles_.push_back(h);
+    }
+
+    // 3. Initialize globals
+    globals_.resize(mod_.globals.size());
+    for (size_t i = 0; i < mod_.globals.size(); ++i) {
+        const auto& g = mod_.globals[i];
+        switch (g.initKind) {
+            case CompiledGlobal::InitKind::ConstSlot:
+                globals_[i] = g.initSlot;
+                break;
+            case CompiledGlobal::InitKind::RefFunc:
+                globals_[i] = Slot::fromFuncRef(g.initIndex + 1);
+                break;
+            case CompiledGlobal::InitKind::MemData:
+                globals_[i] = Slot::fromHandle(dataHandles_[g.initIndex]);
+                break;
+        }
+    }
+
+    // 4. Run optional (start ...) function
+    if (mod_.startFunc.has_value()) {
+        invokeFunc(*mod_.startFunc, {});
+    }
+}
+
+TypedValue ModuleInstance::getGlobal(std::string_view exportName) const {
+    auto it = mod_.exportedGlobals.find(std::string(exportName));
+    if (it == mod_.exportedGlobals.end()) {
+        throw TrapError("unknown exported global '" + std::string(exportName) + "'");
+    }
+    uint32_t idx = it->second;
+    return TypedValue{mod_.globals[idx].type, globals_[idx]};
+}
+
+std::vector<TypedValue> ModuleInstance::invoke(std::string_view exportName,
+                                               const std::vector<TypedValue>& args) {
+    auto it = mod_.exportedFuncs.find(std::string(exportName));
+    if (it == mod_.exportedFuncs.end()) {
+        throw TrapError("unknown exported function '" + std::string(exportName) + "'");
+    }
+    return invokeFunc(it->second, args);
+}
+
+std::vector<TypedValue> ModuleInstance::invokeFunc(uint32_t moduleFuncIdx,
+                                                   const std::vector<TypedValue>& args) {
+    if (moduleFuncIdx >= mod_.totalFuncCount()) {
+        throw TrapError("invalid function index " + std::to_string(moduleFuncIdx));
+    }
+    const FuncType& sig = mod_.funcSig(moduleFuncIdx);
+    if (args.size() != sig.params.size()) {
+        throw TrapError("argument count mismatch: expected " + std::to_string(sig.params.size()) +
+                        ", got " + std::to_string(args.size()));
+    }
+    for (size_t i = 0; i < args.size(); ++i) {
+        if (args[i].type != sig.params[i]) {
+            throw TrapError(std::string("argument ") + std::to_string(i) + " type mismatch: expected " +
+                            valTypeName(sig.params[i]) + ", got " + valTypeName(args[i].type));
+        }
+    }
+
+    if (moduleFuncIdx < mod_.imports.size()) {
+        return imports_[moduleFuncIdx](mem_, args);
+    }
+
+    uint32_t defIdx = moduleFuncIdx - static_cast<uint32_t>(mod_.imports.size());
+    for (size_t i = 0; i < args.size(); ++i) {
+        stack_[i] = args[i].val;
+    }
+
+    execute(defIdx, stack_.data());
+
+    std::vector<TypedValue> results;
+    results.reserve(sig.results.size());
+    for (size_t i = 0; i < sig.results.size(); ++i) {
+        results.push_back(TypedValue{sig.results[i], stack_[i]});
+    }
+    return results;
+}
+
+void ModuleInstance::callHostImport(uint32_t importIdx, Slot*& sp, Slot* stackEnd) {
+    const auto& imp = mod_.imports[importIdx];
+    const size_t nParams = imp.sig.params.size();
+    const size_t nResults = imp.sig.results.size();
+    Slot* argStart = sp - nParams;
+
+    std::vector<TypedValue> hostArgs;
+    hostArgs.reserve(nParams);
+    for (size_t i = 0; i < nParams; ++i) {
+        hostArgs.push_back(TypedValue{imp.sig.params[i], argStart[i]});
+    }
+
+    std::vector<TypedValue> hostRes = imports_[importIdx](mem_, hostArgs);
+    if (hostRes.size() != nResults) {
+        throw TrapError("host import '" + imp.module + "." + imp.field + "' returned wrong arity");
+    }
+    if (argStart + nResults > stackEnd) {
+        throw TrapError("operand stack overflow");
+    }
+    for (size_t i = 0; i < nResults; ++i) {
+        argStart[i] = hostRes[i].val;
+    }
+    sp = argStart + nResults;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+#define OPTRICH_USE_COMPUTED_GOTO 1
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#else
+#define OPTRICH_USE_COMPUTED_GOTO 0
+#endif
+
+void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
+    const CompiledFunc* fn = &mod_.funcs[definedFuncIdx];
+    Slot* stackEnd = stack_.data() + stack_.size();
+    if (argBase + fn->localCount + fn->maxStack > stackEnd) {
+        throw TrapError("operand stack overflow");
+    }
+
+    Slot* locals = argBase;
+    for (uint32_t i = fn->paramCount; i < fn->localCount; ++i) {
+        locals[i].u64 = 0;
+    }
+    Slot* sp = locals + fn->localCount;
+    const Instr* pc = fn->code.data();
+    size_t frameDepth = 0;
+
+    MemoryStore& mem = mem_;
+    const CompiledFunc* allFuncs = mod_.funcs.data();
+    const uint32_t importCount = static_cast<uint32_t>(mod_.imports.size());
+    const uint32_t totalFuncs  = mod_.totalFuncCount();
+    Slot* globals = globals_.data();
+    const HandleId* dataHandles = dataHandles_.data();
+
+    Instr ins{};
+
+#if OPTRICH_USE_COMPUTED_GOTO
+    static const void* const kDispatch[static_cast<size_t>(Op::Count_)] = {
+        &&L_Nop,
+        &&L_Unreachable,
+        &&L_Jump,
+        &&L_JumpIfZero,
+        &&L_JumpIfNonZero,
+        &&L_Br,
+        &&L_BrIf,
+        &&L_BrTable,
+        &&L_Return,
+        &&L_CallLocal,
+        &&L_CallImport,
+        &&L_CallRef,
+
+        &&L_Drop,
+        &&L_Select,
+
+        &&L_I32Const,
+        &&L_I64Const,
+        &&L_F32Const,
+        &&L_F64Const,
+        &&L_HandleNull,
+        &&L_RefNullFunc,
+        &&L_RefFunc,
+        &&L_RefIsNull,
+
+        &&L_LocalGet,
+        &&L_LocalSet,
+        &&L_LocalTee,
+        &&L_GlobalGet,
+        &&L_GlobalSet,
+
+        &&L_I32Eqz,
+        &&L_I32Eq, &&L_I32Ne, &&L_I32LtS, &&L_I32LtU, &&L_I32GtS, &&L_I32GtU,
+        &&L_I32LeS, &&L_I32LeU, &&L_I32GeS, &&L_I32GeU,
+        &&L_I32Clz, &&L_I32Ctz, &&L_I32Popcnt,
+        &&L_I32Add, &&L_I32Sub, &&L_I32Mul, &&L_I32DivS, &&L_I32DivU, &&L_I32RemS, &&L_I32RemU,
+        &&L_I32And, &&L_I32Or, &&L_I32Xor, &&L_I32Shl, &&L_I32ShrS, &&L_I32ShrU, &&L_I32Rotl, &&L_I32Rotr,
+
+        &&L_I64Eqz,
+        &&L_I64Eq, &&L_I64Ne, &&L_I64LtS, &&L_I64LtU, &&L_I64GtS, &&L_I64GtU,
+        &&L_I64LeS, &&L_I64LeU, &&L_I64GeS, &&L_I64GeU,
+        &&L_I64Clz, &&L_I64Ctz, &&L_I64Popcnt,
+        &&L_I64Add, &&L_I64Sub, &&L_I64Mul, &&L_I64DivS, &&L_I64DivU, &&L_I64RemS, &&L_I64RemU,
+        &&L_I64And, &&L_I64Or, &&L_I64Xor, &&L_I64Shl, &&L_I64ShrS, &&L_I64ShrU, &&L_I64Rotl, &&L_I64Rotr,
+
+        &&L_F32Eq, &&L_F32Ne, &&L_F32Lt, &&L_F32Gt, &&L_F32Le, &&L_F32Ge,
+        &&L_F32Abs, &&L_F32Neg, &&L_F32Ceil, &&L_F32Floor, &&L_F32Trunc, &&L_F32Nearest, &&L_F32Sqrt,
+        &&L_F32Add, &&L_F32Sub, &&L_F32Mul, &&L_F32Div, &&L_F32Min, &&L_F32Max, &&L_F32Copysign,
+
+        &&L_F64Eq, &&L_F64Ne, &&L_F64Lt, &&L_F64Gt, &&L_F64Le, &&L_F64Ge,
+        &&L_F64Abs, &&L_F64Neg, &&L_F64Ceil, &&L_F64Floor, &&L_F64Trunc, &&L_F64Nearest, &&L_F64Sqrt,
+        &&L_F64Add, &&L_F64Sub, &&L_F64Mul, &&L_F64Div, &&L_F64Min, &&L_F64Max, &&L_F64Copysign,
+
+        &&L_I32WrapI64,
+        &&L_I64ExtendI32S, &&L_I64ExtendI32U,
+        &&L_I32Extend8S, &&L_I32Extend16S,
+        &&L_I64Extend8S, &&L_I64Extend16S, &&L_I64Extend32S,
+        &&L_I32TruncF32S, &&L_I32TruncF32U, &&L_I32TruncF64S, &&L_I32TruncF64U,
+        &&L_I64TruncF32S, &&L_I64TruncF32U, &&L_I64TruncF64S, &&L_I64TruncF64U,
+        &&L_F32ConvertI32S, &&L_F32ConvertI32U, &&L_F32ConvertI64S, &&L_F32ConvertI64U,
+        &&L_F32DemoteF64,
+        &&L_F64ConvertI32S, &&L_F64ConvertI32U, &&L_F64ConvertI64S, &&L_F64ConvertI64U,
+        &&L_F64PromoteF32,
+        &&L_I32ReinterpretF32, &&L_I64ReinterpretF64, &&L_F32ReinterpretI32, &&L_F64ReinterpretI64,
+
+        &&L_MemAlloc, &&L_MemFree, &&L_MemRealloc, &&L_MemLen, &&L_MemIsNull, &&L_MemEq, &&L_MemData,
+        &&L_MemReadU8, &&L_MemReadI8, &&L_MemReadU16, &&L_MemReadI16,
+        &&L_MemReadI32, &&L_MemReadI64, &&L_MemReadF32, &&L_MemReadF64,
+        &&L_MemReadHandle, &&L_MemReadFunc,
+        &&L_MemWriteU8, &&L_MemWriteU16,
+        &&L_MemWriteI32, &&L_MemWriteI64, &&L_MemWriteF32, &&L_MemWriteF64,
+        &&L_MemWriteHandle, &&L_MemWriteFunc,
+        &&L_MemCopy, &&L_MemFill, &&L_MemCmp,
+
+        &&L_LocalIncI32,
+        &&L_LocalGetAddI32,
+        &&L_LocalGetConstAddI32,
+        &&L_LocalGetLocalLtS,
+        &&L_LocalGetConstLtS,
+        &&L_LocalMemReadI32,
+        &&L_LocalMemReadI32Imm,
+    };
+
+#define DISPATCH() do { ins = *pc++; goto *kDispatch[static_cast<size_t>(ins.op)]; } while (0)
+#define CASE(name) L_##name:
+#else
+#define DISPATCH() continue
+#define CASE(name) case Op::name:
+#endif
+
+    auto doBranch = [&](const BranchInfo& bi) {
+        if (bi.dropCount > 0) {
+            Slot* dst = sp - bi.arity - bi.dropCount;
+            Slot* src = sp - bi.arity;
+            for (uint32_t k = 0; k < bi.arity; ++k) {
+                dst[k] = src[k];
+            }
+            sp -= bi.dropCount;
+        }
+        pc = fn->code.data() + bi.targetPc;
+    };
+
+#if OPTRICH_USE_COMPUTED_GOTO
+    DISPATCH();
+#else
+    for (;;) {
+        ins = *pc++;
+        switch (ins.op) {
+#endif
+
+    // ---- Control Flow ----
+    CASE(Nop) { DISPATCH(); }
+
+    CASE(Unreachable) {
+        throw TrapError("unreachable executed");
+    }
+
+    CASE(Jump) {
+        pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+
+    CASE(JumpIfZero) {
+        int32_t c = (--sp)->i32;
+        if (c == 0) pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+
+    CASE(JumpIfNonZero) {
+        int32_t c = (--sp)->i32;
+        if (c != 0) pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+
+    CASE(Br) {
+        doBranch(fn->branches[ins.b]);
+        DISPATCH();
+    }
+
+    CASE(BrIf) {
+        int32_t c = (--sp)->i32;
+        if (c != 0) doBranch(fn->branches[ins.b]);
+        DISPATCH();
+    }
+
+    CASE(BrTable) {
+        uint32_t idx = (--sp)->u32;
+        const BrTableInfo& tbl = fn->brTables[ins.b];
+        uint32_t bi = (idx < tbl.branchIndices.size()) ? tbl.branchIndices[idx] : tbl.defaultBranchIdx;
+        doBranch(fn->branches[bi]);
+        DISPATCH();
+    }
+
+    CASE(Return) {
+        const uint32_t resCount = fn->resultCount;
+        Slot* resSrc = sp - resCount;
+        for (uint32_t k = 0; k < resCount; ++k) {
+            locals[k] = resSrc[k];
+        }
+        sp = locals + resCount;
+        if (frameDepth == 0) {
+            return;
+        }
+        const CallFrame& cf = frames_[--frameDepth];
+        fn     = cf.fn;
+        pc     = cf.pc;
+        locals = cf.locals;
+        DISPATCH();
+    }
+
+    CASE(CallLocal) {
+        if (frameDepth >= kMaxCallDepth) [[unlikely]] {
+            throw TrapError("call stack overflow");
+        }
+        const CompiledFunc* callee = &allFuncs[ins.b];
+        Slot* calleeLocals = sp - callee->paramCount;
+        if (calleeLocals + callee->localCount + callee->maxStack > stackEnd) [[unlikely]] {
+            throw TrapError("operand stack overflow");
+        }
+        frames_[frameDepth++] = CallFrame{fn, pc, locals};
+        for (uint32_t i = callee->paramCount; i < callee->localCount; ++i) {
+            calleeLocals[i].u64 = 0;
+        }
+        fn     = callee;
+        locals = calleeLocals;
+        sp     = calleeLocals + callee->localCount;
+        pc     = callee->code.data();
+        DISPATCH();
+    }
+
+    CASE(CallImport) {
+        callHostImport(ins.b, sp, stackEnd);
+        DISPATCH();
+    }
+
+    CASE(CallRef) {
+        FuncRef fref = (--sp)->funcref;
+        if (fref == kNullFuncRef) [[unlikely]] {
+            throw TrapError("call_ref trap: null function reference");
+        }
+        uint32_t moduleFuncIdx = fref - 1;
+        if (moduleFuncIdx >= totalFuncs) [[unlikely]] {
+            throw TrapError("call_ref trap: invalid funcref " + std::to_string(fref));
+        }
+        if (mod_.funcSig(moduleFuncIdx) != mod_.types[ins.b]) [[unlikely]] {
+            throw TrapError("call_ref trap: signature mismatch");
+        }
+        if (moduleFuncIdx < importCount) {
+            callHostImport(moduleFuncIdx, sp, stackEnd);
+            DISPATCH();
+        }
+        if (frameDepth >= kMaxCallDepth) [[unlikely]] {
+            throw TrapError("call stack overflow");
+        }
+        const CompiledFunc* callee = &allFuncs[moduleFuncIdx - importCount];
+        Slot* calleeLocals = sp - callee->paramCount;
+        if (calleeLocals + callee->localCount + callee->maxStack > stackEnd) [[unlikely]] {
+            throw TrapError("operand stack overflow");
+        }
+        frames_[frameDepth++] = CallFrame{fn, pc, locals};
+        for (uint32_t i = callee->paramCount; i < callee->localCount; ++i) {
+            calleeLocals[i].u64 = 0;
+        }
+        fn     = callee;
+        locals = calleeLocals;
+        sp     = calleeLocals + callee->localCount;
+        pc     = callee->code.data();
+        DISPATCH();
+    }
+
+    // ---- Parametric ----
+    CASE(Drop) {
+        --sp;
+        DISPATCH();
+    }
+
+    CASE(Select) {
+        int32_t c = (--sp)->i32;
+        Slot b = *--sp;
+        if (c == 0) sp[-1] = b;
+        DISPATCH();
+    }
+
+    // ---- Constants & Refs ----
+    CASE(I32Const)    { (sp++)->u32 = ins.b; DISPATCH(); }
+    CASE(I64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
+    CASE(F32Const)    { (sp++)->u32 = ins.b; DISPATCH(); }
+    CASE(F64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
+    CASE(HandleNull)  { (sp++)->handle = kNullHandle; DISPATCH(); }
+    CASE(RefNullFunc) { (sp++)->funcref = kNullFuncRef; DISPATCH(); }
+    CASE(RefFunc)     { (sp++)->funcref = ins.b + 1; DISPATCH(); }
+    CASE(RefIsNull)   { sp[-1].i32 = (sp[-1].funcref == kNullFuncRef) ? 1 : 0; DISPATCH(); }
+
+    // ---- Locals & Globals ----
+    CASE(LocalGet)  { *sp++ = locals[ins.b]; DISPATCH(); }
+    CASE(LocalSet)  { locals[ins.b] = *--sp; DISPATCH(); }
+    CASE(LocalTee)  { locals[ins.b] = sp[-1]; DISPATCH(); }
+    CASE(GlobalGet) { *sp++ = globals[ins.b]; DISPATCH(); }
+    CASE(GlobalSet) { globals[ins.b] = *--sp; DISPATCH(); }
+
+    // ---- i32 ----
+    CASE(I32Eqz)    { sp[-1].i32 = (sp[-1].i32 == 0) ? 1 : 0; DISPATCH(); }
+    CASE(I32Eq)     { --sp; sp[-1].i32 = (sp[-1].i32 == sp[0].i32); DISPATCH(); }
+    CASE(I32Ne)     { --sp; sp[-1].i32 = (sp[-1].i32 != sp[0].i32); DISPATCH(); }
+    CASE(I32LtS)    { --sp; sp[-1].i32 = (sp[-1].i32 <  sp[0].i32); DISPATCH(); }
+    CASE(I32LtU)    { --sp; sp[-1].i32 = (sp[-1].u32 <  sp[0].u32); DISPATCH(); }
+    CASE(I32GtS)    { --sp; sp[-1].i32 = (sp[-1].i32 >  sp[0].i32); DISPATCH(); }
+    CASE(I32GtU)    { --sp; sp[-1].i32 = (sp[-1].u32 >  sp[0].u32); DISPATCH(); }
+    CASE(I32LeS)    { --sp; sp[-1].i32 = (sp[-1].i32 <= sp[0].i32); DISPATCH(); }
+    CASE(I32LeU)    { --sp; sp[-1].i32 = (sp[-1].u32 <= sp[0].u32); DISPATCH(); }
+    CASE(I32GeS)    { --sp; sp[-1].i32 = (sp[-1].i32 >= sp[0].i32); DISPATCH(); }
+    CASE(I32GeU)    { --sp; sp[-1].i32 = (sp[-1].u32 >= sp[0].u32); DISPATCH(); }
+    CASE(I32Clz)    { sp[-1].i32 = std::countl_zero(sp[-1].u32); DISPATCH(); }
+    CASE(I32Ctz)    { sp[-1].i32 = std::countr_zero(sp[-1].u32); DISPATCH(); }
+    CASE(I32Popcnt) { sp[-1].i32 = std::popcount(sp[-1].u32); DISPATCH(); }
+    CASE(I32Add)    { --sp; sp[-1].u32 = sp[-1].u32 + sp[0].u32; DISPATCH(); }
+    CASE(I32Sub)    { --sp; sp[-1].u32 = sp[-1].u32 - sp[0].u32; DISPATCH(); }
+    CASE(I32Mul)    { --sp; sp[-1].u32 = sp[-1].u32 * sp[0].u32; DISPATCH(); }
+    CASE(I32DivS) {
+        --sp;
+        int32_t a = sp[-1].i32, b = sp[0].i32;
+        if (b == 0) throw TrapError("integer divide by zero");
+        if (a == std::numeric_limits<int32_t>::min() && b == -1) throw TrapError("integer overflow");
+        sp[-1].i32 = a / b;
+        DISPATCH();
+    }
+    CASE(I32DivU) {
+        --sp;
+        if (sp[0].u32 == 0) throw TrapError("integer divide by zero");
+        sp[-1].u32 = sp[-1].u32 / sp[0].u32;
+        DISPATCH();
+    }
+    CASE(I32RemS) {
+        --sp;
+        int32_t a = sp[-1].i32, b = sp[0].i32;
+        if (b == 0) throw TrapError("integer divide by zero");
+        if (a == std::numeric_limits<int32_t>::min() && b == -1) sp[-1].i32 = 0;
+        else sp[-1].i32 = a % b;
+        DISPATCH();
+    }
+    CASE(I32RemU) {
+        --sp;
+        if (sp[0].u32 == 0) throw TrapError("integer divide by zero");
+        sp[-1].u32 = sp[-1].u32 % sp[0].u32;
+        DISPATCH();
+    }
+    CASE(I32And)  { --sp; sp[-1].u32 &= sp[0].u32; DISPATCH(); }
+    CASE(I32Or)   { --sp; sp[-1].u32 |= sp[0].u32; DISPATCH(); }
+    CASE(I32Xor)  { --sp; sp[-1].u32 ^= sp[0].u32; DISPATCH(); }
+    CASE(I32Shl)  { --sp; sp[-1].u32 <<= (sp[0].u32 & 31u); DISPATCH(); }
+    CASE(I32ShrS) { --sp; sp[-1].i32 >>= (sp[0].u32 & 31u); DISPATCH(); }
+    CASE(I32ShrU) { --sp; sp[-1].u32 >>= (sp[0].u32 & 31u); DISPATCH(); }
+    CASE(I32Rotl) { --sp; sp[-1].u32 = std::rotl(sp[-1].u32, static_cast<int>(sp[0].u32 & 31u)); DISPATCH(); }
+    CASE(I32Rotr) { --sp; sp[-1].u32 = std::rotr(sp[-1].u32, static_cast<int>(sp[0].u32 & 31u)); DISPATCH(); }
+
+    // ---- i64 ----
+    CASE(I64Eqz)    { sp[-1].i32 = (sp[-1].i64 == 0) ? 1 : 0; DISPATCH(); }
+    CASE(I64Eq)     { --sp; sp[-1].i32 = (sp[-1].i64 == sp[0].i64); DISPATCH(); }
+    CASE(I64Ne)     { --sp; sp[-1].i32 = (sp[-1].i64 != sp[0].i64); DISPATCH(); }
+    CASE(I64LtS)    { --sp; sp[-1].i32 = (sp[-1].i64 <  sp[0].i64); DISPATCH(); }
+    CASE(I64LtU)    { --sp; sp[-1].i32 = (sp[-1].u64 <  sp[0].u64); DISPATCH(); }
+    CASE(I64GtS)    { --sp; sp[-1].i32 = (sp[-1].i64 >  sp[0].i64); DISPATCH(); }
+    CASE(I64GtU)    { --sp; sp[-1].i32 = (sp[-1].u64 >  sp[0].u64); DISPATCH(); }
+    CASE(I64LeS)    { --sp; sp[-1].i32 = (sp[-1].i64 <= sp[0].i64); DISPATCH(); }
+    CASE(I64LeU)    { --sp; sp[-1].i32 = (sp[-1].u64 <= sp[0].u64); DISPATCH(); }
+    CASE(I64GeS)    { --sp; sp[-1].i32 = (sp[-1].i64 >= sp[0].i64); DISPATCH(); }
+    CASE(I64GeU)    { --sp; sp[-1].i32 = (sp[-1].u64 >= sp[0].u64); DISPATCH(); }
+    CASE(I64Clz)    { sp[-1].i64 = std::countl_zero(sp[-1].u64); DISPATCH(); }
+    CASE(I64Ctz)    { sp[-1].i64 = std::countr_zero(sp[-1].u64); DISPATCH(); }
+    CASE(I64Popcnt) { sp[-1].i64 = std::popcount(sp[-1].u64); DISPATCH(); }
+    CASE(I64Add)    { --sp; sp[-1].u64 = sp[-1].u64 + sp[0].u64; DISPATCH(); }
+    CASE(I64Sub)    { --sp; sp[-1].u64 = sp[-1].u64 - sp[0].u64; DISPATCH(); }
+    CASE(I64Mul)    { --sp; sp[-1].u64 = sp[-1].u64 * sp[0].u64; DISPATCH(); }
+    CASE(I64DivS) {
+        --sp;
+        int64_t a = sp[-1].i64, b = sp[0].i64;
+        if (b == 0) throw TrapError("integer divide by zero");
+        if (a == std::numeric_limits<int64_t>::min() && b == -1) throw TrapError("integer overflow");
+        sp[-1].i64 = a / b;
+        DISPATCH();
+    }
+    CASE(I64DivU) {
+        --sp;
+        if (sp[0].u64 == 0) throw TrapError("integer divide by zero");
+        sp[-1].u64 = sp[-1].u64 / sp[0].u64;
+        DISPATCH();
+    }
+    CASE(I64RemS) {
+        --sp;
+        int64_t a = sp[-1].i64, b = sp[0].i64;
+        if (b == 0) throw TrapError("integer divide by zero");
+        if (a == std::numeric_limits<int64_t>::min() && b == -1) sp[-1].i64 = 0;
+        else sp[-1].i64 = a % b;
+        DISPATCH();
+    }
+    CASE(I64RemU) {
+        --sp;
+        if (sp[0].u64 == 0) throw TrapError("integer divide by zero");
+        sp[-1].u64 = sp[-1].u64 % sp[0].u64;
+        DISPATCH();
+    }
+    CASE(I64And)  { --sp; sp[-1].u64 &= sp[0].u64; DISPATCH(); }
+    CASE(I64Or)   { --sp; sp[-1].u64 |= sp[0].u64; DISPATCH(); }
+    CASE(I64Xor)  { --sp; sp[-1].u64 ^= sp[0].u64; DISPATCH(); }
+    CASE(I64Shl)  { --sp; sp[-1].u64 <<= (sp[0].u64 & 63u); DISPATCH(); }
+    CASE(I64ShrS) { --sp; sp[-1].i64 >>= (sp[0].u64 & 63u); DISPATCH(); }
+    CASE(I64ShrU) { --sp; sp[-1].u64 >>= (sp[0].u64 & 63u); DISPATCH(); }
+    CASE(I64Rotl) { --sp; sp[-1].u64 = std::rotl(sp[-1].u64, static_cast<int>(sp[0].u64 & 63u)); DISPATCH(); }
+    CASE(I64Rotr) { --sp; sp[-1].u64 = std::rotr(sp[-1].u64, static_cast<int>(sp[0].u64 & 63u)); DISPATCH(); }
+
+    // ---- f32 ----
+    CASE(F32Eq)       { --sp; sp[-1].i32 = (sp[-1].f32 == sp[0].f32); DISPATCH(); }
+    CASE(F32Ne)       { --sp; sp[-1].i32 = (sp[-1].f32 != sp[0].f32); DISPATCH(); }
+    CASE(F32Lt)       { --sp; sp[-1].i32 = (sp[-1].f32 <  sp[0].f32); DISPATCH(); }
+    CASE(F32Gt)       { --sp; sp[-1].i32 = (sp[-1].f32 >  sp[0].f32); DISPATCH(); }
+    CASE(F32Le)       { --sp; sp[-1].i32 = (sp[-1].f32 <= sp[0].f32); DISPATCH(); }
+    CASE(F32Ge)       { --sp; sp[-1].i32 = (sp[-1].f32 >= sp[0].f32); DISPATCH(); }
+    CASE(F32Abs)      { sp[-1].f32 = std::fabs(sp[-1].f32); DISPATCH(); }
+    CASE(F32Neg)      { sp[-1].f32 = -sp[-1].f32; DISPATCH(); }
+    CASE(F32Ceil)     { sp[-1].f32 = std::ceil(sp[-1].f32); DISPATCH(); }
+    CASE(F32Floor)    { sp[-1].f32 = std::floor(sp[-1].f32); DISPATCH(); }
+    CASE(F32Trunc)    { sp[-1].f32 = std::trunc(sp[-1].f32); DISPATCH(); }
+    CASE(F32Nearest)  { sp[-1].f32 = wasmNearest(sp[-1].f32); DISPATCH(); }
+    CASE(F32Sqrt)     { sp[-1].f32 = std::sqrt(sp[-1].f32); DISPATCH(); }
+    CASE(F32Add)      { --sp; sp[-1].f32 = sp[-1].f32 + sp[0].f32; DISPATCH(); }
+    CASE(F32Sub)      { --sp; sp[-1].f32 = sp[-1].f32 - sp[0].f32; DISPATCH(); }
+    CASE(F32Mul)      { --sp; sp[-1].f32 = sp[-1].f32 * sp[0].f32; DISPATCH(); }
+    CASE(F32Div)      { --sp; sp[-1].f32 = sp[-1].f32 / sp[0].f32; DISPATCH(); }
+    CASE(F32Min)      { --sp; sp[-1].f32 = wasmMin(sp[-1].f32, sp[0].f32); DISPATCH(); }
+    CASE(F32Max)      { --sp; sp[-1].f32 = wasmMax(sp[-1].f32, sp[0].f32); DISPATCH(); }
+    CASE(F32Copysign) { --sp; sp[-1].f32 = std::copysign(sp[-1].f32, sp[0].f32); DISPATCH(); }
+
+    // ---- f64 ----
+    CASE(F64Eq)       { --sp; sp[-1].i32 = (sp[-1].f64 == sp[0].f64); DISPATCH(); }
+    CASE(F64Ne)       { --sp; sp[-1].i32 = (sp[-1].f64 != sp[0].f64); DISPATCH(); }
+    CASE(F64Lt)       { --sp; sp[-1].i32 = (sp[-1].f64 <  sp[0].f64); DISPATCH(); }
+    CASE(F64Gt)       { --sp; sp[-1].i32 = (sp[-1].f64 >  sp[0].f64); DISPATCH(); }
+    CASE(F64Le)       { --sp; sp[-1].i32 = (sp[-1].f64 <= sp[0].f64); DISPATCH(); }
+    CASE(F64Ge)       { --sp; sp[-1].i32 = (sp[-1].f64 >= sp[0].f64); DISPATCH(); }
+    CASE(F64Abs)      { sp[-1].f64 = std::fabs(sp[-1].f64); DISPATCH(); }
+    CASE(F64Neg)      { sp[-1].f64 = -sp[-1].f64; DISPATCH(); }
+    CASE(F64Ceil)     { sp[-1].f64 = std::ceil(sp[-1].f64); DISPATCH(); }
+    CASE(F64Floor)    { sp[-1].f64 = std::floor(sp[-1].f64); DISPATCH(); }
+    CASE(F64Trunc)    { sp[-1].f64 = std::trunc(sp[-1].f64); DISPATCH(); }
+    CASE(F64Nearest)  { sp[-1].f64 = wasmNearest(sp[-1].f64); DISPATCH(); }
+    CASE(F64Sqrt)     { sp[-1].f64 = std::sqrt(sp[-1].f64); DISPATCH(); }
+    CASE(F64Add)      { --sp; sp[-1].f64 = sp[-1].f64 + sp[0].f64; DISPATCH(); }
+    CASE(F64Sub)      { --sp; sp[-1].f64 = sp[-1].f64 - sp[0].f64; DISPATCH(); }
+    CASE(F64Mul)      { --sp; sp[-1].f64 = sp[-1].f64 * sp[0].f64; DISPATCH(); }
+    CASE(F64Div)      { --sp; sp[-1].f64 = sp[-1].f64 / sp[0].f64; DISPATCH(); }
+    CASE(F64Min)      { --sp; sp[-1].f64 = wasmMin(sp[-1].f64, sp[0].f64); DISPATCH(); }
+    CASE(F64Max)      { --sp; sp[-1].f64 = wasmMax(sp[-1].f64, sp[0].f64); DISPATCH(); }
+    CASE(F64Copysign) { --sp; sp[-1].f64 = std::copysign(sp[-1].f64, sp[0].f64); DISPATCH(); }
+
+    // ---- Conversions ----
+    CASE(I32WrapI64)        { sp[-1].i32 = static_cast<int32_t>(sp[-1].i64); DISPATCH(); }
+    CASE(I64ExtendI32S)     { sp[-1].i64 = static_cast<int64_t>(sp[-1].i32); DISPATCH(); }
+    CASE(I64ExtendI32U)     { sp[-1].u64 = static_cast<uint64_t>(sp[-1].u32); DISPATCH(); }
+    CASE(I32Extend8S)       { sp[-1].i32 = static_cast<int32_t>(static_cast<int8_t>(sp[-1].i32)); DISPATCH(); }
+    CASE(I32Extend16S)      { sp[-1].i32 = static_cast<int32_t>(static_cast<int16_t>(sp[-1].i32)); DISPATCH(); }
+    CASE(I64Extend8S)       { sp[-1].i64 = static_cast<int64_t>(static_cast<int8_t>(sp[-1].i64)); DISPATCH(); }
+    CASE(I64Extend16S)      { sp[-1].i64 = static_cast<int64_t>(static_cast<int16_t>(sp[-1].i64)); DISPATCH(); }
+    CASE(I64Extend32S)      { sp[-1].i64 = static_cast<int64_t>(static_cast<int32_t>(sp[-1].i64)); DISPATCH(); }
+    CASE(I32TruncF32S)      { sp[-1].i32 = wasmTrunc<int32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncF32U)      { sp[-1].u32 = wasmTrunc<uint32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncF64S)      { sp[-1].i32 = wasmTrunc<int32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I32TruncF64U)      { sp[-1].u32 = wasmTrunc<uint32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncF32S)      { sp[-1].i64 = wasmTrunc<int64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncF32U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncF64S)      { sp[-1].i64 = wasmTrunc<int64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncF64U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(F32ConvertI32S)    { sp[-1].f32 = static_cast<float>(sp[-1].i32); DISPATCH(); }
+    CASE(F32ConvertI32U)    { sp[-1].f32 = static_cast<float>(sp[-1].u32); DISPATCH(); }
+    CASE(F32ConvertI64S)    { sp[-1].f32 = static_cast<float>(sp[-1].i64); DISPATCH(); }
+    CASE(F32ConvertI64U)    { sp[-1].f32 = static_cast<float>(sp[-1].u64); DISPATCH(); }
+    CASE(F32DemoteF64)      { sp[-1].f32 = static_cast<float>(sp[-1].f64); DISPATCH(); }
+    CASE(F64ConvertI32S)    { sp[-1].f64 = static_cast<double>(sp[-1].i32); DISPATCH(); }
+    CASE(F64ConvertI32U)    { sp[-1].f64 = static_cast<double>(sp[-1].u32); DISPATCH(); }
+    CASE(F64ConvertI64S)    { sp[-1].f64 = static_cast<double>(sp[-1].i64); DISPATCH(); }
+    CASE(F64ConvertI64U)    { sp[-1].f64 = static_cast<double>(sp[-1].u64); DISPATCH(); }
+    CASE(F64PromoteF32)     { sp[-1].f64 = static_cast<double>(sp[-1].f32); DISPATCH(); }
+    CASE(I32ReinterpretF32) { DISPATCH(); } // same 32-bit union bits
+    CASE(I64ReinterpretF64) { DISPATCH(); } // same 64-bit union bits
+    CASE(F32ReinterpretI32) { DISPATCH(); }
+    CASE(F64ReinterpretI64) { DISPATCH(); }
+
+    // ---- Optrich Memory Lifecycle & Queries ----
+    CASE(MemAlloc)   { sp[-1].handle = mem.alloc(sp[-1].u32); DISPATCH(); }
+    CASE(MemFree)    { mem.free((--sp)->handle); DISPATCH(); }
+    CASE(MemRealloc) { --sp; sp[-1].handle = mem.realloc(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemLen)     { sp[-1].u32 = mem.byteLen(sp[-1].handle); DISPATCH(); }
+    CASE(MemIsNull)  { sp[-1].i32 = (sp[-1].handle == kNullHandle) ? 1 : 0; DISPATCH(); }
+    CASE(MemEq)      { --sp; sp[-1].i32 = (sp[-1].handle == sp[0].handle) ? 1 : 0; DISPATCH(); }
+    CASE(MemData)    { (sp++)->handle = dataHandles[ins.b]; DISPATCH(); }
+
+    // ---- Typed Memory Loads ----
+    CASE(MemReadU8)     { --sp; sp[-1].u32 = mem.readU8(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadI8)     { --sp; sp[-1].i32 = mem.readI8(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadU16)    { --sp; sp[-1].u32 = mem.readU16(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadI16)    { --sp; sp[-1].i32 = mem.readI16(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadI32)    { --sp; sp[-1].i32 = mem.readI32(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadI64)    { --sp; sp[-1].i64 = mem.readI64(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadF32)    { --sp; sp[-1].f32 = mem.readF32(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadF64)    { --sp; sp[-1].f64 = mem.readF64(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadHandle) { --sp; sp[-1].handle = mem.readHandle(sp[-1].handle, sp[0].u32); DISPATCH(); }
+    CASE(MemReadFunc)   { --sp; sp[-1].funcref = mem.readFunc(sp[-1].handle, sp[0].u32); DISPATCH(); }
+
+    // ---- Typed Memory Stores ----
+    CASE(MemWriteU8)     { sp -= 3; mem.writeU8(sp[0].handle, sp[1].u32, static_cast<uint8_t>(sp[2].u32)); DISPATCH(); }
+    CASE(MemWriteU16)    { sp -= 3; mem.writeU16(sp[0].handle, sp[1].u32, static_cast<uint16_t>(sp[2].u32)); DISPATCH(); }
+    CASE(MemWriteI32)    { sp -= 3; mem.writeI32(sp[0].handle, sp[1].u32, sp[2].i32); DISPATCH(); }
+    CASE(MemWriteI64)    { sp -= 3; mem.writeI64(sp[0].handle, sp[1].u32, sp[2].i64); DISPATCH(); }
+    CASE(MemWriteF32)    { sp -= 3; mem.writeF32(sp[0].handle, sp[1].u32, sp[2].f32); DISPATCH(); }
+    CASE(MemWriteF64)    { sp -= 3; mem.writeF64(sp[0].handle, sp[1].u32, sp[2].f64); DISPATCH(); }
+    CASE(MemWriteHandle) { sp -= 3; mem.writeHandle(sp[0].handle, sp[1].u32, sp[2].handle); DISPATCH(); }
+    CASE(MemWriteFunc)   { sp -= 3; mem.writeFunc(sp[0].handle, sp[1].u32, sp[2].funcref); DISPATCH(); }
+
+    // ---- Bulk Memory Ops ----
+    CASE(MemCopy) {
+        sp -= 5;
+        mem.copy(sp[0].handle, sp[1].u32, sp[2].handle, sp[3].u32, sp[4].u32);
+        DISPATCH();
+    }
+    CASE(MemFill) {
+        sp -= 4;
+        mem.fill(sp[0].handle, sp[1].u32, static_cast<uint8_t>(sp[2].u32), sp[3].u32);
+        DISPATCH();
+    }
+    CASE(MemCmp) {
+        sp -= 4;
+        sp[-1].i32 = mem.cmp(sp[-1].handle, sp[0].u32, sp[1].handle, sp[2].u32, sp[3].u32);
+        DISPATCH();
+    }
+
+    // ---- Peephole Superinstructions ----
+    CASE(LocalIncI32) {
+        locals[ins.a].u32 += ins.b;
+        DISPATCH();
+    }
+    CASE(LocalGetAddI32) {
+        (sp++)->u32 = locals[ins.a].u32 + locals[ins.b].u32;
+        DISPATCH();
+    }
+    CASE(LocalGetConstAddI32) {
+        (sp++)->u32 = locals[ins.a].u32 + ins.b;
+        DISPATCH();
+    }
+    CASE(LocalGetLocalLtS) {
+        (sp++)->i32 = (locals[ins.a].i32 < locals[ins.b].i32) ? 1 : 0;
+        DISPATCH();
+    }
+    CASE(LocalGetConstLtS) {
+        int32_t imm = 0;
+        std::memcpy(&imm, &ins.b, 4);
+        (sp++)->i32 = (locals[ins.a].i32 < imm) ? 1 : 0;
+        DISPATCH();
+    }
+    CASE(LocalMemReadI32) {
+        (sp++)->i32 = mem.readI32(locals[ins.a].handle, locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalMemReadI32Imm) {
+        (sp++)->i32 = mem.readI32(locals[ins.a].handle, ins.b);
+        DISPATCH();
+    }
+
+#if !OPTRICH_USE_COMPUTED_GOTO
+        default:
+            throw TrapError("invalid bytecode opcode");
+        }
+    }
+#else
+#pragma GCC diagnostic pop
+#endif
+}
+
+} // namespace optrich

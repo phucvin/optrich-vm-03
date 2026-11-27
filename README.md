@@ -19,6 +19,14 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Options for compiling Rust, C++, Zig, and Go to `optrich-vm-03` (LLVM IR long-term path vs. `wasm32` linear-memory-in-a-handle translator).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the custom C-to-WAT compiler.
 
+## Build & Test
+
+```bash
+make all        # builds ./build/optrich CLI
+make test       # runs Phase 1 (MemoryStore) & Phase 2 (WAT/Compiler/VM) test suites
+make test-asan  # runs all tests with AddressSanitizer + UndefinedBehaviorSanitizer
+```
+
 ## Status
 
-**Initial Design & Scaffolding** — Repository initialized with core architecture, C lowering spec, and roadmap. Next up: **Phase 1 — Flat Manual-Free `MemoryStore` & Host-Safety Test Suite**.
+**Phase 1 & Phase 2 Complete** — Flat manual-free `MemoryStore`, host-safety test suite, WAT S-expression parser, static type validator, peephole bytecode compiler, and computed-goto interpreter are implemented and passing (including ASan/UBSan). Next up: **Phase 3 — Multi-Module `Runtime`, `Linker` & C-ABI WAT Examples**.
