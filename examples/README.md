@@ -1,6 +1,6 @@
 # Optrich VM 03 Examples
 
-Every example pairs `.wat` source files with a `.expected.txt` (or `expected.txt` for multi-module directories) golden output file (`.trap.wat` / `.trap.expected.txt` for deterministic host-safety trap demos).
+Every example pairs `.wat` (and in Phase 4, compiled Rust `wasm32-unknown-unknown` `.wasm` + transpiled `.optrich.wat`) source files with a `.expected.txt` (or `expected.txt` for multi-module directories) golden output file (`.trap.wat` / `.trap.expected.txt` for deterministic host-safety trap demos).
 
 Build and verify all examples against their expected outputs with:
 
@@ -20,6 +20,11 @@ make examples
 | [`08_multimodule_pipeline/`](08_multimodule_pipeline/) | 3 | Zero-copy 3-module pipeline (`producer` -> `parser` -> `main`) passing `(handle, off, len)` slices with zero allocations | [`expected.txt`](08_multimodule_pipeline/expected.txt) (`90`) |
 | [`09_cross_module_callbacks/`](09_cross_module_callbacks/) | 3 | Cross-module `funcref` vtable/callback struct passed from `math_ops` to decoupled `runner` and invoked via `call_ref` | [`expected.txt`](09_cross_module_callbacks/expected.txt) (`92`) |
 | [`10_c_abi_vec_realloc/`](10_c_abi_vec_realloc/) | 3 | C-ABI multi-module dynamic vector of pointer-bearing structs (`mem.realloc` growth + multi-value `(handle, i32)` pointer return) | [`expected.txt`](10_c_abi_vec_realloc/expected.txt) (`four`, `150`) |
+| [`11_rust_wasm32_zero_copy/`](11_rust_wasm32_zero_copy/) | 4 | Real Rust (`wasm32-unknown-unknown`) producer + native Optrich WAT consumer mutating Rust's `$mem` in place with zero copy | [`expected.txt`](11_rust_wasm32_zero_copy/expected.txt) |
+| [`12_rust_wasm32_cross_module_fnptr/`](12_rust_wasm32_cross_module_fnptr/) | 4 | Real Rust `wasm32` function pointers & stateful closures (`__indirect_function_table`) invoked cross-module via `call_ref` | [`expected.txt`](12_rust_wasm32_cross_module_fnptr/expected.txt) (`56`, `86`, `142`) |
+| [`13_rust_two_wasm32_shared_pipeline/`](13_rust_two_wasm32_shared_pipeline/) | 4 | 3-module pipeline: two independent Rust `wasm32` modules (`encoder` + `stats` using `trunc_sat`) bridged handle-to-handle via `mem.copy` | [`expected.txt`](13_rust_two_wasm32_shared_pipeline/expected.txt) (`500`, `50`, `550`) |
+| [`14_wasm32_realloc_grow_stability/`](14_wasm32_realloc_grow_stability/) | 4 | Zero-copy foreign `$mem` handle stability across Rust `memory.grow` (`mem.realloc`) | [`expected.txt`](14_wasm32_realloc_grow_stability/expected.txt) |
+| [`15_wasm32_streaming_callbacks/`](15_wasm32_streaming_callbacks/) | 4 | Bidirectional streaming CSV parser: Rust `wasm32` → native Optrich collector → dynamic `funcref` sink with zero-copy `(handle, off, len)` slices | [`expected.txt`](15_wasm32_streaming_callbacks/expected.txt) (`alpha..delta`, `19`) |
 
 ## Running Individually
 

@@ -186,6 +186,7 @@ private:
     struct ControlFrame {
         ControlKind kind = ControlKind::Block;
         std::string label;
+        std::vector<ValType> params;
         std::vector<ValType> results;
         size_t stackHeight = 0;
         bool unreachable = false;
@@ -301,10 +302,9 @@ private:
         return depth;
     }
 
-    // Label types for a control frame: loops take 0 label args, blocks/ifs/functions take their results.
+    // Label types for a control frame: loops take their params, blocks/ifs/functions take their results.
     const std::vector<ValType>& labelTypes(const ControlFrame& cf) const {
-        static const std::vector<ValType> kEmpty;
-        return (cf.kind == ControlKind::Loop) ? kEmpty : cf.results;
+        return (cf.kind == ControlKind::Loop) ? cf.params : cf.results;
     }
 
     // Create a BranchInfo targeting `depth`, recording patch if forward branch.
@@ -379,11 +379,36 @@ private:
         }
     }
 
-    // Parse optional $label and (result ...) on block / loop / if
+    // Parse optional $label, (type $t), (param ...), and (result ...) on block / loop / if
     void parseBlockHeader(const std::vector<SExpr>& items, size_t& idx,
-                          std::string& outLabel, std::vector<ValType>& outResults) {
+                          std::string& outLabel,
+                          std::vector<ValType>& outParams,
+                          std::vector<ValType>& outResults) {
         if (idx < items.size() && isIdent(items[idx])) {
             outLabel = items[idx++].text;
+        }
+        bool hasExplicitType = false;
+        uint32_t typeIdx = 0;
+        if (idx < items.size() && items[idx].isListWithHead("type")) {
+            const auto& t = items[idx].list;
+            if (t.size() != 2 || !t[1].isAtom()) {
+                throw CompileError("malformed (type ...) on block at line " + std::to_string(items[idx].line));
+            }
+            typeIdx = parseIndexOrName(t[1].text, mod_.typeNames, mod_.types.size(), "type", t[1].line);
+            hasExplicitType = true;
+            ++idx;
+        }
+        std::vector<ValType> inlineParams;
+        std::vector<ValType> inlineResults;
+        while (idx < items.size() && items[idx].isListWithHead("param")) {
+            const auto& p = items[idx].list;
+            for (size_t j = 1; j < p.size(); ++j) {
+                if (!p[j].isAtom()) {
+                    throw CompileError("expected value type in (param ...) at line " + std::to_string(p[j].line));
+                }
+                inlineParams.push_back(parseValType(p[j].text, p[j].line));
+            }
+            ++idx;
         }
         while (idx < items.size() && items[idx].isListWithHead("result")) {
             const auto& r = items[idx].list;
@@ -391,9 +416,21 @@ private:
                 if (!r[j].isAtom()) {
                     throw CompileError("expected value type in (result ...) at line " + std::to_string(r[j].line));
                 }
-                outResults.push_back(parseValType(r[j].text, r[j].line));
+                inlineResults.push_back(parseValType(r[j].text, r[j].line));
             }
             ++idx;
+        }
+        if (hasExplicitType) {
+            const FuncType& sig = mod_.types[typeIdx].sig;
+            if ((!inlineParams.empty() || !inlineResults.empty()) &&
+                (inlineParams != sig.params || inlineResults != sig.results)) {
+                throw CompileError("block inline signature does not match referenced (type ...)");
+            }
+            outParams  = sig.params;
+            outResults = sig.results;
+        } else {
+            outParams  = std::move(inlineParams);
+            outResults = std::move(inlineResults);
         }
     }
 
@@ -426,8 +463,10 @@ private:
             size_t idx = 1;
             ControlFrame cf;
             cf.kind = (op == "block") ? ControlKind::Block : ControlKind::Loop;
-            parseBlockHeader(expr.list, idx, cf.label, cf.results);
+            parseBlockHeader(expr.list, idx, cf.label, cf.params, cf.results);
+            validateTypesOnTop(cf.params, line);
             cf.stackHeight = valStack_.size();
+            for (ValType t : cf.params) pushType(t);
             cf.loopStartPc = static_cast<uint32_t>(out_.code.size());
             ctrl_.push_back(cf);
 
@@ -440,15 +479,17 @@ private:
             size_t idx = 1;
             ControlFrame cf;
             cf.kind = ControlKind::If;
-            parseBlockHeader(expr.list, idx, cf.label, cf.results);
+            parseBlockHeader(expr.list, idx, cf.label, cf.params, cf.results);
 
             // Folded condition expressions appear before (then ...)
             while (idx < expr.list.size() && !expr.list[idx].isListWithHead("then")) {
                 compileFolded(expr.list[idx++]);
             }
             popExpect(ValType::I32, line);
+            validateTypesOnTop(cf.params, line);
 
             cf.stackHeight = valStack_.size();
+            for (ValType t : cf.params) pushType(t);
             cf.ifJumpIfZeroPc = static_cast<uint32_t>(out_.code.size());
             emit(Op::JumpIfZero, 0, 0);
             ctrl_.push_back(cf);
@@ -485,6 +526,15 @@ private:
             }
             imms.push_back(expr.list[1]);
             immEnd = 2;
+        } else if (op == "select") {
+            if (immEnd < expr.list.size() && expr.list[immEnd].isListWithHead("result")) {
+                const auto& r = expr.list[immEnd].list;
+                if (r.size() != 2 || !r[1].isAtom()) {
+                    throw CompileError("malformed (result ...) on select at line " + std::to_string(expr.list[immEnd].line));
+                }
+                imms.push_back(r[1]);
+                ++immEnd;
+            }
         } else if (op == "call_ref") {
             if (expr.list.size() < 2) {
                 throw CompileError("missing type for 'call_ref' at line " + std::to_string(line));
@@ -526,8 +576,10 @@ private:
             size_t idx = i + 1;
             ControlFrame cf;
             cf.kind = (op == "block") ? ControlKind::Block : ControlKind::Loop;
-            parseBlockHeader(seq, idx, cf.label, cf.results);
+            parseBlockHeader(seq, idx, cf.label, cf.params, cf.results);
+            validateTypesOnTop(cf.params, line);
             cf.stackHeight = valStack_.size();
+            for (ValType t : cf.params) pushType(t);
             cf.loopStartPc = static_cast<uint32_t>(out_.code.size());
             ctrl_.push_back(cf);
             return idx;
@@ -537,9 +589,11 @@ private:
             size_t idx = i + 1;
             ControlFrame cf;
             cf.kind = ControlKind::If;
-            parseBlockHeader(seq, idx, cf.label, cf.results);
+            parseBlockHeader(seq, idx, cf.label, cf.params, cf.results);
             popExpect(ValType::I32, line);
+            validateTypesOnTop(cf.params, line);
             cf.stackHeight = valStack_.size();
+            for (ValType t : cf.params) pushType(t);
             cf.ifJumpIfZeroPc = static_cast<uint32_t>(out_.code.size());
             emit(Op::JumpIfZero, 0, 0);
             ctrl_.push_back(cf);
@@ -572,6 +626,15 @@ private:
                 throw CompileError("missing immediate for '" + op + "' at line " + std::to_string(line));
             }
             imms.push_back(seq[next++]);
+        } else if (op == "select") {
+            if (next < end && seq[next].isListWithHead("result")) {
+                const auto& r = seq[next].list;
+                if (r.size() != 2 || !r[1].isAtom()) {
+                    throw CompileError("malformed (result ...) on select at line " + std::to_string(seq[next].line));
+                }
+                imms.push_back(r[1]);
+                ++next;
+            }
         } else if (op == "call_ref") {
             if (next >= end) {
                 throw CompileError("missing type for 'call_ref' at line " + std::to_string(line));
@@ -612,6 +675,7 @@ private:
         cf.hasElse = true;
         cf.unreachable = false;
         valStack_.resize(cf.stackHeight);
+        for (ValType t : cf.params) pushType(t);
     }
 
     void finishControlFrame(uint32_t line) {
@@ -623,9 +687,9 @@ private:
             if (cf.hasElse) {
                 out_.code[cf.ifThenEndJumpPc].b = endPc;
             } else {
-                // Single-armed `if` without `else` must have empty result type
-                if (!cf.results.empty()) {
-                    throw CompileError("type error: 'if' with result type requires an 'else' branch at line " +
+                // Single-armed `if` without `else` must have matching param and result types
+                if (cf.params != cf.results) {
+                    throw CompileError("type error: 'if' without 'else' must have matching param and result types at line " +
                                        std::to_string(line));
                 }
                 out_.code[cf.ifJumpIfZeroPc].b = endPc;
@@ -727,6 +791,14 @@ private:
         }
         if (op == "select") {
             popExpect(ValType::I32, line);
+            if (!imms.empty()) {
+                ValType expected = parseValType(imms[0].text, imms[0].line);
+                popExpect(expected, line);
+                popExpect(expected, line);
+                emit(Op::Select);
+                pushType(expected);
+                return;
+            }
             StackSlot t2 = popAny(line);
             StackSlot t1 = popAny(line);
             if (t1.has_value() && t2.has_value() && *t1 != *t2) {
@@ -780,12 +852,17 @@ private:
             return;
         }
         if (op == "ref.null") {
-            if (imms[0].text != "func") {
-                throw CompileError("expected 'func' after ref.null at line " + std::to_string(line));
+            if (imms[0].text == "func") {
+                emit(Op::RefNullFunc);
+                pushType(ValType::FuncRef);
+                return;
             }
-            emit(Op::RefNullFunc);
-            pushType(ValType::FuncRef);
-            return;
+            if (imms[0].text == "extern" || imms[0].text == "handle") {
+                emit(Op::HandleNull);
+                pushType(ValType::Handle);
+                return;
+            }
+            throw CompileError("expected 'func' or 'extern' after ref.null at line " + std::to_string(line));
         }
         if (op == "ref.func") {
             uint32_t fIdx = parseIndexOrName(imms[0].text, mod_.funcNames, mod_.totalFuncCount(), "function", line);
@@ -794,8 +871,15 @@ private:
             return;
         }
         if (op == "ref.is_null") {
-            popExpect(ValType::FuncRef, line);
-            emit(Op::RefIsNull);
+            StackSlot top = popAny(line);
+            if (top.has_value() && *top == ValType::Handle) {
+                emit(Op::MemIsNull);
+            } else if (!top.has_value() || *top == ValType::FuncRef) {
+                emit(Op::RefIsNull);
+            } else {
+                throw CompileError(std::string("type error: ref.is_null expects funcref or handle, got ") +
+                                   valTypeName(*top) + " at line " + std::to_string(line));
+            }
             pushType(ValType::I32);
             return;
         }
@@ -821,18 +905,18 @@ private:
             return;
         }
         if (op == "global.get") {
-            uint32_t idx = parseIndexOrName(imms[0].text, mod_.globalNames, mod_.globals.size(), "global", line);
+            uint32_t idx = parseIndexOrName(imms[0].text, mod_.globalNames, mod_.totalGlobalCount(), "global", line);
             emit(Op::GlobalGet, 0, idx);
-            pushType(mod_.globals[idx].type);
+            pushType(mod_.globalType(idx));
             return;
         }
         if (op == "global.set") {
-            uint32_t idx = parseIndexOrName(imms[0].text, mod_.globalNames, mod_.globals.size(), "global", line);
-            if (!mod_.globals[idx].isMutable) {
+            uint32_t idx = parseIndexOrName(imms[0].text, mod_.globalNames, mod_.totalGlobalCount(), "global", line);
+            if (!mod_.globalMutable(idx)) {
                 throw CompileError("type error: cannot mutate immutable global '" + imms[0].text +
                                    "' at line " + std::to_string(line));
             }
-            popExpect(mod_.globals[idx].type, line);
+            popExpect(mod_.globalType(idx), line);
             emit(Op::GlobalSet, 0, idx);
             return;
         }
@@ -1074,6 +1158,14 @@ private:
             {"i64.trunc_f32_u",     {Op::I64TruncF32U, 1, ValType::F32, ValType::I64}},
             {"i64.trunc_f64_s",     {Op::I64TruncF64S, 1, ValType::F64, ValType::I64}},
             {"i64.trunc_f64_u",     {Op::I64TruncF64U, 1, ValType::F64, ValType::I64}},
+            {"i32.trunc_sat_f32_s", {Op::I32TruncSatF32S, 1, ValType::F32, ValType::I32}},
+            {"i32.trunc_sat_f32_u", {Op::I32TruncSatF32U, 1, ValType::F32, ValType::I32}},
+            {"i32.trunc_sat_f64_s", {Op::I32TruncSatF64S, 1, ValType::F64, ValType::I32}},
+            {"i32.trunc_sat_f64_u", {Op::I32TruncSatF64U, 1, ValType::F64, ValType::I32}},
+            {"i64.trunc_sat_f32_s", {Op::I64TruncSatF32S, 1, ValType::F32, ValType::I64}},
+            {"i64.trunc_sat_f32_u", {Op::I64TruncSatF32U, 1, ValType::F32, ValType::I64}},
+            {"i64.trunc_sat_f64_s", {Op::I64TruncSatF64S, 1, ValType::F64, ValType::I64}},
+            {"i64.trunc_sat_f64_u", {Op::I64TruncSatF64U, 1, ValType::F64, ValType::I64}},
             {"f32.convert_i32_s",   {Op::F32ConvertI32S, 1, ValType::I32, ValType::F32}},
             {"f32.convert_i32_u",   {Op::F32ConvertI32U, 1, ValType::I32, ValType::F32}},
             {"f32.convert_i64_s",   {Op::F32ConvertI64S, 1, ValType::I64, ValType::F32}},
@@ -1265,9 +1357,15 @@ CompiledGlobal compileGlobal(const WatModule& mod, const WatGlobal& wg) {
         cg.initKind = CompiledGlobal::InitKind::ConstSlot;
         cg.initSlot = Slot::fromHandle(kNullHandle);
     } else if (op == "ref.null") {
-        checkType(ValType::FuncRef);
-        cg.initKind = CompiledGlobal::InitKind::ConstSlot;
-        cg.initSlot = Slot::fromFuncRef(kNullFuncRef);
+        if (imm == "extern" || imm == "handle") {
+            checkType(ValType::Handle);
+            cg.initKind = CompiledGlobal::InitKind::ConstSlot;
+            cg.initSlot = Slot::fromHandle(kNullHandle);
+        } else {
+            checkType(ValType::FuncRef);
+            cg.initKind = CompiledGlobal::InitKind::ConstSlot;
+            cg.initSlot = Slot::fromFuncRef(kNullFuncRef);
+        }
     } else if (op == "ref.func") {
         checkType(ValType::FuncRef);
         cg.initKind  = CompiledGlobal::InitKind::RefFunc;
@@ -1276,6 +1374,11 @@ CompiledGlobal compileGlobal(const WatModule& mod, const WatGlobal& wg) {
         checkType(ValType::Handle);
         cg.initKind  = CompiledGlobal::InitKind::MemData;
         cg.initIndex = parseIndexOrName(imm, mod.dataNames, mod.dataSegments.size(), "data segment", line);
+    } else if (op == "global.get") {
+        uint32_t refIdx = parseIndexOrName(imm, mod.globalNames, mod.totalGlobalCount(), "global", line);
+        checkType(mod.globalType(refIdx));
+        cg.initKind  = CompiledGlobal::InitKind::GlobalGet;
+        cg.initIndex = refIdx;
     } else {
         throw CompileError("unsupported global initializer '" + op + "' at line " + std::to_string(line));
     }
@@ -1296,6 +1399,11 @@ CompiledModule compileModule(const WatModule& wat, CompileOptions opts) {
     cm.imports.reserve(wat.imports.size());
     for (const auto& imp : wat.imports) {
         cm.imports.push_back(CompiledImport{imp.module, imp.field, imp.name, imp.sig, imp.typeIdx});
+    }
+
+    cm.globalImports.reserve(wat.globalImports.size());
+    for (const auto& gimp : wat.globalImports) {
+        cm.globalImports.push_back(CompiledGlobalImport{gimp.module, gimp.field, gimp.name, gimp.type, gimp.isMutable});
     }
 
     cm.dataSegments.reserve(wat.dataSegments.size());
@@ -1321,7 +1429,7 @@ CompiledModule compileModule(const WatModule& wat, CompileOptions opts) {
                 throw CompileError("duplicate exported function name '" + ex.name + "'");
             }
         } else {
-            uint32_t gIdx = parseIndexOrName(ex.target, wat.globalNames, wat.globals.size(), "global", 0);
+            uint32_t gIdx = parseIndexOrName(ex.target, wat.globalNames, wat.totalGlobalCount(), "global", 0);
             if (!cm.exportedGlobals.emplace(ex.name, gIdx).second) {
                 throw CompileError("duplicate exported global name '" + ex.name + "'");
             }

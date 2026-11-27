@@ -25,13 +25,13 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 
 ```bash
 make all        # builds ./build/optrich CLI
-make test       # runs Phase 1, 2, & 3 unit tests + golden example verification
-make examples   # verifies all single-module & multi-module examples against expected outputs
-make bench      # runs VM micro-benchmarks
+make test       # runs Phase 1–4 unit tests + all single- and multi-module golden examples
+make examples   # verifies all single-module & multi-module examples (.wat + .wasm)
+make bench      # runs VM micro-benchmarks (including fused GlobalMemRead/Write)
 ```
 
 > **Note on Sanitizers:** Sanitizer builds (`make test-asan`) are intentionally skipped during active prototype phases because compiling the computed-goto interpreter loops with `-fsanitize=address,undefined` is very slow. Use `make test` for day-to-day verification; run `make test-asan` only when explicitly hardening.
 
 ## Status
 
-**Phase 1, Phase 2 & Phase 3 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker` with zero-copy shared memory and cross-module `call_ref`, golden examples, and benchmarks are implemented and passing. Next up: **Phase 4 — Custom C-to-Optrich-WAT Compiler**.
+**Phase 1, Phase 2, Phase 3 & Phase 4 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker`, built-in binary `wasm32` decoder & linear-memory-in-a-handle transpiler (`Runtime::instantiateWasm`, `--transpile-wasm --emit-wat`, `"optrich"` zero-copy & `fn_to_funcref`/`call_ref` intrinsics), 15 golden examples (including real Rust `wasm32-unknown-unknown` multi-module pipelines), and benchmarks are implemented and passing. Next up: **Phase 5 — LLVM IR → Optrich WAT Backend**.

@@ -1,0 +1,2 @@
+rust_ops=rust_ops.wasm
+runner=runner.wat

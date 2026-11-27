@@ -58,6 +58,12 @@ public:
                              FuncType sig,
                              HostFunc fn);
 
+    // Linker: register a host global available via (import "mod" "field" (global ...)).
+    void registerHostGlobal(std::string_view modName,
+                            std::string_view fieldName,
+                            TypedValue value,
+                            bool isMutable = false);
+
     // Register standard env.print_* host helpers (print_i32, print_i64, print_f64, print_str).
     void registerDefaultHostFuncs(std::ostream& out);
 
@@ -65,6 +71,15 @@ public:
     LinkedInstance& instantiateWat(std::string_view name,
                                    std::string_view watSrc,
                                    CompileOptions opts = {});
+
+    // Transpile and instantiate a standard wasm32 binary module under `name`.
+    LinkedInstance& instantiateWasm(std::string_view name,
+                                    const uint8_t* wasmBytes,
+                                    size_t wasmSize,
+                                    CompileOptions opts = {});
+    LinkedInstance& instantiateWasm(std::string_view name,
+                                    const std::vector<uint8_t>& wasmBytes,
+                                    CompileOptions opts = {});
 
     // Instantiate an already-compiled module under `name`.
     LinkedInstance& instantiate(std::string_view name, CompiledModule mod);
@@ -112,8 +127,13 @@ private:
     // Flat runtime FuncRef table (index 0 = null sentinel; valid FuncRefs are 1..N)
     std::vector<FuncEntry> funcTable_;
 
-    // Linker symbol table: "module.field" -> FuncRef
+    // Linker symbol tables
     std::unordered_map<std::string, FuncRef> linkedFuncs_;
+    struct GlobalEntry {
+        TypedValue value;
+        bool isMutable = false;
+    };
+    std::unordered_map<std::string, GlobalEntry> linkedGlobals_;
 
     // Owned modules and instances (stable addresses via unique_ptr)
     std::vector<std::unique_ptr<CompiledModule>> modules_;

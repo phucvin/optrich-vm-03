@@ -1,5 +1,7 @@
 #include "optrich/compiler.hpp"
 #include "optrich/runtime.hpp"
+#include "optrich/wasm32_decoder.hpp"
+#include "optrich/wasm32_transpiler.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -11,14 +13,28 @@
 
 using namespace optrich;
 
-static std::string readTextFile(const std::string& path) {
-    std::ifstream in(path);
+static std::vector<uint8_t> readBinaryFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
     if (!in) {
         throw std::runtime_error("cannot open file '" + path + "'");
     }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
+    in.seekg(0, std::ios::end);
+    std::streamoff sz = in.tellg();
+    in.seekg(0, std::ios::beg);
+    std::vector<uint8_t> buf(static_cast<size_t>(sz));
+    if (sz > 0) {
+        in.read(reinterpret_cast<char*>(buf.data()), sz);
+    }
+    return buf;
+}
+
+static LinkedInstance& instantiateAuto(Runtime& rt, const std::string& name, const std::string& path) {
+    auto bytes = readBinaryFile(path);
+    if (isWasmBinary(bytes.data(), bytes.size())) {
+        return rt.instantiateWasm(name, bytes);
+    }
+    std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return rt.instantiateWat(name, text);
 }
 
 static void printTypedValue(const TypedValue& tv) {
@@ -34,15 +50,19 @@ static void printTypedValue(const TypedValue& tv) {
 
 static void printUsage() {
     std::cerr
-        << "Usage: optrich [options] <file.wat> [export_name [args...]]\n"
+        << "Usage: optrich [options] <file.wat|file.wasm> [export_name [args...]]\n"
         << "Options:\n"
-        << "  --link <name>=<file.wat>  Link a dependency module before <file.wat> (repeatable)\n"
-        << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
+        << "  --link <name>=<file>        Link a .wat or .wasm dependency before main (repeatable)\n"
+        << "  --transpile-wasm <file.wasm> --emit-wat\n"
+        << "                              Transpile a binary .wasm module and print Optrich WAT\n"
+        << "  --mem-stats                 Print MemoryStore live block/byte stats after execution\n";
 }
 
 int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::string>> linkedMods;
     bool showMemStats = false;
+    std::string transpilePath;
+    bool emitWat = false;
 
     int argi = 1;
     while (argi < argc) {
@@ -55,10 +75,20 @@ int main(int argc, char** argv) {
             std::string spec = argv[++argi];
             size_t eq = spec.find('=');
             if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
-                std::cerr << "Error: --link expects <name>=<file.wat>, got '" << spec << "'\n";
+                std::cerr << "Error: --link expects <name>=<file>, got '" << spec << "'\n";
                 return 1;
             }
             linkedMods.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
+            ++argi;
+        } else if (a == "--transpile-wasm") {
+            if (argi + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            transpilePath = argv[++argi];
+            ++argi;
+        } else if (a == "--emit-wat") {
+            emitWat = true;
             ++argi;
         } else if (a == "--mem-stats") {
             showMemStats = true;
@@ -71,23 +101,38 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (argi >= argc) {
-        printUsage();
-        return 1;
-    }
-
-    std::string mainPath   = argv[argi++];
-    std::string exportName = (argi < argc) ? argv[argi++] : "main";
-
     try {
+        if (!transpilePath.empty()) {
+            auto bytes = readBinaryFile(transpilePath);
+            if (emitWat) {
+                std::cout << transpileWasm32ToWat(bytes);
+            } else {
+                // Validate decode + transpile
+                CompiledModule cm = transpileWasm32(bytes);
+                std::cout << "Transpiled '" << transpilePath << "': "
+                          << cm.funcs.size() << " funcs, "
+                          << cm.globals.size() << " globals, "
+                          << cm.dataSegments.size() << " data segments\n";
+            }
+            return 0;
+        }
+
+        if (argi >= argc) {
+            printUsage();
+            return 1;
+        }
+
+        std::string mainPath   = argv[argi++];
+        std::string exportName = (argi < argc) ? argv[argi++] : "main";
+
         Runtime rt;
         rt.registerDefaultHostFuncs(std::cout);
 
         for (const auto& [name, path] : linkedMods) {
-            rt.instantiateWat(name, readTextFile(path));
+            instantiateAuto(rt, name, path);
         }
 
-        LinkedInstance& mainInst = rt.instantiateWat("__main__", readTextFile(mainPath));
+        LinkedInstance& mainInst = instantiateAuto(rt, "__main__", mainPath);
         const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);

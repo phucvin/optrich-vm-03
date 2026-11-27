@@ -79,6 +79,8 @@ enum class Op : uint16_t {
     I64Extend8S, I64Extend16S, I64Extend32S,
     I32TruncF32S, I32TruncF32U, I32TruncF64S, I32TruncF64U,
     I64TruncF32S, I64TruncF32U, I64TruncF64S, I64TruncF64U,
+    I32TruncSatF32S, I32TruncSatF32U, I32TruncSatF64S, I32TruncSatF64U,
+    I64TruncSatF32S, I64TruncSatF32U, I64TruncSatF64S, I64TruncSatF64U,
     F32ConvertI32S, F32ConvertI32U, F32ConvertI64S, F32ConvertI64U,
     F32DemoteF64,
     F64ConvertI32S, F64ConvertI32U, F64ConvertI64S, F64ConvertI64U,
@@ -117,6 +119,13 @@ enum class Op : uint16_t {
     LocalGetConstLtS,     // push(locals[a].i32 < (int32_t)b)
     LocalMemReadI32,      // push(mem.readI32(locals[a].handle, locals[b].u32))
     LocalMemReadI32Imm,   // push(mem.readI32(locals[a].handle, b))
+
+    // Fused linear-memory-in-a-handle ops (a = globalIdx, b = uint32_t offset or maxPages)
+    GlobalMemReadU8, GlobalMemReadI8, GlobalMemReadU16, GlobalMemReadI16,
+    GlobalMemReadI32, GlobalMemReadI64, GlobalMemReadF32, GlobalMemReadF64,
+    GlobalMemWriteU8, GlobalMemWriteU16,
+    GlobalMemWriteI32, GlobalMemWriteI64, GlobalMemWriteF32, GlobalMemWriteF64,
+    GlobalMemGrow,
 
     Count_
 };
@@ -163,18 +172,27 @@ struct CompiledImport {
     uint32_t typeIdx = 0;
 };
 
+struct CompiledGlobalImport {
+    std::string module;
+    std::string field;
+    std::string name;
+    ValType type = ValType::I32;
+    bool isMutable = false;
+};
+
 struct CompiledGlobal {
     enum class InitKind : uint8_t {
         ConstSlot,
         RefFunc,
         MemData,
+        GlobalGet,
     };
     std::string name;
     ValType type = ValType::I32;
     bool isMutable = false;
     InitKind initKind = InitKind::ConstSlot;
     Slot initSlot{};
-    uint32_t initIndex = 0; // moduleFuncIdx or dataIdx
+    uint32_t initIndex = 0; // moduleFuncIdx, dataIdx, or globalIdx
 };
 
 struct CompiledData {
@@ -183,18 +201,33 @@ struct CompiledData {
 };
 
 struct CompiledModule {
-    std::vector<FuncType>       types;
-    std::vector<CompiledImport> imports;
-    std::vector<CompiledFunc>   funcs;
-    std::vector<CompiledGlobal> globals;
-    std::vector<CompiledData>   dataSegments;
+    std::vector<FuncType>             types;
+    std::vector<CompiledImport>       imports;
+    std::vector<CompiledGlobalImport> globalImports;
+    std::vector<CompiledFunc>         funcs;
+    std::vector<CompiledGlobal>       globals;
+    std::vector<CompiledData>         dataSegments;
 
     std::unordered_map<std::string, uint32_t> exportedFuncs;   // name -> moduleFuncIdx
-    std::unordered_map<std::string, uint32_t> exportedGlobals; // name -> globalIdx
+    std::unordered_map<std::string, uint32_t> exportedGlobals; // name -> moduleGlobalIdx
     std::optional<uint32_t> startFunc; // moduleFuncIdx
 
     uint32_t totalFuncCount() const noexcept {
         return static_cast<uint32_t>(imports.size() + funcs.size());
+    }
+
+    uint32_t totalGlobalCount() const noexcept {
+        return static_cast<uint32_t>(globalImports.size() + globals.size());
+    }
+
+    ValType globalType(uint32_t globalIdx) const {
+        if (globalIdx < globalImports.size()) return globalImports[globalIdx].type;
+        return globals[globalIdx - globalImports.size()].type;
+    }
+
+    bool globalMutable(uint32_t globalIdx) const {
+        if (globalIdx < globalImports.size()) return globalImports[globalIdx].isMutable;
+        return globals[globalIdx - globalImports.size()].isMutable;
     }
 
     const FuncType& funcSig(uint32_t moduleFuncIdx) const {

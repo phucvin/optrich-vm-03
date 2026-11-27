@@ -1,5 +1,6 @@
 #include "optrich/runtime.hpp"
 #include "optrich/compiler.hpp"
+#include "optrich/wasm32_transpiler.hpp"
 
 #include <bit>
 #include <cmath>
@@ -51,6 +52,29 @@ Int wasmTrunc(F v) {
     }
 }
 
+template <typename Int, typename F>
+Int wasmTruncSat(F v) {
+    if (std::isnan(v)) return 0;
+    F t = std::trunc(v);
+    if constexpr (std::is_same_v<Int, int32_t>) {
+        if (t <= -2147483648.0) return std::numeric_limits<int32_t>::min();
+        if (t >= 2147483648.0)  return std::numeric_limits<int32_t>::max();
+        return static_cast<int32_t>(t);
+    } else if constexpr (std::is_same_v<Int, uint32_t>) {
+        if (t <= 0.0)           return 0u;
+        if (t >= 4294967296.0)  return std::numeric_limits<uint32_t>::max();
+        return static_cast<uint32_t>(t);
+    } else if constexpr (std::is_same_v<Int, int64_t>) {
+        if (t <= -9223372036854775808.0) return std::numeric_limits<int64_t>::min();
+        if (t >= 9223372036854775808.0)  return std::numeric_limits<int64_t>::max();
+        return static_cast<int64_t>(t);
+    } else {
+        if (t <= 0.0)                    return 0ull;
+        if (t >= 18446744073709551616.0) return std::numeric_limits<uint64_t>::max();
+        return static_cast<uint64_t>(t);
+    }
+}
+
 std::string linkKey(std::string_view mod, std::string_view field) {
     return std::string(mod) + "." + std::string(field);
 }
@@ -82,7 +106,7 @@ TypedValue LinkedInstance::getGlobal(std::string_view exportName) const {
                         "' in module '" + name_ + "'");
     }
     uint32_t idx = it->second;
-    return TypedValue{mod_->globals[idx].type, globals_[idx]};
+    return TypedValue{mod_->globalType(idx), globals_[idx]};
 }
 
 // ============================================================================
@@ -109,6 +133,13 @@ FuncRef Runtime::registerHostFunc(std::string_view modName,
     funcTable_.push_back(std::move(entry));
     linkedFuncs_[linkKey(modName, fieldName)] = id;
     return id;
+}
+
+void Runtime::registerHostGlobal(std::string_view modName,
+                                 std::string_view fieldName,
+                                 TypedValue value,
+                                 bool isMutable) {
+    linkedGlobals_[linkKey(modName, fieldName)] = GlobalEntry{value, isMutable};
 }
 
 void Runtime::registerDefaultHostFuncs(std::ostream& out) {
@@ -158,6 +189,22 @@ LinkedInstance& Runtime::instantiateWat(std::string_view name,
                                         std::string_view watSrc,
                                         CompileOptions opts) {
     return instantiate(name, compileWat(watSrc, opts));
+}
+
+LinkedInstance& Runtime::instantiateWasm(std::string_view name,
+                                         const uint8_t* wasmBytes,
+                                         size_t wasmSize,
+                                         CompileOptions opts) {
+    TranspileOptions topts;
+    topts.enablePeephole = opts.enablePeephole;
+    topts.fuseGlobalMem  = true;
+    return instantiate(name, transpileWasm32(wasmBytes, wasmSize, topts));
+}
+
+LinkedInstance& Runtime::instantiateWasm(std::string_view name,
+                                         const std::vector<uint8_t>& wasmBytes,
+                                         CompileOptions opts) {
+    return instantiateWasm(name, wasmBytes.data(), wasmBytes.size(), opts);
 }
 
 LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) {
@@ -213,19 +260,38 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
         inst->dataHandles_.push_back(h);
     }
 
-    // 4. Initialize globals (using global FuncRefs and shared data handles)
-    inst->globals_.resize(cm->globals.size());
+    // 4. Resolve global imports and initialize defined globals
+    const size_t gImportCount = cm->globalImports.size();
+    inst->globals_.resize(gImportCount + cm->globals.size());
+    for (size_t i = 0; i < gImportCount; ++i) {
+        const auto& gimp = cm->globalImports[i];
+        std::string key = linkKey(gimp.module, gimp.field);
+        auto it = linkedGlobals_.find(key);
+        if (it == linkedGlobals_.end()) {
+            throw TrapError("linker error: unresolved global import '" + gimp.module + "." + gimp.field +
+                            "' required by module '" + modName + "'");
+        }
+        if (it->second.value.type != gimp.type) {
+            throw TrapError("linker error: global type mismatch for import '" + gimp.module + "." +
+                            gimp.field + "' in module '" + modName + "'");
+        }
+        inst->globals_[i] = it->second.value.val;
+    }
     for (size_t i = 0; i < cm->globals.size(); ++i) {
         const auto& g = cm->globals[i];
+        Slot& dst = inst->globals_[gImportCount + i];
         switch (g.initKind) {
             case CompiledGlobal::InitKind::ConstSlot:
-                inst->globals_[i] = g.initSlot;
+                dst = g.initSlot;
                 break;
             case CompiledGlobal::InitKind::RefFunc:
-                inst->globals_[i] = Slot::fromFuncRef(inst->funcRefs_[g.initIndex]);
+                dst = Slot::fromFuncRef(inst->funcRefs_[g.initIndex]);
                 break;
             case CompiledGlobal::InitKind::MemData:
-                inst->globals_[i] = Slot::fromHandle(inst->dataHandles_[g.initIndex]);
+                dst = Slot::fromHandle(inst->dataHandles_[g.initIndex]);
+                break;
+            case CompiledGlobal::InitKind::GlobalGet:
+                dst = inst->globals_[g.initIndex];
                 break;
         }
     }
@@ -239,9 +305,17 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
         linkedFuncs_[linkKey(modName, exName)] = inst->funcRefs_[modFuncIdx];
     }
 
-    // 6. Execute optional (start ...) function
+    // 6. Execute optional (start ...) function (may initialize $mem handle)
     if (cm->startFunc.has_value()) {
         invokeFuncRef(inst->funcRefs_[*cm->startFunc], {});
+    }
+
+    // 7. Publish exported globals AFTER start so $mem handle is initialized
+    for (const auto& [exName, modGlobalIdx] : cm->exportedGlobals) {
+        linkedGlobals_[linkKey(modName, exName)] = GlobalEntry{
+            TypedValue{cm->globalType(modGlobalIdx), inst->globals_[modGlobalIdx]},
+            cm->globalMutable(modGlobalIdx)
+        };
     }
 
     return *inst;
@@ -426,6 +500,8 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_I64Extend8S, &&L_I64Extend16S, &&L_I64Extend32S,
         &&L_I32TruncF32S, &&L_I32TruncF32U, &&L_I32TruncF64S, &&L_I32TruncF64U,
         &&L_I64TruncF32S, &&L_I64TruncF32U, &&L_I64TruncF64S, &&L_I64TruncF64U,
+        &&L_I32TruncSatF32S, &&L_I32TruncSatF32U, &&L_I32TruncSatF64S, &&L_I32TruncSatF64U,
+        &&L_I64TruncSatF32S, &&L_I64TruncSatF32U, &&L_I64TruncSatF64S, &&L_I64TruncSatF64U,
         &&L_F32ConvertI32S, &&L_F32ConvertI32U, &&L_F32ConvertI64S, &&L_F32ConvertI64U,
         &&L_F32DemoteF64,
         &&L_F64ConvertI32S, &&L_F64ConvertI32U, &&L_F64ConvertI64S, &&L_F64ConvertI64U,
@@ -448,6 +524,12 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_LocalGetConstLtS,
         &&L_LocalMemReadI32,
         &&L_LocalMemReadI32Imm,
+
+        &&L_GlobalMemReadU8, &&L_GlobalMemReadI8, &&L_GlobalMemReadU16, &&L_GlobalMemReadI16,
+        &&L_GlobalMemReadI32, &&L_GlobalMemReadI64, &&L_GlobalMemReadF32, &&L_GlobalMemReadF64,
+        &&L_GlobalMemWriteU8, &&L_GlobalMemWriteU16,
+        &&L_GlobalMemWriteI32, &&L_GlobalMemWriteI64, &&L_GlobalMemWriteF32, &&L_GlobalMemWriteF64,
+        &&L_GlobalMemGrow,
     };
 
 #define DISPATCH() do { ins = *pc++; goto *kDispatch[static_cast<size_t>(ins.op)]; } while (0)
@@ -828,6 +910,14 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(I64TruncF32U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f32); DISPATCH(); }
     CASE(I64TruncF64S)      { sp[-1].i64 = wasmTrunc<int64_t>(sp[-1].f64); DISPATCH(); }
     CASE(I64TruncF64U)      { sp[-1].u64 = wasmTrunc<uint64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I32TruncSatF32S)   { sp[-1].i32 = wasmTruncSat<int32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncSatF32U)   { sp[-1].u32 = wasmTruncSat<uint32_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I32TruncSatF64S)   { sp[-1].i32 = wasmTruncSat<int32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I32TruncSatF64U)   { sp[-1].u32 = wasmTruncSat<uint32_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncSatF32S)   { sp[-1].i64 = wasmTruncSat<int64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncSatF32U)   { sp[-1].u64 = wasmTruncSat<uint64_t>(sp[-1].f32); DISPATCH(); }
+    CASE(I64TruncSatF64S)   { sp[-1].i64 = wasmTruncSat<int64_t>(sp[-1].f64); DISPATCH(); }
+    CASE(I64TruncSatF64U)   { sp[-1].u64 = wasmTruncSat<uint64_t>(sp[-1].f64); DISPATCH(); }
     CASE(F32ConvertI32S)    { sp[-1].f32 = static_cast<float>(sp[-1].i32); DISPATCH(); }
     CASE(F32ConvertI32U)    { sp[-1].f32 = static_cast<float>(sp[-1].u32); DISPATCH(); }
     CASE(F32ConvertI64S)    { sp[-1].f32 = static_cast<float>(sp[-1].i64); DISPATCH(); }
@@ -920,6 +1010,47 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     }
     CASE(LocalMemReadI32Imm) {
         (sp++)->i32 = mem.readI32(locals[ins.a].handle, ins.b);
+        DISPATCH();
+    }
+
+    // ---- Fused Linear-Memory-in-a-Handle Ops (64-bit non-wrapping EA) ----
+    CASE(GlobalMemReadU8)  { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].u32 = mem.readPodAt<uint8_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadI8)  { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].i32 = mem.readPodAt<int8_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadU16) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].u32 = mem.readPodAt<uint16_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadI16) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].i32 = mem.readPodAt<int16_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadI32) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].i32 = mem.readPodAt<int32_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadI64) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].i64 = mem.readPodAt<int64_t>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadF32) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].f32 = mem.readPodAt<float>(globals[ins.a].handle, ea); DISPATCH(); }
+    CASE(GlobalMemReadF64) { uint64_t ea = static_cast<uint64_t>(sp[-1].u32) + ins.b; sp[-1].f64 = mem.readPodAt<double>(globals[ins.a].handle, ea); DISPATCH(); }
+
+    CASE(GlobalMemWriteU8)  { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<uint8_t>(globals[ins.a].handle, ea, static_cast<uint8_t>(sp[1].u32)); DISPATCH(); }
+    CASE(GlobalMemWriteU16) { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<uint16_t>(globals[ins.a].handle, ea, static_cast<uint16_t>(sp[1].u32)); DISPATCH(); }
+    CASE(GlobalMemWriteI32) { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<int32_t>(globals[ins.a].handle, ea, sp[1].i32); DISPATCH(); }
+    CASE(GlobalMemWriteI64) { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<int64_t>(globals[ins.a].handle, ea, sp[1].i64); DISPATCH(); }
+    CASE(GlobalMemWriteF32) { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<float>(globals[ins.a].handle, ea, sp[1].f32); DISPATCH(); }
+    CASE(GlobalMemWriteF64) { sp -= 2; uint64_t ea = static_cast<uint64_t>(sp[0].u32) + ins.b; mem.writePodAt<double>(globals[ins.a].handle, ea, sp[1].f64); DISPATCH(); }
+
+    CASE(GlobalMemGrow) {
+        uint32_t delta = sp[-1].u32;
+        HandleId h = globals[ins.a].handle;
+        uint32_t oldBytes = mem.byteLen(h);
+        uint32_t oldPages = oldBytes >> 16;
+        uint64_t newPages = static_cast<uint64_t>(oldPages) + static_cast<uint64_t>(delta);
+        uint64_t newBytes = newPages << 16;
+        if (newPages > ins.b || newPages > 65536ull || newBytes > mem.maxBlockSize()) {
+            sp[-1].i32 = -1;
+        } else if (delta == 0) {
+            sp[-1].u32 = oldPages;
+        } else {
+            try {
+                HandleId nh = mem.realloc(h, static_cast<uint32_t>(newBytes));
+                mem.fill(nh, oldBytes, 0, static_cast<uint32_t>(newBytes - oldBytes));
+                globals[ins.a].handle = nh;
+                sp[-1].u32 = oldPages;
+            } catch (...) {
+                sp[-1].i32 = -1;
+            }
+        }
         DISPATCH();
     }
 
