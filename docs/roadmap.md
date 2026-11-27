@@ -57,13 +57,3 @@
 
 ## Superseded Option (Historical)
 * **Custom C-to-Optrich-WAT Compiler (Old Phase 4):** Building a standalone C-only frontend/compiler was the initial Phase 4 plan. It has been superseded by **Phase 4 (Option 2: `wasm32` translator)** and **Phase 5 (Option 1: LLVM IR backend)**, which cover C as well as C++, Rust, Zig, and Go without maintaining a custom C parser/type-checker. [`docs/c-lowering.md`](c-lowering.md) remains the reference ABI/lowering spec for native `(handle, i32)` codegen.
-
----
-
-## Milestones
-
-1. **Milestone 1:** Phase 1 complete — flat `MemoryStore` + host-safety test suite passing.
-2. **Milestone 2:** Phase 2 complete — WAT parser, bytecode compiler, and computed-goto VM with multi-value returns and `(data ...)` segments.
-3. **Milestone 3:** Phase 3 complete — multi-module `Runtime` + `Linker` + C-ABI WAT composition demos & benchmarks.
-4. **Milestone 4:** Phase 4 complete — Option 2 `wasm32` → Optrich WAT translator implemented and tested with multi-language (Rust, Zig, C/C++, Go) zero-copy composition demos.
-5. **Milestone 5:** Phase 5 complete — Option 1 LLVM IR → Optrich WAT backend compiling C, C++, Rust, Zig, and TinyGo to native `(handle, i32)` Optrich WAT.
