@@ -1,4 +1,4 @@
-before: live_blocks=3
+before: live_blocks=4
 eval: 84
-after_free: live_blocks=3
+after_free: live_blocks=4
 return: 84

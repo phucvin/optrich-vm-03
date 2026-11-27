@@ -1,6 +1,6 @@
-;; Hand-lowered Optrich WAT from real rustc LLVM IR: 12_cross_module_dyn_trait_plugins/plugin_mul.ll
+;; Hand-lowered Optrich WAT from real idiomatic rustc LLVM IR: 12_cross_module_dyn_trait_plugins/plugin_mul.ll
 (module
-  (data $MUL_INSTANCE "\03\00\00\00") ;; MulPlugin { factor: 3 }
+  (data $MUL_INSTANCE "\03\00\00\00")
   (data $vtable_mul   "\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
 
   (func $__optrich_init
@@ -13,12 +13,9 @@
     (i32.mul (mem.read_i32 (local.get $self_h) (local.get $self_off)) (local.get $x))
   )
 
-  (func (export "get_mul_plugin")
-    (param $od_h handle) (param $od_off i32)
-    (param $ov_h handle) (param $ov_off i32)
-    (mem.write_i32    (local.get $od_h) (local.get $od_off)                        (i32.const 0))
-    (mem.write_handle (local.get $od_h) (i32.add (local.get $od_off) (i32.const 4)) (mem.data $MUL_INSTANCE))
-    (mem.write_i32    (local.get $ov_h) (local.get $ov_off)                        (i32.const 0))
-    (mem.write_handle (local.get $ov_h) (i32.add (local.get $ov_off) (i32.const 4)) (mem.data $vtable_mul))
+  ;; plugin_mul::get_mul_plugin() -> &'static dyn Filter
+  (func (export "_RNvCsfewchwmSosr_10plugin_mul14get_mul_plugin") (result handle i32 handle i32)
+    (mem.data $MUL_INSTANCE) (i32.const 0)
+    (mem.data $vtable_mul)   (i32.const 0)
   )
 )

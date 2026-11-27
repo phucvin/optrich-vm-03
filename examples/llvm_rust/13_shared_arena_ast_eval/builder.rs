@@ -1,41 +1,37 @@
 #![no_std]
-#![crate_type = "lib"]
 
-#[repr(C)]
-pub struct Arena { _opaque: [u8; 0] }
+extern crate arena;
+use arena::Arena;
 
-#[repr(C)]
+pub enum ExprKind {
+    Lit(i32),
+    Add(*const Expr, *const Expr),
+    Mul(*const Expr, *const Expr),
+}
+
 pub struct Expr {
-    pub kind: i32, // 0 = Lit, 1 = Add, 2 = Mul
-    pub val: i32,
-    pub lhs: *const Expr,
-    pub rhs: *const Expr,
+    pub kind: ExprKind,
 }
 
-extern "C" {
-    fn arena_alloc(a: *mut Arena, size: u32) -> *mut u8;
-}
-
-#[inline(never)]
-fn make_node(a: *mut Arena, kind: i32, val: i32, lhs: *const Expr, rhs: *const Expr) -> *const Expr {
-    unsafe {
-        let p = arena_alloc(a, core::mem::size_of::<Expr>() as u32) as *mut Expr;
-        (*p).kind = kind;
-        (*p).val = val;
-        (*p).lhs = lhs;
-        (*p).rhs = rhs;
-        p
+impl Expr {
+    #[inline(never)]
+    pub fn alloc_in(a: &mut Arena, kind: ExprKind) -> *const Expr {
+        let ptr = a.alloc_raw(core::mem::size_of::<Expr>()) as *mut Expr;
+        unsafe {
+            ptr.write(Expr { kind });
+        }
+        ptr
     }
 }
 
 /// Builds AST for (3 + 4) * (10 + 2) = 84 inside the shared arena.
-#[no_mangle]
-pub extern "C" fn build_sample_ast(a: *mut Arena) -> *const Expr {
-    let n3 = make_node(a, 0, 3, core::ptr::null(), core::ptr::null());
-    let n4 = make_node(a, 0, 4, core::ptr::null(), core::ptr::null());
-    let n10 = make_node(a, 0, 10, core::ptr::null(), core::ptr::null());
-    let n2 = make_node(a, 0, 2, core::ptr::null(), core::ptr::null());
-    let left = make_node(a, 1, 0, n3, n4);
-    let right = make_node(a, 1, 0, n10, n2);
-    make_node(a, 2, 0, left, right)
+#[inline(never)]
+pub fn build_sample_ast(a: &mut Arena) -> *const Expr {
+    let n3 = Expr::alloc_in(a, ExprKind::Lit(3));
+    let n4 = Expr::alloc_in(a, ExprKind::Lit(4));
+    let n10 = Expr::alloc_in(a, ExprKind::Lit(10));
+    let n2 = Expr::alloc_in(a, ExprKind::Lit(2));
+    let left = Expr::alloc_in(a, ExprKind::Add(n3, n4));
+    let right = Expr::alloc_in(a, ExprKind::Add(n10, n2));
+    Expr::alloc_in(a, ExprKind::Mul(left, right))
 }

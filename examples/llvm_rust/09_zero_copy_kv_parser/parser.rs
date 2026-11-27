@@ -1,45 +1,31 @@
 #![no_std]
-#![crate_type = "lib"]
 
-#[repr(C)]
-pub struct KvEntry {
-    pub key_ptr: *const u8,
-    pub key_len: u32,
-    pub val_ptr: *const u8,
-    pub val_len: u32,
+#[derive(Copy, Clone)]
+pub struct KvEntry<'a> {
+    pub key: &'a [u8],
+    pub val: &'a [u8],
 }
 
-#[no_mangle]
-pub extern "C" fn parse_kv(
-    input: *const u8,
-    len: u32,
-    out: *mut KvEntry,
-    max_entries: u32,
-) -> u32 {
-    let mut pos: u32 = 0;
-    let mut count: u32 = 0;
-    unsafe {
-        while pos < len && count < max_entries {
-            let key_start = pos;
-            while pos < len && *input.add(pos as usize) != b'=' {
-                pos += 1;
-            }
-            let key_len = pos - key_start;
-            if pos < len { pos += 1; } // skip '='
-            let val_start = pos;
-            while pos < len && *input.add(pos as usize) != b';' {
-                pos += 1;
-            }
-            let val_len = pos - val_start;
-            if pos < len { pos += 1; } // skip ';'
-
-            let entry = out.add(count as usize);
-            (*entry).key_ptr = input.add(key_start as usize);
-            (*entry).key_len = key_len;
-            (*entry).val_ptr = input.add(val_start as usize);
-            (*entry).val_len = val_len;
-            count += 1;
+#[inline(never)]
+pub fn parse_kv<'a>(input: &'a [u8], out: &mut [KvEntry<'a>]) -> usize {
+    let mut pos = 0;
+    let mut count = 0;
+    while pos < input.len() && count < out.len() {
+        let key_start = pos;
+        while pos < input.len() && input[pos] != b'=' {
+            pos += 1;
         }
+        let key = &input[key_start..pos];
+        if pos < input.len() { pos += 1; }
+        let val_start = pos;
+        while pos < input.len() && input[pos] != b';' {
+            pos += 1;
+        }
+        let val = &input[val_start..pos];
+        if pos < input.len() { pos += 1; }
+
+        out[count] = KvEntry { key, val };
+        count += 1;
     }
     count
 }

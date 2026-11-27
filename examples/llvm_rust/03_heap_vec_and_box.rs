@@ -2,34 +2,13 @@
 #![crate_type = "lib"]
 
 extern crate alloc;
-use alloc::alloc::{GlobalAlloc, Layout};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 extern "C" {
-    fn optrich_alloc(size: usize) -> *mut u8;
-    fn optrich_realloc(ptr: *mut u8, new_size: usize) -> *mut u8;
-    fn optrich_free(ptr: *mut u8);
     fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
     fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
 }
-
-struct OptrichAlloc;
-
-unsafe impl GlobalAlloc for OptrichAlloc {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        optrich_alloc(layout.size())
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, _layout: Layout, new_size: usize) -> *mut u8 {
-        optrich_realloc(ptr, new_size)
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
-        optrich_free(ptr);
-    }
-}
-
-#[global_allocator]
-static ALLOC: OptrichAlloc = OptrichAlloc;
 
 struct Node {
     val: i32,
@@ -59,7 +38,7 @@ pub extern "C" fn main() -> i32 {
 
         let mut vec = Vec::with_capacity(2);
         for i in 1..=6 {
-            vec.push(i * 5); // triggers realloc growth
+            vec.push(i * 5); // triggers __rust_realloc growth
         }
         let mut vs = 0;
         for &x in &vec {
@@ -71,7 +50,7 @@ pub extern "C" fn main() -> i32 {
             trace_i32(b"vec_sum".as_ptr(), 7, vs);
         }
         (ls, vs)
-    }; // Drop frees Box nodes + Vec backing handle
+    }; // Drop frees Box nodes + Vec backing handle via __rust_dealloc
 
     unsafe { trace_mem_stats(b"after".as_ptr(), 5); }
     list_sum + vec_sum

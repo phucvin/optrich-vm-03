@@ -1,26 +1,18 @@
 #![no_std]
-#![crate_type = "lib"]
 
-#[repr(C)]
-pub struct RingBuf {
-    _opaque: [u8; 0],
-}
+extern crate ringbuf;
+use ringbuf::RingBuf;
 
-extern "C" {
-    fn ring_pop_byte(rb: *mut RingBuf) -> i32;
-}
-
-#[no_mangle]
-pub extern "C" fn read_msg(rb: *mut RingBuf, dst: *mut u8, max_len: u32) -> u32 {
-    let mut read: u32 = 0;
-    unsafe {
-        while read < max_len {
-            let b = ring_pop_byte(rb);
-            if b < 0 {
-                break;
+#[inline(never)]
+pub fn read_msg(rb: &mut RingBuf, dst: &mut [u8]) -> usize {
+    let mut read = 0;
+    while read < dst.len() {
+        match rb.pop_byte() {
+            Some(b) => {
+                dst[read] = b;
+                read += 1;
             }
-            *dst.add(read as usize) = b as u8;
-            read += 1;
+            None => break,
         }
     }
     read

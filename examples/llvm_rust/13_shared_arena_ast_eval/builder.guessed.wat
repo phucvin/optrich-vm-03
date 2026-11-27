@@ -1,27 +1,28 @@
-;; Hand-lowered Optrich WAT from real rustc LLVM IR: 13_shared_arena_ast_eval/builder.ll
-;; Expr (24 bytes): kind@+0, val@+4, lhs ptr [off@+8, h@+12], rhs ptr [off@+16, h@+20]
+;; Hand-lowered Optrich WAT from real idiomatic rustc LLVM IR: 13_shared_arena_ast_eval/builder.ll
+;; Expr (24 bytes): tag@+0, val@+4 (for Lit), lhs ptr [off@+8, h@+12], rhs ptr [off@+16, h@+20]
 (module
-  (import "arena" "arena_alloc" (func $arena_alloc (param handle i32 i32) (result handle i32)))
+  (import "arena" "_RNvMCscIkwAuONPWh_5arenaNtB2_5Arena9alloc_raw"
+    (func $alloc_raw (param handle i32 i64) (result handle i32)))
 
   (func $make_node
     (param $a_h handle) (param $a_off i32)
-    (param $kind i32) (param $val i32)
+    (param $tag i32) (param $val i32)
     (param $lhs_h handle) (param $lhs_off i32)
     (param $rhs_h handle) (param $rhs_off i32) (result handle i32)
     (local $p_h handle) (local $p_off i32)
-    (call $arena_alloc (local.get $a_h) (local.get $a_off) (i32.const 24))
-    (local.set $p_off)
-    (local.set $p_h)
-    (mem.write_i32    (local.get $p_h) (local.get $p_off)                        (local.get $kind))
-    (mem.write_i32    (local.get $p_h) (i32.add (local.get $p_off) (i32.const 4)) (local.get $val))
-    (mem.write_i32    (local.get $p_h) (i32.add (local.get $p_off) (i32.const 8)) (local.get $lhs_off))
+    (call $alloc_raw (local.get $a_h) (local.get $a_off) (i64.const 24))
+    (local.set $p_off) (local.set $p_h)
+    (mem.write_i32    (local.get $p_h) (local.get $p_off)                         (local.get $tag))
+    (mem.write_i32    (local.get $p_h) (i32.add (local.get $p_off) (i32.const 4))  (local.get $val))
+    (mem.write_i32    (local.get $p_h) (i32.add (local.get $p_off) (i32.const 8))  (local.get $lhs_off))
     (mem.write_handle (local.get $p_h) (i32.add (local.get $p_off) (i32.const 12)) (local.get $lhs_h))
     (mem.write_i32    (local.get $p_h) (i32.add (local.get $p_off) (i32.const 16)) (local.get $rhs_off))
     (mem.write_handle (local.get $p_h) (i32.add (local.get $p_off) (i32.const 20)) (local.get $rhs_h))
     (local.get $p_h) (local.get $p_off)
   )
 
-  (func (export "build_sample_ast") (param $a_h handle) (param $a_off i32) (result handle i32)
+  ;; builder::build_sample_ast(a: &mut Arena) -> *const Expr
+  (func (export "_RNvCshD0skVYyP7m_7builder16build_sample_ast") (param $a_h handle) (param $a_off i32) (result handle i32)
     (local $n3_h handle)  (local $n3_off i32)
     (local $n4_h handle)  (local $n4_off i32)
     (local $n10_h handle) (local $n10_off i32)

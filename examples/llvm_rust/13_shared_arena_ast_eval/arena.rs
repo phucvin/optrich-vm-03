@@ -1,46 +1,28 @@
 #![no_std]
-#![crate_type = "lib"]
 
-extern "C" {
-    fn optrich_alloc(size: usize) -> *mut u8;
-    fn optrich_free(ptr: *mut u8);
-}
+extern crate alloc;
+use alloc::vec;
+use alloc::vec::Vec;
 
-#[repr(C)]
 pub struct Arena {
-    pub base: *mut u8,
-    pub cap: u32,
-    pub used: u32,
+    buf: Vec<u8>,
+    used: usize,
 }
 
-#[no_mangle]
-pub extern "C" fn arena_new(cap: u32) -> *mut Arena {
-    unsafe {
-        let a = optrich_alloc(core::mem::size_of::<Arena>()) as *mut Arena;
-        (*a).base = optrich_alloc(cap as usize);
-        (*a).cap = cap;
-        (*a).used = 0;
-        a
+impl Arena {
+    #[inline(never)]
+    pub fn new(cap: usize) -> Self {
+        Self { buf: vec![0u8; cap], used: 0 }
     }
-}
 
-#[no_mangle]
-pub extern "C" fn arena_alloc(a: *mut Arena, size: u32) -> *mut u8 {
-    unsafe {
-        let off = ((*a).used + 7) & !7;
+    #[inline(never)]
+    pub fn alloc_raw(&mut self, size: usize) -> *mut u8 {
+        let off = (self.used + 7) & !7;
         let next = off + size;
-        if next > (*a).cap {
+        if next > self.buf.len() {
             return core::ptr::null_mut();
         }
-        (*a).used = next;
-        (*a).base.add(off as usize)
-    }
-}
-
-#[no_mangle]
-pub extern "C" fn arena_free(a: *mut Arena) {
-    unsafe {
-        optrich_free((*a).base);
-        optrich_free(a as *mut u8);
+        self.used = next;
+        unsafe { self.buf.as_mut_ptr().add(off) }
     }
 }

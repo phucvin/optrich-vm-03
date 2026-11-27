@@ -3,33 +3,12 @@
 extern crate alloc;
 extern crate dsu;
 
-use alloc::alloc::{GlobalAlloc, Layout};
 use dsu::Dsu;
 
 extern "C" {
-    fn optrich_alloc(size: usize) -> *mut u8;
-    fn optrich_realloc(ptr: *mut u8, new_size: usize) -> *mut u8;
-    fn optrich_free(ptr: *mut u8);
     fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
     fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
 }
-
-struct OptrichAlloc;
-
-unsafe impl GlobalAlloc for OptrichAlloc {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        optrich_alloc(layout.size())
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, _layout: Layout, new_size: usize) -> *mut u8 {
-        optrich_realloc(ptr, new_size)
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
-        optrich_free(ptr);
-    }
-}
-
-#[global_allocator]
-static ALLOC: OptrichAlloc = OptrichAlloc;
 
 fn log_i32(label: &str, val: i32) {
     unsafe { trace_i32(label.as_ptr(), label.len(), val); }
@@ -66,7 +45,7 @@ pub extern "C" fn main() -> i32 {
         log_i32("same_3_7", same_3_7);
         log_i32("same_0_7", same_0_7);
         (merged as i32, comps as i32)
-    }; // Dsu::drop automatically frees both Vec<u32> handles allocated by `dsu`
+    }; // Dsu::drop automatically frees both Vec<u32> handles via __rust_dealloc
 
     log_mem("after_drop");
     merged * 10 + comps

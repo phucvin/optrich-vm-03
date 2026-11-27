@@ -332,11 +332,15 @@ There are two viable implementation strategies for Step 1 (IR Reader):
 
 Before implementing the automated `llvm2wat` compiler, we validate every lowering rule **lowering-first** using real `rustc --emit=llvm-ir` output and runnable golden tests on `optrich-vm-03` (following the same iterative workflow used in [`optrich-vm-02/docs/optic-design-workflow.md`](https://github.com/phucvin/optrich-vm-02/blob/main/docs/optic-design-workflow.md)).
 
-### 8.1 Iterative Loop
+### 8.1 Iterative Loop & Idiomatic Rust Convention
 
-1. **Write real Rust source** (`examples/llvm_rust/<NN>_<name>.rs` or subdirectory for multi-module examples), using `#![no_std]` + `extern crate alloc` (with a minimal `OptrichAlloc` backed by `mem.alloc`/`mem.realloc`/`mem.free`).
-2. **Generate real 64-bit LLVM IR (`.ll`):** Run `rustc --emit=llvm-ir` targeting a 64-bit little-endian layout (`wasm64-unknown-unknown` when available, or the host 64-bit target such as `aarch64-unknown-linux-gnu` with `--crate-type=lib -O`—both use 64-bit little-endian `p:64:64:64` pointers). Check the `.ll` into the example directory so every lowering decision is grounded in real compiler output.
-3. **Hand-lower to `.guessed.wat`:** Translate the real `.ll` into the exact Optrich WAT that `llvm2wat` *should* emit according to §3–§5.
+1. **Write normal, idiomatic Rust crates** (`examples/llvm_rust/<NN>_<name>.rs` or subdirectory for multi-module examples):
+   * Use standard Rust types (`Vec<T>`, `Box<T>`, `&[T]`, `&mut [T]`, `Option<T>`, `&dyn Trait`, `pub struct`, `impl`, automatic `Drop`) — **avoid `extern "C"` / raw-pointer FFI boilerplate** between Rust modules.
+   * **No per-module `#[global_allocator]` required:** Compile library modules with `--crate-type=rlib --emit=link,llvm-ir` and downstream modules with `--crate-type=lib -L . --extern <dep>=lib<dep>.rlib --emit=llvm-ir`. `rustc` emits calls to `__rustc::__rust_alloc`, `__rust_alloc_zeroed`, `__rust_realloc`, and `__rust_dealloc`, which `llvm2wat` lowers directly to `mem.alloc` / `mem.realloc` / `mem.free`.
+   * **Panic/OOM helpers under `-C panic=abort`:** `core::panicking::*` and `alloc::raw_vec::handle_error` lower directly to `unreachable` (deterministic VM trap).
+   * Restrict `unsafe` to thin `host::trace_*` wrappers or intentionally low-level examples (e.g., `04` `ptrtoint` bit-tagging, `15` trap guards).
+2. **Generate real 64-bit LLVM IR (`.ll`):** Run `rustc --emit=llvm-ir` targeting a 64-bit little-endian layout (`wasm64-unknown-unknown` when available, or the host 64-bit target such as `aarch64-unknown-linux-gnu` with `-C opt-level=2 -C panic=abort -C overflow-checks=off`—both use 64-bit little-endian `p:64:64:64` pointers). Check the `.ll` into the example directory so every lowering decision is grounded in real compiler output.
+3. **Hand-lower to `.guessed.wat`:** Translate the real `.ll` into the exact Optrich WAT that `llvm2wat` *should* emit according to §3–§5 (using the exact mangled Rust symbols, `sret` structs, native `&[T]` → `(handle, i32, i64)` slices, and inlined `Drop` glue).
 4. **Run & verify against `.expected.txt`:** Execute the `.guessed.wat` (single-module or linked multi-module via `Runtime` + `Linker`) on `optrich-vm-03` and verify **step-level trace output + final return value** against `.expected.txt`.
 5. **Refine spec & VM primitives:** Whenever real `.ll` exposes an unexpected LLVM construct, intrinsic, or ABI subtlety, update §3–§5 (or add a small VM primitive in Milestone 4.1) before writing `llvm2wat`.
 6. **Build `llvm2wat` against the exact same golden suite:** Once all 15 examples pass as `.guessed.wat`, implement `llvm2wat` so its generated `.wat` passes the exact same `.ll` → `.expected.txt` golden suite.
