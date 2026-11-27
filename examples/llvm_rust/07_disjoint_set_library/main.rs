@@ -1,59 +1,73 @@
 #![no_std]
-#![crate_type = "lib"]
 
-#[repr(C)]
-pub struct Dsu {
-    _opaque: [u8; 0],
-}
+extern crate alloc;
+extern crate dsu;
 
-#[repr(C)]
-pub struct Edge {
-    pub u: u32,
-    pub v: u32,
-}
+use alloc::alloc::{GlobalAlloc, Layout};
+use dsu::Dsu;
 
 extern "C" {
-    fn dsu_new(n: u32) -> *mut Dsu;
-    fn dsu_find(dsu: *mut Dsu, x: u32) -> u32;
-    fn dsu_union_batch(dsu: *mut Dsu, edges_ptr: *const Edge, len: u32) -> u32;
-    fn dsu_components(dsu: *const Dsu) -> u32;
-    fn dsu_free(dsu: *mut Dsu);
-
+    fn optrich_alloc(size: usize) -> *mut u8;
+    fn optrich_realloc(ptr: *mut u8, new_size: usize) -> *mut u8;
+    fn optrich_free(ptr: *mut u8);
     fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
     fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
 }
 
+struct OptrichAlloc;
+
+unsafe impl GlobalAlloc for OptrichAlloc {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        optrich_alloc(layout.size())
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, _layout: Layout, new_size: usize) -> *mut u8 {
+        optrich_realloc(ptr, new_size)
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
+        optrich_free(ptr);
+    }
+}
+
+#[global_allocator]
+static ALLOC: OptrichAlloc = OptrichAlloc;
+
+fn log_i32(label: &str, val: i32) {
+    unsafe { trace_i32(label.as_ptr(), label.len(), val); }
+}
+
+fn log_mem(label: &str) {
+    unsafe { trace_mem_stats(label.as_ptr(), label.len()); }
+}
+
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
-    unsafe {
-        trace_mem_stats(b"before".as_ptr(), 6);
+    log_mem("before");
 
-        let dsu = dsu_new(8);
-        // Zero-copy stack-allocated edge list passed directly into dsu::dsu_union_batch
+    let (merged, comps) = {
+        let mut d = Dsu::new(8);
         let edges = [
-            Edge { u: 0, v: 1 },
-            Edge { u: 1, v: 2 },
-            Edge { u: 2, v: 0 }, // redundant cycle edge
-            Edge { u: 3, v: 4 },
-            Edge { u: 5, v: 6 },
-            Edge { u: 6, v: 7 },
-            Edge { u: 4, v: 5 }, // merges {3,4} with {5,6,7}
+            (0, 1),
+            (1, 2),
+            (2, 0), // redundant cycle edge
+            (3, 4),
+            (5, 6),
+            (6, 7),
+            (4, 5), // merges {3,4} with {5,6,7}
         ];
-        let merged = dsu_union_batch(dsu, edges.as_ptr(), 7);
-        let comps = dsu_components(dsu);
-        let same_0_2 = (dsu_find(dsu, 0) == dsu_find(dsu, 2)) as i32;
-        let same_3_7 = (dsu_find(dsu, 3) == dsu_find(dsu, 7)) as i32;
-        let same_0_7 = (dsu_find(dsu, 0) == dsu_find(dsu, 7)) as i32;
+        let merged = d.union_batch(&edges);
+        let comps = d.components();
+        let same_0_2 = (d.find(0) == d.find(2)) as i32;
+        let same_3_7 = (d.find(3) == d.find(7)) as i32;
+        let same_0_7 = (d.find(0) == d.find(7)) as i32;
 
-        trace_i32(b"merged".as_ptr(), 6, merged as i32);
-        trace_i32(b"components".as_ptr(), 10, comps as i32);
-        trace_i32(b"same_0_2".as_ptr(), 8, same_0_2);
-        trace_i32(b"same_3_7".as_ptr(), 8, same_3_7);
-        trace_i32(b"same_0_7".as_ptr(), 8, same_0_7);
+        log_i32("merged", merged as i32);
+        log_i32("components", comps as i32);
+        log_i32("same_0_2", same_0_2);
+        log_i32("same_3_7", same_3_7);
+        log_i32("same_0_7", same_0_7);
+        (merged as i32, comps as i32)
+    }; // Dsu::drop automatically frees both Vec<u32> handles allocated by `dsu`
 
-        dsu_free(dsu);
-        trace_mem_stats(b"after_free".as_ptr(), 10);
-
-        (merged as i32) * 10 + (comps as i32)
-    }
+    log_mem("after_drop");
+    merged * 10 + comps
 }

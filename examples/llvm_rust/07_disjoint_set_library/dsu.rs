@@ -1,116 +1,78 @@
 #![no_std]
-#![crate_type = "lib"]
 
-extern "C" {
-    fn optrich_alloc(size: usize) -> *mut u8;
-    fn optrich_free(ptr: *mut u8);
-}
+extern crate alloc;
+use alloc::vec;
+use alloc::vec::Vec;
 
-#[repr(C)]
 pub struct Dsu {
-    pub parent: *mut u32,
-    pub rank: *mut u32,
-    pub n: u32,
-    pub components: u32,
+    parent: Vec<u32>,
+    rank: Vec<u32>,
+    components: u32,
 }
 
-#[repr(C)]
-pub struct Edge {
-    pub u: u32,
-    pub v: u32,
-}
-
-#[no_mangle]
-pub extern "C" fn dsu_new(n: u32) -> *mut Dsu {
-    unsafe {
-        let dsu = optrich_alloc(core::mem::size_of::<Dsu>()) as *mut Dsu;
-        let bytes = (n as usize) * 4;
-        let parent = optrich_alloc(bytes) as *mut u32;
-        let rank = optrich_alloc(bytes) as *mut u32;
-        let mut i: u32 = 0;
+impl Dsu {
+    #[inline(never)]
+    pub fn new(n: usize) -> Self {
+        let mut parent = Vec::with_capacity(n);
+        let mut i = 0;
         while i < n {
-            *parent.add(i as usize) = i;
-            *rank.add(i as usize) = 0;
+            parent.push(i as u32);
             i += 1;
         }
-        (*dsu).parent = parent;
-        (*dsu).rank = rank;
-        (*dsu).n = n;
-        (*dsu).components = n;
-        dsu
+        Self {
+            parent,
+            rank: vec![0; n],
+            components: n as u32,
+        }
     }
-}
 
-#[no_mangle]
-pub extern "C" fn dsu_find(dsu: *mut Dsu, mut x: u32) -> u32 {
-    unsafe {
-        let parent = (*dsu).parent;
+    #[inline(never)]
+    pub fn find(&mut self, mut x: usize) -> usize {
         let mut root = x;
-        while *parent.add(root as usize) != root {
-            root = *parent.add(root as usize);
+        while self.parent[root] as usize != root {
+            root = self.parent[root] as usize;
         }
         // Path compression
-        while *parent.add(x as usize) != root {
-            let next = *parent.add(x as usize);
-            *parent.add(x as usize) = root;
+        while self.parent[x] as usize != root {
+            let next = self.parent[x] as usize;
+            self.parent[x] = root as u32;
             x = next;
         }
         root
     }
-}
 
-#[no_mangle]
-pub extern "C" fn dsu_union(dsu: *mut Dsu, a: u32, b: u32) -> i32 {
-    let ra = dsu_find(dsu, a);
-    let rb = dsu_find(dsu, b);
-    if ra == rb {
-        return 0;
-    }
-    unsafe {
-        let parent = (*dsu).parent;
-        let rank = (*dsu).rank;
-        let rka = *rank.add(ra as usize);
-        let rkb = *rank.add(rb as usize);
-        if rka < rkb {
-            *parent.add(ra as usize) = rb;
-        } else if rka > rkb {
-            *parent.add(rb as usize) = ra;
-        } else {
-            *parent.add(rb as usize) = ra;
-            *rank.add(ra as usize) = rka + 1;
+    #[inline(never)]
+    pub fn union(&mut self, a: usize, b: usize) -> bool {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra == rb {
+            return false;
         }
-        (*dsu).components -= 1;
+        if self.rank[ra] < self.rank[rb] {
+            self.parent[ra] = rb as u32;
+        } else if self.rank[ra] > self.rank[rb] {
+            self.parent[rb] = ra as u32;
+        } else {
+            self.parent[rb] = ra as u32;
+            self.rank[ra] += 1;
+        }
+        self.components -= 1;
+        true
     }
-    1
-}
 
-/// Zero-copy batch union over a caller-owned Edge slice (&[Edge]).
-#[no_mangle]
-pub extern "C" fn dsu_union_batch(dsu: *mut Dsu, edges_ptr: *const Edge, len: u32) -> u32 {
-    let mut merged: u32 = 0;
-    let mut i: u32 = 0;
-    while i < len {
-        unsafe {
-            let e = &*edges_ptr.add(i as usize);
-            if dsu_union(dsu, e.u, e.v) != 0 {
+    #[inline(never)]
+    pub fn union_batch(&mut self, edges: &[(usize, usize)]) -> usize {
+        let mut merged = 0;
+        for &(u, v) in edges {
+            if self.union(u, v) {
                 merged += 1;
             }
         }
-        i += 1;
+        merged
     }
-    merged
-}
 
-#[no_mangle]
-pub extern "C" fn dsu_components(dsu: *const Dsu) -> u32 {
-    unsafe { (*dsu).components }
-}
-
-#[no_mangle]
-pub extern "C" fn dsu_free(dsu: *mut Dsu) {
-    unsafe {
-        optrich_free((*dsu).parent as *mut u8);
-        optrich_free((*dsu).rank as *mut u8);
-        optrich_free(dsu as *mut u8);
+    #[inline(never)]
+    pub fn components(&self) -> u32 {
+        self.components
     }
 }

@@ -4,5 +4,5 @@ components: 2
 same_0_2: 1
 same_3_7: 1
 same_0_7: 0
-after_free: live_blocks=8
+after_drop: live_blocks=8
 return: 62
