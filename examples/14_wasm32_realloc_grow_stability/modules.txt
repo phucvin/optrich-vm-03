@@ -1,2 +1,0 @@
-grower=grower.wasm
-inspector=inspector.wat

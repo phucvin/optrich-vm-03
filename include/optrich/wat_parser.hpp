@@ -25,14 +25,6 @@ struct WatImport {
     uint32_t typeIdx = 0;
 };
 
-struct WatGlobalImport {
-    std::string module;
-    std::string field;
-    std::string name;
-    ValType type = ValType::I32;
-    bool isMutable = false;
-};
-
 struct WatGlobal {
     std::string name;
     ValType type = ValType::I32;
@@ -67,16 +59,15 @@ struct WatExport {
 };
 
 struct WatModule {
-    std::vector<WatTypeDef>      types;
-    std::vector<WatImport>       imports;
-    std::vector<WatGlobalImport> globalImports;
-    std::vector<WatFunc>         funcs;
-    std::vector<WatGlobal>       globals;
-    std::vector<WatData>         dataSegments;
-    std::vector<WatExport>       exports;
-    std::optional<std::string>   startFunc;
+    std::vector<WatTypeDef> types;
+    std::vector<WatImport>  imports;
+    std::vector<WatFunc>    funcs;
+    std::vector<WatGlobal>  globals;
+    std::vector<WatData>    dataSegments;
+    std::vector<WatExport>  exports;
+    std::optional<std::string> startFunc;
 
-    // Name -> index maps (func/global indices include imports first, then defined)
+    // Name -> index maps (func indices include imports first, then defined funcs)
     std::unordered_map<std::string, uint32_t> typeNames;
     std::unordered_map<std::string, uint32_t> funcNames;
     std::unordered_map<std::string, uint32_t> globalNames;
@@ -84,17 +75,6 @@ struct WatModule {
 
     uint32_t totalFuncCount() const noexcept {
         return static_cast<uint32_t>(imports.size() + funcs.size());
-    }
-    uint32_t totalGlobalCount() const noexcept {
-        return static_cast<uint32_t>(globalImports.size() + globals.size());
-    }
-    ValType globalType(uint32_t globalIdx) const {
-        if (globalIdx < globalImports.size()) return globalImports[globalIdx].type;
-        return globals[globalIdx - globalImports.size()].type;
-    }
-    bool globalMutable(uint32_t globalIdx) const {
-        if (globalIdx < globalImports.size()) return globalImports[globalIdx].isMutable;
-        return globals[globalIdx - globalImports.size()].isMutable;
     }
     const FuncType& funcSig(uint32_t funcIdx) const {
         if (funcIdx < imports.size()) return imports[funcIdx].sig;

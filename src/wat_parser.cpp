@@ -146,43 +146,13 @@ void parseTypeDecl(WatModule& mod, const SExpr& expr) {
 }
 
 void parseImportDecl(WatModule& mod, const SExpr& expr) {
-    // (import "mod" "field" (func $name? ...)) or (import "mod" "field" (global $name? (mut T | T)))
+    // (import "mod" "field" (func $name? (type ...)? (param ...)* (result ...)*))
     if (expr.list.size() != 4 || !expr.list[1].isString() || !expr.list[2].isString()) {
         throw CompileError("malformed (import ...) at line " + std::to_string(expr.line));
     }
     const SExpr& desc = expr.list[3];
-    if (desc.isListWithHead("global")) {
-        WatGlobalImport gimp;
-        gimp.module = expr.list[1].text;
-        gimp.field  = expr.list[2].text;
-        size_t idx = 1;
-        if (idx < desc.list.size() && isIdent(desc.list[idx])) {
-            gimp.name = desc.list[idx++].text;
-        }
-        if (idx >= desc.list.size()) {
-            throw CompileError("missing type in global import at line " + std::to_string(desc.line));
-        }
-        const SExpr& typeExpr = desc.list[idx++];
-        if (typeExpr.isListWithHead("mut")) {
-            if (typeExpr.list.size() != 2 || !typeExpr.list[1].isAtom()) {
-                throw CompileError("malformed (mut ...) in global import at line " + std::to_string(typeExpr.line));
-            }
-            gimp.isMutable = true;
-            gimp.type = parseValType(typeExpr.list[1].text, typeExpr.list[1].line);
-        } else if (typeExpr.isAtom()) {
-            gimp.isMutable = false;
-            gimp.type = parseValType(typeExpr.text, typeExpr.line);
-        } else {
-            throw CompileError("invalid global import type at line " + std::to_string(typeExpr.line));
-        }
-        if (idx != desc.list.size()) {
-            throw CompileError("unexpected token in global import descriptor at line " + std::to_string(desc.line));
-        }
-        mod.globalImports.push_back(std::move(gimp));
-        return;
-    }
     if (!desc.isListWithHead("func")) {
-        throw CompileError("only function and global imports are supported at line " + std::to_string(desc.line));
+        throw CompileError("only function imports are supported at line " + std::to_string(desc.line));
     }
 
     WatImport imp;
@@ -282,8 +252,8 @@ void parseFuncDecl(WatModule& mod, const SExpr& expr, std::vector<WatExport>& in
     }
 }
 
-void parseGlobalDecl(WatModule& mod, const SExpr& expr, std::vector<WatExport>& inlineGlobalExports) {
-    // (global $name? (export "...")* (import "m" "f")? (mut T | T) init_expr...)
+void parseGlobalDecl(WatModule& mod, const SExpr& expr) {
+    // (global $name? (export "...")* (mut T | T) init_expr...)
     size_t idx = 1;
     WatGlobal g;
     if (idx < expr.list.size() && isIdent(expr.list[idx])) {
@@ -298,42 +268,6 @@ void parseGlobalDecl(WatModule& mod, const SExpr& expr, std::vector<WatExport>& 
         }
         exportNames.push_back(ex[1].text);
         ++idx;
-    }
-
-    // Inline global import sugar: (global $g (import "mod" "field") (mut T | T))
-    if (idx < expr.list.size() && expr.list[idx].isListWithHead("import")) {
-        const auto& im = expr.list[idx].list;
-        if (im.size() != 3 || !im[1].isString() || !im[2].isString()) {
-            throw CompileError("malformed inline (import ...) on global at line " + std::to_string(expr.list[idx].line));
-        }
-        ++idx;
-        if (idx >= expr.list.size()) {
-            throw CompileError("missing type in inline global import at line " + std::to_string(expr.line));
-        }
-        WatGlobalImport gimp;
-        gimp.module = im[1].text;
-        gimp.field  = im[2].text;
-        gimp.name   = g.name;
-        const SExpr& typeExpr = expr.list[idx++];
-        if (typeExpr.isListWithHead("mut")) {
-            if (typeExpr.list.size() != 2 || !typeExpr.list[1].isAtom()) {
-                throw CompileError("malformed (mut ...) global type at line " + std::to_string(typeExpr.line));
-            }
-            gimp.isMutable = true;
-            gimp.type = parseValType(typeExpr.list[1].text, typeExpr.list[1].line);
-        } else if (typeExpr.isAtom()) {
-            gimp.isMutable = false;
-            gimp.type = parseValType(typeExpr.text, typeExpr.line);
-        } else {
-            throw CompileError("invalid global type at line " + std::to_string(typeExpr.line));
-        }
-        uint32_t impIdx = static_cast<uint32_t>(mod.globalImports.size());
-        mod.globalImports.push_back(std::move(gimp));
-        for (const auto& exName : exportNames) {
-            inlineGlobalExports.push_back(WatExport{WatExport::Kind::Global, exName,
-                                                    g.name.empty() ? std::to_string(impIdx) : g.name});
-        }
-        return;
     }
 
     if (idx >= expr.list.size()) {
@@ -361,10 +295,15 @@ void parseGlobalDecl(WatModule& mod, const SExpr& expr, std::vector<WatExport>& 
         throw CompileError("missing initializer in (global ...) at line " + std::to_string(expr.line));
     }
 
-    uint32_t defIdx = static_cast<uint32_t>(mod.globals.size());
+    uint32_t gIdx = static_cast<uint32_t>(mod.globals.size());
+    if (!g.name.empty()) {
+        if (!mod.globalNames.emplace(g.name, gIdx).second) {
+            throw CompileError("duplicate global name '" + g.name + "' at line " + std::to_string(expr.line));
+        }
+    }
     for (const auto& exName : exportNames) {
-        inlineGlobalExports.push_back(WatExport{WatExport::Kind::Global, exName,
-                                                g.name.empty() ? ("__def_global_" + std::to_string(defIdx)) : g.name});
+        mod.exports.push_back(WatExport{WatExport::Kind::Global, exName,
+                                        g.name.empty() ? std::to_string(gIdx) : g.name});
     }
     mod.globals.push_back(std::move(g));
 }
@@ -432,7 +371,6 @@ WatModule parseWatModule(std::string_view src) {
 
     WatModule mod;
     std::vector<WatExport> inlineFuncExports;
-    std::vector<WatExport> inlineGlobalExports;
 
     // Pass 1: parse (type ...) first so forward type references work.
     for (size_t i = startIdx; i < fields->size(); ++i) {
@@ -456,7 +394,7 @@ WatModule parseWatModule(std::string_view src) {
         } else if (head == "func") {
             parseFuncDecl(mod, item, inlineFuncExports);
         } else if (head == "global") {
-            parseGlobalDecl(mod, item, inlineGlobalExports);
+            parseGlobalDecl(mod, item);
         } else if (head == "data") {
             parseDataDecl(mod, item);
         } else if (head == "export") {
@@ -488,39 +426,12 @@ WatModule parseWatModule(std::string_view src) {
         }
     }
 
-    // Build unified global index map: globalImports first, then defined globals.
-    for (uint32_t i = 0; i < mod.globalImports.size(); ++i) {
-        if (!mod.globalImports[i].name.empty()) {
-            if (!mod.globalNames.emplace(mod.globalImports[i].name, i).second) {
-                throw CompileError("duplicate global name '" + mod.globalImports[i].name + "'");
-            }
-        }
-    }
-    const uint32_t gImportCount = static_cast<uint32_t>(mod.globalImports.size());
-    for (uint32_t i = 0; i < mod.globals.size(); ++i) {
-        if (!mod.globals[i].name.empty()) {
-            if (!mod.globalNames.emplace(mod.globals[i].name, gImportCount + i).second) {
-                throw CompileError("duplicate global name '" + mod.globals[i].name + "'");
-            }
-        }
-    }
-
     // Resolve placeholder targets for unnamed inline-exported funcs
     for (auto& ex : inlineFuncExports) {
         constexpr std::string_view kPrefix = "__def_func_";
         if (ex.target.starts_with(kPrefix)) {
             uint32_t defIdx = static_cast<uint32_t>(std::stoul(ex.target.substr(kPrefix.size())));
             ex.target = std::to_string(importCount + defIdx);
-        }
-        mod.exports.push_back(std::move(ex));
-    }
-
-    // Resolve placeholder targets for unnamed inline-exported globals
-    for (auto& ex : inlineGlobalExports) {
-        constexpr std::string_view kPrefix = "__def_global_";
-        if (ex.target.starts_with(kPrefix)) {
-            uint32_t defIdx = static_cast<uint32_t>(std::stoul(ex.target.substr(kPrefix.size())));
-            ex.target = std::to_string(gImportCount + defIdx);
         }
         mod.exports.push_back(std::move(ex));
     }

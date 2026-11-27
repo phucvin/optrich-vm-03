@@ -70,22 +70,6 @@ public:
     size_t liveBlockCount() const noexcept { return liveBlocks_; }
     size_t liveBytes() const noexcept      { return liveBytes_; }
     size_t tableSize() const noexcept      { return blocks_.size(); }
-    uint32_t maxBlockSize() const noexcept { return maxBlockSize_; }
-
-    // 64-bit effective-address typed loads/stores (non-wrapping: uint64_t(addr) + offset)
-    template <typename T>
-    T readPodAt(HandleId id, uint64_t ea) const {
-        const uint8_t* ptr = checkedReadPtr64(id, ea, static_cast<uint32_t>(sizeof(T)));
-        T out;
-        std::memcpy(&out, ptr, sizeof(T));
-        return out;
-    }
-
-    template <typename T>
-    void writePodAt(HandleId id, uint64_t ea, T val) {
-        uint8_t* ptr = checkedWritePtr64(id, ea, static_cast<uint32_t>(sizeof(T)));
-        std::memcpy(ptr, &val, sizeof(T));
-    }
 
     // Fast inline checked accessors for the VM hot loop
     const Block& checkedBlock(HandleId id) const {
@@ -107,14 +91,6 @@ public:
         return blk.data + off;
     }
 
-    const uint8_t* checkedReadPtr64(HandleId id, uint64_t ea, uint32_t len) const {
-        const Block& blk = checkedBlock(id);
-        if (ea > blk.size || len > blk.size - ea) [[unlikely]] {
-            trapOutOfBounds(id, static_cast<uint32_t>(ea), len, blk.size);
-        }
-        return blk.data + ea;
-    }
-
     uint8_t* checkedWritePtr(HandleId id, uint32_t off, uint32_t len) {
         if (id == kNullHandle || id >= blocks_.size()) [[unlikely]] {
             trapInvalidHandle(id);
@@ -127,20 +103,6 @@ public:
             trapOutOfBounds(id, off, len, blk.size);
         }
         return blk.data + off;
-    }
-
-    uint8_t* checkedWritePtr64(HandleId id, uint64_t ea, uint32_t len) {
-        if (id == kNullHandle || id >= blocks_.size()) [[unlikely]] {
-            trapInvalidHandle(id);
-        }
-        Block& blk = blocks_[id];
-        if (blk.data == nullptr) [[unlikely]] {
-            trapFreedHandle(id);
-        }
-        if (ea > blk.size || len > blk.size - ea) [[unlikely]] {
-            trapOutOfBounds(id, static_cast<uint32_t>(ea), len, blk.size);
-        }
-        return blk.data + ea;
     }
 
 private:

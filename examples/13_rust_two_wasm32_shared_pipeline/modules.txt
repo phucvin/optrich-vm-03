@@ -1,3 +1,0 @@
-encoder=rust_encoder.wasm
-stats=rust_stats.wasm
-router=router.wat

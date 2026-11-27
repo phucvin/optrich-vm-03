@@ -1,2 +1,0 @@
-collector=collector.wat
-splitter=splitter.wasm

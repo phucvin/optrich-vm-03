@@ -1,11 +1,9 @@
 #include "optrich/runtime.hpp"
-#include "optrich/wasm32_transpiler.hpp"
 
 #include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <string>
-#include <vector>
 
 using namespace optrich;
 
@@ -112,94 +110,6 @@ int main() {
         runBench("cross-module calls (1M iters)", [&]() {
             return rt.invoke("app", "run", {TypedValue::i32(1000000)})[0].val.i32;
         });
-    }
-
-    // 4. Transpiled wasm32 linear-memory loop: unfused vs fused GlobalMemRead/Write
-    {
-        // Minimal wasm32 module: sum_mem(n) fills 4*n bytes then sums them via i32.store/i32.load
-        auto pushU32 = [](std::vector<uint8_t>& b, uint32_t v) {
-            do {
-                uint8_t byte = static_cast<uint8_t>(v & 0x7Fu);
-                v >>= 7;
-                if (v) byte |= 0x80u;
-                b.push_back(byte);
-            } while (v);
-        };
-        auto addSec = [&](std::vector<uint8_t>& m, uint8_t id, const std::vector<uint8_t>& s) {
-            m.push_back(id);
-            pushU32(m, static_cast<uint32_t>(s.size()));
-            m.insert(m.end(), s.begin(), s.end());
-        };
-        std::vector<uint8_t> wasm = {0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00};
-        // Type 0: (i32) -> (i32)
-        addSec(wasm, 1, {1, 0x60, 1, 0x7F, 1, 0x7F});
-        // Func 0: type 0
-        addSec(wasm, 3, {1, 0});
-        // Memory: 128 pages (8 MiB)
-        {
-            std::vector<uint8_t> ms = {1, 0};
-            pushU32(ms, 128);
-            addSec(wasm, 5, ms);
-        }
-        // Export "sum_mem" -> func 0
-        addSec(wasm, 7, {1, 7, 's', 'u', 'm', '_', 'm', 'e', 'm', 0, 0});
-        // Code: params: 0=n; locals: 1=i, 2=off, 3=sum
-        {
-            std::vector<uint8_t> c = {
-                1, 3, 0x7F, // 3 i32 locals
-                // fill loop
-                0x03, 0x40,
-                  0x20, 1, 0x20, 0, 0x48, // i < n
-                  0x04, 0x40,
-                    0x20, 2, 0x20, 1, 0x36, 2, 0, // i32.store(off, i)
-                    0x20, 1, 0x41, 1, 0x6A, 0x21, 1, // i += 1
-                    0x20, 2, 0x41, 4, 0x6A, 0x21, 2, // off += 4
-                    0x0C, 1, // br loop
-                  0x0B,
-                0x0B,
-                0x41, 0, 0x21, 1,
-                0x41, 0, 0x21, 2,
-                // sum loop
-                0x03, 0x40,
-                  0x20, 1, 0x20, 0, 0x48,
-                  0x04, 0x40,
-                    0x20, 3, 0x20, 2, 0x28, 2, 0, 0x6A, 0x21, 3, // sum += i32.load(off)
-                    0x20, 1, 0x41, 1, 0x6A, 0x21, 1,
-                    0x20, 2, 0x41, 4, 0x6A, 0x21, 2,
-                    0x0C, 1,
-                  0x0B,
-                0x0B,
-                0x20, 3, 0x0B
-            };
-            std::vector<uint8_t> cs;
-            pushU32(cs, 1);
-            pushU32(cs, static_cast<uint32_t>(c.size()));
-            cs.insert(cs.end(), c.begin(), c.end());
-            addSec(wasm, 10, cs);
-        }
-
-        // Unfused GlobalMem
-        {
-            Runtime rt;
-            TranspileOptions topts;
-            topts.enablePeephole = true;
-            topts.fuseGlobalMem  = false;
-            rt.instantiate("unfused", transpileWasm32(wasm, topts));
-            runBench("wasm32 array (1M i32, unfused)", [&]() {
-                return rt.invoke("unfused", "sum_mem", {TypedValue::i32(1000000)})[0].val.i32;
-            });
-        }
-        // Fused GlobalMemRead*/GlobalMemWrite*
-        {
-            Runtime rt;
-            TranspileOptions topts;
-            topts.enablePeephole = true;
-            topts.fuseGlobalMem  = true;
-            rt.instantiate("fused", transpileWasm32(wasm, topts));
-            runBench("wasm32 array (1M i32, fused)", [&]() {
-                return rt.invoke("fused", "sum_mem", {TypedValue::i32(1000000)})[0].val.i32;
-            });
-        }
     }
 
     return 0;
