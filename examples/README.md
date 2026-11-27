@@ -25,6 +25,7 @@ make examples
 | [`13_rust_two_wasm32_shared_pipeline/`](13_rust_two_wasm32_shared_pipeline/) | 4 | 3-module pipeline: two independent Rust `wasm32` modules (`encoder` + `stats` using `trunc_sat`) bridged handle-to-handle via `mem.copy` | [`expected.txt`](13_rust_two_wasm32_shared_pipeline/expected.txt) (`500`, `50`, `550`) |
 | [`14_wasm32_realloc_grow_stability/`](14_wasm32_realloc_grow_stability/) | 4 | Zero-copy foreign `$mem` handle stability across Rust `memory.grow` (`mem.realloc`) | [`expected.txt`](14_wasm32_realloc_grow_stability/expected.txt) |
 | [`15_wasm32_streaming_callbacks/`](15_wasm32_streaming_callbacks/) | 4 | Bidirectional streaming CSV parser: Rust `wasm32` → native Optrich collector → dynamic `funcref` sink with zero-copy `(handle, off, len)` slices | [`expected.txt`](15_wasm32_streaming_callbacks/expected.txt) (`alpha..delta`, `19`) |
+| [`16_rust_disjoint_set/`](16_rust_disjoint_set/) | 4 | Two pure Rust `wasm32` modules: multi-instance Disjoint Set Union (Union-Find with path compression & union by rank) library (`dsu.wasm`) + Rust `main.wasm` operating on two independent DSU instances | [`expected.txt`](16_rust_disjoint_set/expected.txt) (`574`) |
 
 ## Running Individually
 

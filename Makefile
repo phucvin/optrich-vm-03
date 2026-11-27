@@ -80,7 +80,10 @@ examples: $(BUILD_DIR)/optrich
 			file="$${line#*=}"; \
 			links="$$links --link $$name=$$dir/$$file"; \
 		done < "$$m"; \
-		./$(BUILD_DIR)/optrich $$links "$$dir/main.wat" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
+		main_file="$$dir/main.wat"; \
+		entry="main"; \
+		if [ -f "$$dir/main.wasm" ]; then main_file="$$dir/main.wasm"; entry="run"; fi; \
+		./$(BUILD_DIR)/optrich $$links "$$main_file" "$$entry" | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
 		echo "PASS $$dir"; \
 	done
 
