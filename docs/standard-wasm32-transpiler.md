@@ -1,38 +1,82 @@
-# Standard `wasm32` → Optrich WAT Transpiler (Option 2)
+# Standard `wasm32` → Optrich VM Transpiler (Option 2)
 
 > **Phase 4 — Implemented & Tested First.** Part of the multi-language compilation strategy in [`docs/multi-language-compilation.md`](multi-language-compilation.md) (followed by **Option 1: LLVM IR → Optrich WAT** in Phase 5).
 
-Translate standard compiled `wasm32` modules (from **C, C++, Rust, Zig, Go / TinyGo**, etc.) into `optrich-vm-03` WAT by hosting each module's linear memory inside a single flat `handle` ("Linear-Memory-in-a-Handle").
+Translate standard compiled `wasm32` binary modules (from **C, C++, Rust, Zig, Go / TinyGo**, etc.) into `optrich-vm-03` bytecode / Optrich WAT by hosting each module's linear memory inside a single flat `handle` ("Linear-Memory-in-a-Handle").
 
 ---
 
-## 1. Core Translation Mapping
+## 1. Input Pipeline: Binary `.wasm` Decoder + Dual Output
+
+Real toolchains (`clang --target=wasm32`, `rustc --target wasm32-unknown-unknown`, `zig build-exe -target wasm32-freestanding`, `GOOS=wasip1 GOARCH=wasm go build`, `tinygo`) emit **binary `.wasm`**, never WAT. Rather than shelling out to `wasm2wat` (which adds an external dependency and bloats large data sections into text), `optrich-vm-03` implements a **built-in binary `.wasm` decoder** (~400–600 LOC in C++):
+
+* **Binary Decoder (`Wasm32Decoder`):** Parses the 8-byte magic/version header, LEB128 varints, all 12 standard sections (`Type`, `Import`, `Function`, `Table`, `Memory`, `Global`, `Export`, `Start`, `Element`, `DataCount`, `Code`, `Data`), and the optional `name` custom section for readable diagnostics.
+* **Dual Output:**
+  ```
+  .wasm binary ──► Wasm32Decoder ──► Wasm32Transpiler ──┬──► CompiledModule (fast direct path, zero text roundtrip)
+                                                        └──► Optrich .wat   (--emit-wat for inspection & golden tests)
+  ```
+  * **Direct path (`Runtime::instantiateWasm`):** Lowers decoded `wasm32` functions straight into `CompiledModule` bytecode without serializing or re-parsing WAT.
+  * **Text path (`optrich --transpile-wasm foo.wasm --emit-wat`):** Pretty-prints equivalent Optrich WAT for debugging, documentation, and golden test verification.
+
+---
+
+## 2. Core Translation Mapping & Spec Semantics
 
 | Standard `wasm32` | Optrich VM 03 Translation |
 | :--- | :--- |
-| `(memory 1)` | Module-level `(global $mem (mut handle))` initialized via `mem.alloc` |
-| `i32.load offset=K (addr)` | `(mem.read_i32 (global.get $mem) (i32.add addr K))` |
-| `i32.store offset=K (addr, val)` | `(mem.write_i32 (global.get $mem) (i32.add addr K) val)` |
-| `memory.grow (delta)` | `mem.realloc` on `$mem` by `delta * 65536` |
-| `memory.size` | `mem.len($mem) / 65536` |
+| `(memory min max?)` | Module-level `(global $mem (mut handle))` allocated in synthesized `(start $__wasm_init)` |
+| `(export "memory" (memory 0))` | `(export "memory" (global $mem))` so host/sibling modules can inspect `$mem` |
+| `i32.load offset=K (addr)` | Fused `GlobalMemReadI32($mem, K)` (or `(mem.read_i32 (global.get $mem) ...)` in WAT); **64-bit `uint64_t(addr) + K` bounds check** |
+| `i32.store offset=K (addr, val)` | Fused `GlobalMemWriteI32($mem, K)` (64-bit `uint64_t(addr) + K` bounds check) |
+| `i64.load{8,16,32}_{s,u}` | `GlobalMemRead{I8,U8,I16,U16,I32}` + `i64.extend_i32_{s,u}` (or `mem.read_*` + extend) |
+| `i64.store{8,16,32}` | `i32.wrap_i64` + `GlobalMemWrite{U8,U16,I32}` |
+| `memory.size` | `(i32.shr_u (mem.len (global.get $mem)) (i32.const 16))` |
+| `memory.grow (delta)` | Non-trapping grow helper (see below): checks `max_pages` & `MemoryStore` cap, returns previous page count or `-1`, zero-fills new pages |
 | `memory.copy` / `memory.fill` | `mem.copy` / `mem.fill` on `$mem` |
-| `call_indirect` | `handle` table storing `funcref`s + `call_ref` |
+| `memory.init $d` / `data.drop $d` | Passive `(data $d ...)` handle + dropped-flag check (or nullable `(global $data_d (mut handle))` nulled on `data.drop`) |
+| `(table N funcref)` + `elem` | `(global $table_N (mut handle))` storing 4-byte `FuncRef`s, populated in `$__wasm_init` |
+| `call_indirect (type $t)` | Load `FuncRef` from `$table_N` at `idx * 4` (OOB traps automatically) + `call_ref (type $t)` (checks non-null & signature match) |
+| `table.get/set/size/grow/init/copy/fill`, `elem.drop` | Operations on `$table_N` handle block (4 bytes per element) + passive elem segments |
+| `externref` | Optrich `handle` (`ref.null extern` → `handle.null`, `ref.is_null` → `mem.is_null`) |
+
+### Important Spec Invariants
+1. **Non-wrapping effective address (`offset=K`):** In standard `wasm32`, `addr + offset` is computed in unbounded/64-bit unsigned arithmetic (`uint64_t(uint32_t(addr)) + uint64_t(K)`), **never wrapping modulo 2³²**. For example, `addr = 0xFFFF_FFF0` with `offset = 32` must trap out-of-bounds rather than wrapping to `16`. Fused `GlobalMemRead*` / `GlobalMemWrite*` opcodes perform this 64-bit check directly in `MemoryStore`.
+2. **Non-trapping `memory.grow` with zero-fill:** Standard `memory.grow(delta)` must return the **previous size in 64 KiB pages**, or **`-1`** if growing would exceed the declared `max_pages`, 65536 pages (4 GiB), or `MemoryStore::maxBlockSize`—it must **not** trap. Newly allocated pages must be zero-initialized (`mem.fill` on the newly grown tail if `realloc` leaves capacity uninitialized).
+3. **Automatic instantiation via `(start $__wasm_init)`:** Standard Wasm initializes active `data` and `elem` segments before running `(start $fn)`. The transpiler synthesizes a single `$__wasm_init` function that allocates `$mem` (and `$table_N`), copies active `data` segments, writes active `elem` `funcref`s, and finally invokes the module's original `start` function (if any), wiring it as Optrich's `(start $__wasm_init)` so `Runtime::instantiate*` requires no manual init call.
 
 ---
 
-## 2. Zero-Copy Cross-Module Sharing
+## 3. Required VM & Compiler Additions
+
+Before implementing the transpiler, a small set of core Wasm features and performance opcodes should be added to `optrich-vm-03`:
+
+1. **Saturating float-to-int (`0xFC 0x00..0x07`):** `i32.trunc_sat_f32_{s,u}`, `i32.trunc_sat_f64_{s,u}`, `i64.trunc_sat_f32_{s,u}`, `i64.trunc_sat_f64_{s,u}` (emitted by default by Rust and Zig).
+2. **Multi-value block parameters & typed blocks:** Extend block/loop/if compilation in `src/compiler.cpp` to support `(param ...)` and `(type $t)` block signatures in addition to `(result ...)`.
+3. **Typed `select (result t)`:** Support `select` on `handle` and `funcref` as well as numeric types.
+4. **Global imports & extended const initializers:** Support `(import "mod" "field" (global ...))` and `global.get` / constant arithmetic initializers in `wat_parser.cpp`, `compiler.cpp`, and `runtime.cpp`.
+5. **Fused `GlobalMemRead*` / `GlobalMemWrite*` superinstructions:**
+   * Optrich's 8-byte `Instr { Op op; uint16_t a; uint32_t b; }` fits `a = globalIdx` (`$mem`) and `b = uint32_t offset` (`K`) with zero struct growth.
+   * Collapses `(global.get $mem)` + `(i32.add addr K)` + `(mem.read_*/write_*)` from **4 instructions to 1**, eliminates stack traffic, and enforces the 64-bit `uint64_t(addr) + b` bounds check in the VM hot loop.
+   * Covers `GlobalMemRead{U8,I8,U16,I16,I32,I64,F32,F64}` and `GlobalMemWrite{U8,U16,I32,I64,F32,F64}`.
+
+---
+
+## 4. Zero-Copy Cross-Module Sharing
 
 Even when a transpiled module uses a single `$mem` handle internally, it can still compose with zero copying across modules in the same `Runtime`:
 * **Exporting a buffer:** Module A (e.g., Rust or Go) passes `(global.get $mem, ptr, len)`—a standard `(handle, off, len)` slice—to Module B (e.g., native C or Zig). Module B reads/writes directly into Module A's block without copying.
-* **Consuming a foreign buffer:** Map Wasm `externref` to Optrich `handle` and inline imported `"optrich"` `mem.read_*` / `mem.write_*` / `mem.copy` intrinsics so a transpiled `wasm32` module can operate on another module's `handle` directly.
+* **Consuming a foreign buffer:**
+  * **Primary (`externref` → `handle`):** Where the frontend supports reference types cleanly (e.g., Clang `-mreference-types` with `__externref_t`), map Wasm `externref` directly to Optrich `handle` and inline imported `"optrich"` `mem.read_*` / `mem.write_*` / `mem.copy` intrinsics.
+  * **Companion fallback (for toolchains without ergonomic `externref` params, e.g., stable Rust / Go):** Allow importing `"optrich"` intrinsics backed by a small `i32` handle-table or explicit `"optrich"` `get_self_mem` / `mem_copy_from` host helpers so languages that cannot easily pass `externref` in function signatures still participate in zero-copy sharing.
 
 ---
 
-## 3. Runtime Composition Examples
+## 5. Runtime Composition Examples
 
 ### Example A: `wasm32` Rust Producer → Native `(handle, i32)` C Consumer
 
-A Rust module compiled to `wasm32` passes a slice of its `$mem` directly to a native Optrich C module, which mutates it in place with zero copying:
+A Rust module compiled to `wasm32` passes a slice of its `$mem` directly to a native Optrich C module, which mutates it in place with zero copying (initialized automatically via `(start $__wasm_init)`):
 
 ```wat
 ;; producer.wat (transpiled from wasm32 Rust)
@@ -45,13 +89,16 @@ A Rust module compiled to `wasm32` passes a slice of its `$mem` directly to a na
   (global $sp  (mut i32)    (i32.const 65536))
   (data $rodata "hello optrich")
 
-  (func (export "_start_init")
+  (export "memory" (global $mem))
+
+  (func $__wasm_init
     (global.set $mem (mem.alloc (i32.const 65536)))
     (mem.copy
       (global.get $mem) (i32.const 1024)
       (mem.data $rodata) (i32.const 0)
       (i32.const 13))
   )
+  (start $__wasm_init)
 
   (func (export "run") (result i32)
     (local $ptr i32)
@@ -172,14 +219,14 @@ A `wasm32` producer can stream slices of its `$mem` directly to a `funcref` call
 
 ---
 
-## 4. Lifetime & Growth Invariants
+## 6. Lifetime & Growth Invariants
 
 * **`memory.grow` stays safe across modules:** `mem.realloc` updates `blocks_[id].data` in place behind the same 4-byte `HandleId`, so other modules holding a `$mem` handle never see a dangling host pointer even after `memory.grow`.
 * **Guest-level pinning:** The `wasm32` module's internal allocator (Rust allocator, `dlmalloc`, or Go's GC) does not know another module is reading `(h, off, len)`, so the producer must keep the slice alive/pinned for the duration of the cross-module borrow (synchronous call or explicit `release(ptr)`).
 
 ---
 
-## 5. Comparison with the Wasm Multi-Memory Proposal
+## 7. Comparison with the Wasm Multi-Memory Proposal
 
 This transpiler design is spiritually similar to Wasm Multi-Memory (both allow accessing multiple byte buffers and direct `memory.copy`/`mem.copy` between them without host bounce buffers), but `optrich-vm-03` handles are **strictly more dynamic**:
 
@@ -194,15 +241,28 @@ If an input `wasm32` module *does* use Wasm Multi-Memory (`(memory 0)`, `(memory
 
 ---
 
-## 6. Tradeoffs & Open Questions
+## 8. Tradeoffs & Open Questions
 
 ### Tradeoffs
-* **Pros:** Very small implementation (~500–1,000 LOC); immediately unlocks **Rust, C++, Zig, full Go (`GOOS=wasip1`), TinyGo, Swift, MoonBit, AssemblyScript** with standard libraries and Go's GC/goroutines working out of the box inside `$mem`.
+* **Pros:** Small implementation (~400–600 LOC binary decoder + ~500–800 LOC transpiler); immediately unlocks **Rust (`wasm32-unknown-unknown`), C/C++ (`clang --target=wasm32`), Zig (`wasm32-freestanding`), Swift, MoonBit, AssemblyScript** (and later Go/TinyGo with WASI).
 * **Cons:** Allocations *within* a single transpiled module share one `$mem` block (losing per-allocation `MemoryStore` bounds/UAF detection inside that module), and foreign `handle`s require helper intrinsics rather than transparent native `*T` dereferencing.
 
 ### Open Questions to Validate During Phase 4
 1. **Interop ergonomics with native `(handle, i32)` modules:** How cleanly can a transpiled `wasm32` module and a native `(handle, i32)` module share structs, slices, and `funcref` callbacks inside the same `Runtime`?
-2. **`externref` → `handle` ABI:** How well do Rust, Zig, Clang (`-mreference-types`), and TinyGo emit `externref` parameters/returns without awkward wrappers?
-3. **Performance:** What is the interpreter overhead of `(global.get $mem)` + `(i32.add addr K)` on every load/store, and can superinstructions (e.g., `GlobalMemReadI32`) make it competitive?
-4. **Minimal host/WASI surface:** What small subset of imports (if any) is needed for Rust `no_std`/`alloc`, Zig `wasm32-freestanding`, and TinyGo/Go modules?
-5. **Realloc stability:** Verify whether any offset/aliasing assumptions break across modules when `memory.grow` triggers `mem.realloc` on `$mem`.
+2. **`externref` → `handle` ABI:** How well do Rust, Zig, and Clang (`-mreference-types`) emit `externref` parameters/returns vs. the companion `"optrich"` intrinsic fallback?
+3. **Performance:** Measure interpreter speed before vs. after `GlobalMemRead*` / `GlobalMemWrite*` fusion on compute- and memory-heavy `wasm32` benchmarks.
+4. **Realloc stability:** Verify that cross-module `(h, off, len)` borrows stay valid and trap-free when `memory.grow` triggers `mem.realloc` on `$mem`.
+
+---
+
+## 9. Deferred / Future: Minimal WASI Preview 1 Support
+
+> [!IMPORTANT]
+> **Deferred — requires explicit confirmation before implementing.** Core Phase 4 focuses on freestanding / `wasm32-unknown-unknown` modules first (C/C++, Rust, Zig) with zero WASI surface.
+
+When ready to run full **Go (`GOOS=wasip1 GOARCH=wasm`)**, **Rust (`wasm32-wasip1`)**, or **TinyGo** modules that depend on `wasi_snapshot_preview1`:
+
+* **Minimal host shim (~8–10 functions):** `fd_write`, `proc_exit`, `clock_time_get`, `random_get`, `args_sizes_get`, `args_get`, `environ_sizes_get`, `environ_get`, `poll_oneoff` (and stubbed `fd_close`/`fd_fdstat_get`/`fd_prestat_get` as needed).
+* **Caller `$mem` handle wiring:** Standard WASI host calls pass linear-memory byte offsets (`iovs_ptr`, `nwritten_ptr`) and expect the host to read/write the **calling module's** linear memory. Because `HostFunc` only receives `(MemoryStore&, args)`, two clean options exist:
+  1. **Transpiler rewrite (recommended):** Rewrite calls to `wasi_snapshot_preview1` imports to prepend `(global.get $mem)` as a leading `handle` argument, keeping `Runtime` stateless and multi-instance safe.
+  2. **Per-instance host shim:** Bind WASI host closures per `LinkedInstance` that look up the instance's exported `"memory"` global handle.
