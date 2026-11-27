@@ -1,10 +1,11 @@
 # Compiling Static-Typed Languages to Optrich VM 03
 
-Notes on compiling additional static-typed languages (**Rust, C++, Zig, Go**, etc.) to `optrich-vm-03` WAT/bytecode, beyond the custom C compiler planned in Phase 4.
+Architecture and roadmap notes for compiling static-typed languages (**C, C++, Rust, Zig, Go**, etc.) to `optrich-vm-03` WAT/bytecode.
 
-> **Current Direction:**
-> * **Long-term solution:** **Option 1 (LLVM IR → Optrich WAT)** — a single backend giving native `(handle, i32)` per-allocation blocks across C, C++, Rust, Zig, and TinyGo.
-> * **Needs a closer look:** **Option 2 (`wasm32` → Optrich WAT translator)** — a small, near-term translator that unlocks virtually every Wasm-targeting language (including full Go with GC) while still supporting zero-copy cross-module buffer sharing.
+> **Current Plan (Supersedes the Old Custom C Compiler):**
+> The original Phase 4 plan for a standalone custom C-to-Optrich-WAT compiler is now an **old/superseded option**. Instead, `optrich-vm-03` adopts a two-phase multi-language strategy:
+> 1. **Phase 4 (Implemented & Tested First) — Option 2 (`wasm32` → Optrich WAT translator):** A small, pragmatic translator that unlocks C, C++, Rust, Zig, and full Go (with GC) immediately while supporting zero-copy cross-module buffer sharing.
+> 2. **Phase 5 (Long-Term Solution) — Option 1 (LLVM IR → Optrich WAT):** A unified native `(handle, i32)` backend giving per-allocation flat blocks across C, C++, Rust, Zig, and TinyGo.
 
 ---
 
@@ -16,7 +17,7 @@ One key design property of `optrich-vm-03` simplifies multi-language lowering co
 
 ---
 
-## Option 1: LLVM IR → Optrich WAT *(Preferred Long-Term Solution)*
+## Option 1: LLVM IR → Optrich WAT *(Phase 5 — Long-Term Solution)*
 
 Most static-typed systems languages share **LLVM IR** as an output format:
 * **C / C++:** `clang -emit-llvm` / `clang++ -emit-llvm`
@@ -45,7 +46,7 @@ Most static-typed systems languages share **LLVM IR** as an output format:
 
 ---
 
-## Option 2: Standard `wasm32` → Optrich WAT Translator *(Needs a Closer Look)*
+## Option 2: Standard `wasm32` → Optrich WAT Translator *(Phase 4 — Implemented & Tested First)*
 
 Translate standard compiled `wasm32` modules into Optrich WAT by hosting each module's linear memory inside a single `handle` ("Linear-Memory-in-a-Handle"):
 
@@ -237,10 +238,10 @@ If an input `wasm32` module *does* use Wasm Multi-Memory (`(memory 0)`, `(memory
 
 ## Other Options Considered
 
-### Option 3: Compile-to-C → Phase 4 C Compiler
-Languages with C backends (**Zig** `-ofmt=c`, **Nim**, **V**, **Vala**, **Nelua**) can target the Phase 4 C-to-Optrich-WAT compiler directly.
-* **Pros:** Zero extra backend work once Phase 4 is built; native `(handle, i32)` semantics.
-* **Cons:** Weak story for modern C++, Rust, and Go; requires the custom C compiler to handle messy compiler-generated C (especially from `llvm-cbe`).
+### Option 3: Custom C Compiler / Compile-to-C *(Old / Superseded Option)*
+The original Phase 4 plan proposed a custom C-to-Optrich-WAT compiler, which languages with C backends (**Zig** `-ofmt=c`, **Nim**, **V**, **Vala**, **Nelua**) could also target.
+* **Pros:** Native `(handle, i32)` semantics without LLVM.
+* **Cons:** High maintenance for a custom C frontend; weak story for modern C++, Rust, and Go; messy compiler-generated C (especially from `llvm-cbe`). Superseded by **Option 2 (Phase 4)** and **Option 1 (Phase 5)**.
 
 ### Option 4: Language-Specific Compiler Backends
 Dedicated backends such as `rustc_codegen_*` (MIR/Cranelift) for Rust or a self-hosted Zig AIR backend.
@@ -251,10 +252,10 @@ Dedicated backends such as `rustc_codegen_*` (MIR/Cranelift) for Rust or a self-
 
 ## Language-by-Language Summary
 
-| Language | Long-Term Native `(handle, i32)` Path | Near-Term Path (Option 2) | Key Gotcha |
+| Language | Phase 4 — Implemented First (Option 2) | Phase 5 — Long-Term Native `(handle, i32)` (Option 1) | Key Gotcha |
 | :--- | :--- | :--- | :--- |
-| **C** | Phase 4 C compiler or Option 1 (Clang → LLVM IR) | `clang --target=wasm32` | Minimal; VM is designed around C. |
-| **C++** | Option 1 (`clang++ -emit-llvm`) | `clang++ --target=wasm32` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
-| **Rust** | Option 1 (`rustc --emit=llvm-ir`) | `wasm32-unknown-unknown` | `ptrtoint`/`usize` casts & niche optimizations need 64-bit `(handle << 32) \| off` packing in Option 1; `no_std` + `alloc` is easiest first. |
-| **Zig** | Option 1 (`-femit-llvm-ir`) or Option 3 (`-ofmt=c`) | `wasm32-freestanding` | Very clean fit; explicit `Allocator` maps directly to `mem.alloc`/`mem.free`. |
-| **Go** | Option 1 via **TinyGo** (`-gc=leaking` / custom allocator, `-scheduler=none`) | Standard Go (`GOOS=wasip1`) or TinyGo `wasm` | Full Go requires GC + goroutines, which fit naturally inside Option 2's `$mem` handle but not a no-GC multi-handle heap. |
+| **C** | `clang --target=wasm32` | `clang -emit-llvm` | Minimal; VM is designed around C-ABI layouts. |
+| **C++** | `clang++ --target=wasm32` | `clang++ -emit-llvm` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
+| **Rust** | `wasm32-unknown-unknown` | `rustc --emit=llvm-ir` | `ptrtoint`/`usize` casts & niche optimizations need 64-bit `(handle << 32) \| off` packing in Option 1; `no_std` + `alloc` is easiest first. |
+| **Zig** | `wasm32-freestanding` | `zig -femit-llvm-ir` | Very clean fit; explicit `Allocator` maps directly to `mem.alloc`/`mem.free`. |
+| **Go** | Standard Go (`GOOS=wasip1`) or TinyGo `wasm` | **TinyGo** (`-gc=leaking` / custom allocator, `-scheduler=none`) | Full Go requires GC + goroutines, which fit naturally inside Option 2's `$mem` handle but not a no-GC multi-handle heap. |

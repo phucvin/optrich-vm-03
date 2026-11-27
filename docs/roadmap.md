@@ -1,6 +1,6 @@
 # Optrich VM 03 Roadmap
 
-**Goal:** Build a clean, fast, **no-GC** handle-based VM from scratch so **normal C** can compile directly to its WAT bytecode and compose across multiple module instances with **zero-copy memory sharing**.
+**Goal:** Build a clean, fast, **no-GC** handle-based VM from scratch so static-typed languages (**C, C++, Rust, Zig, Go**) can compile to its WAT bytecode and compose across multiple module instances with **zero-copy memory sharing**.
 
 ---
 
@@ -36,13 +36,27 @@
 
 ---
 
-## Phase 4: Custom C-to-Optrich-WAT Compiler
-*Compile normal C directly to `optrich-vm-03` WAT.*
+## Phase 4: Standard `wasm32` → Optrich WAT Translator *(Option 2 — Implemented & Tested First)*
+*Unlock C, C++, Rust, Zig, and Go immediately via linear-memory-in-a-handle with zero-copy cross-module sharing.*
 
-* **Stage 4.1 (Core C):** Lexer, parser, type checker, and WAT emitter for primitives, expressions, control flow, functions, globals, and static strings/data.
-* **Stage 4.2 (Memory & Aggregates):** `(handle, i32)` pointers, pointer arithmetic, structs, unions, arrays, `sizeof`/`offsetof`, `&local` frame blocks, `malloc`/`free`/`realloc`, `memcpy`/`memmove`/`memset`.
-* **Stage 4.3 (Function Pointers & Composition):** `funcref` + `call_ref` function pointers, multi-module `import`/`export` syntax, and end-to-end multi-module C composition demos with golden tests.
-* *(Future)* Optional scoped/frame arena allocator for faster `&local` stack frames and optional JIT backend.
+* **Stage 4.1 (Core Translation):** Translate standard `wasm32` modules by backing `(memory 1)` with a module-level `(global $mem (mut handle))` (`i32.load`/`store` → `mem.read_*`/`write_*`, `memory.grow` → `mem.realloc`, `memory.copy`/`fill` → `mem.copy`/`fill`, `call_indirect` → `funcref` table + `call_ref`, static data segment init).
+* **Stage 4.2 (Zero-Copy Interop):** Support zero-copy cross-module buffer passing via `($mem, ptr, len)` slices, `externref` → `handle` lowering, and inlined `"optrich"` `mem.read_*` / `mem.write_*` / `mem.copy` intrinsics (plus optional Wasm Multi-Memory `(global $mem_N)` mapping).
+* **Stage 4.3 (Multi-Language Demos & Verification):** End-to-end tests and golden demos composing real `wasm32` modules (Rust, Zig, C/C++, Go/TinyGo) alongside native `(handle, i32)` WAT modules in the same `Runtime`, plus interpreter superinstructions (e.g., `GlobalMemRead*`) if needed.
+
+---
+
+## Phase 5: LLVM IR → Optrich WAT Backend *(Option 1 — Long-Term Native Solution)*
+*Compile C, C++, Rust, Zig, and TinyGo directly to native per-allocation `(handle, i32)` Optrich WAT.*
+
+* **VM Support:** Add zero-cost `handle.to_i32` / `handle.from_i32` opcodes so `ptrtoint` / `inttoptr` can pack `(handle, i32)` cleanly into 64-bit `i64` (`(handle << 32) | offset`) while remaining 100% host-safe.
+* **LLVM IR Lowering:** Lower opaque `ptr` → `(handle, i32)`, `alloca` → per-function frame blocks, `getelementptr` → offset arithmetic, `load`/`store` → `mem.read_*`/`write_*`, `llvm.memcpy`/`memset` → `mem.copy`/`fill`, globals/constants → `(data ...)` + `mem.data`, and indirect calls → `funcref` + `call_ref` (following [`docs/c-lowering.md`](c-lowering.md)).
+* **Multi-Language Native Suite:** Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -emit-llvm`, `rustc --emit=llvm-ir`, `zig -femit-llvm-ir`, and TinyGo.
+* *(Future)* Optional scoped/frame arena allocator for faster `alloca` stack frames and optional JIT backend.
+
+---
+
+## Superseded Option (Historical)
+* **Custom C-to-Optrich-WAT Compiler (Old Phase 4):** Building a standalone C-only frontend/compiler was the initial Phase 4 plan. It has been superseded by **Phase 4 (Option 2: `wasm32` translator)** and **Phase 5 (Option 1: LLVM IR backend)**, which cover C as well as C++, Rust, Zig, and Go without maintaining a custom C parser/type-checker. [`docs/c-lowering.md`](c-lowering.md) remains the reference ABI/lowering spec for native `(handle, i32)` codegen.
 
 ---
 
@@ -51,4 +65,5 @@
 1. **Milestone 1:** Phase 1 complete — flat `MemoryStore` + host-safety test suite passing.
 2. **Milestone 2:** Phase 2 complete — WAT parser, bytecode compiler, and computed-goto VM with multi-value returns and `(data ...)` segments.
 3. **Milestone 3:** Phase 3 complete — multi-module `Runtime` + `Linker` + C-ABI WAT composition demos & benchmarks.
-4. **Milestone 4:** Phase 4 complete — custom C compiler compiling multi-module C programs to `optrich-vm-03` WAT and running them with zero-copy shared memory.
+4. **Milestone 4:** Phase 4 complete — Option 2 `wasm32` → Optrich WAT translator implemented and tested with multi-language (Rust, Zig, C/C++, Go) zero-copy composition demos.
+5. **Milestone 5:** Phase 5 complete — Option 1 LLVM IR → Optrich WAT backend compiling C, C++, Rust, Zig, and TinyGo to native `(handle, i32)` Optrich WAT.

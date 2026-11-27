@@ -1,23 +1,23 @@
 # Optrich VM 03
 
-A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **normal C** can compile directly to its WAT bytecode and **share memory with zero copying across Wasm modules/instances** (runtime composition).
+A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **normal C and other static-typed languages (Rust, C++, Zig, Go)** can compile to its WAT bytecode and **share memory with zero copying across Wasm modules/instances** (runtime composition).
 
-> **Clean-Slate Rewrite:** `optrich-vm-03` is built **from scratch**. It builds on the lessons from [`optrich-vm-02`](https://github.com/phucvin/optrich-vm-02) (and its [No-GC Considerations](https://github.com/phucvin/optrich-vm-02/blob/main/docs/no-gc-consideration.md)), dropping tracing GC, Split Blocks, and adversarial handle unforgeability in favor of a minimal, fast, flat-block memory model tailored for C and runtime composition.
+> **Clean-Slate Rewrite:** `optrich-vm-03` is built **from scratch**. It builds on the lessons from [`optrich-vm-02`](https://github.com/phucvin/optrich-vm-02) (and its [No-GC Considerations](https://github.com/phucvin/optrich-vm-02/blob/main/docs/no-gc-consideration.md)), dropping tracing GC, Split Blocks, and adversarial handle unforgeability in favor of a minimal, fast, flat-block memory model tailored for systems languages and runtime composition.
 
 ## Core Design Choices
 
 * **No GC, no Split Blocks:** Every allocation is a single flat byte buffer (`mem.alloc`, `mem.free`, `mem.realloc`). Normal C layouts (`sizeof`, `offsetof`, `memcpy`, `void*`, unions, mixed structs) work directly.
 * **Single 4-byte `handle` type:** All handles are mutable (`rw`) 32-bit block IDs—no `ro_handle`/`rw_handle` split, no `mem.span`, no generation counters, no side tags. Every VM `Value` stack slot fits in **8 bytes**.
 * **Host memory safety:** Every memory access bounds-checks `id` and `off + width <= blk.size` (freed blocks have `size == 0`, so reads/writes to freed slots and double-frees trap cleanly). Guest-to-guest isolation is explicitly out of scope; the VM guarantees the host can never be corrupted.
-* **Normal C via a custom compiler:** C pointers lower to `(handle, i32 offset)` pairs (`4 + 4 = 8` bytes, matching native 64-bit `sizeof(void*)`), and slices are passed C-style as `(handle, offset, len)` across module boundaries with zero copying.
+* **Multi-language compilation (Option 2 → Option 1):** Instead of a C-only custom compiler (old Phase 4 plan), `optrich-vm-03` targets standard **`wasm32` → Optrich WAT translation** first (hosting linear memory in a `$mem` handle with zero-copy `($mem, ptr, len)` sharing across Rust, C++, Zig, and Go), followed by a long-term **LLVM IR → Optrich WAT** backend lowering native pointers to `(handle, i32 offset)` pairs (`4 + 4 = 8` bytes, matching native 64-bit `sizeof(void*)`).
 * **Runtime composition:** A unified multi-module `Runtime` and `Linker` host multiple module instances over a single shared `MemoryStore` with direct cross-module calls and `funcref` / `call_ref`.
 
 ## Documentation
 
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
-* [Compiling Normal C to Optrich WAT](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition.
-* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Options for compiling Rust, C++, Zig, and Go to `optrich-vm-03` (LLVM IR long-term path vs. `wasm32` linear-memory-in-a-handle translator).
-* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the custom C-to-WAT compiler.
+* [Native C-ABI & `(handle, i32)` Lowering](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition (target ABI for Option 1 / LLVM IR).
+* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: Option 2 (`wasm32` linear-memory-in-a-handle translator, implemented first) and Option 1 (LLVM IR → Optrich WAT, long-term).
+* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the `wasm32` translator (Phase 4) and LLVM IR backend (Phase 5).
 * [Examples](examples/README.md) — Runnable `.wat` examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test
