@@ -12,6 +12,7 @@
   (import "dsu" "dsu_components" (func $f4 (type $t0)))
   (import "dsu" "dsu_set_size" (func $f5 (type $t3)))
   (import "dsu" "dsu_find" (func $f6 (type $t3)))
+  (import "dsu" "dsu_drop" (func $f7 (type $t2)))
   (global $mem_0 (mut handle) (handle.null))
 
   (func $__wasm_init
@@ -36,8 +37,8 @@
     (local.get $old_pages)
   )
 
-  (func $f7 (type $t4) ;; run
-    (local i32 i32 i32 i32 i32)
+  (func $f8 (type $t4) ;; run
+    (local i32 i32 i32 i32 i32 i32)
     (local $__t0 i32) (local $__t1 i32) (local $__t2 i32) (local $__t64 i64) (local $__tf32 f32) (local $__tf64 f64)
     i32.const 6
     call $f0
@@ -89,31 +90,43 @@
     i32.const 0
     i32.const 2
     call $f2
+    i32.const 0
+    i32.ne
     call $f3
     local.get 1
     i32.const 0
     i32.const 2
     call $f2
+    i32.const 0
+    i32.ne
     call $f3
     local.get 0
     i32.const 0
     i32.const 4
     call $f2
+    i32.const 0
+    i32.ne
     call $f3
     local.get 1
     i32.const 0
     i32.const 4
     call $f2
+    i32.const 0
+    i32.ne
     call $f3
     local.get 0
     i32.const 2
     i32.const 3
     call $f1
+    i32.const 0
+    i32.ne
     call $f3
     local.get 0
     i32.const 0
     i32.const 4
     call $f1
+    i32.const 0
+    i32.ne
     call $f3
     local.get 0
     call $f4
@@ -125,6 +138,8 @@
     i32.const 0
     i32.const 1
     call $f1
+    i32.const 0
+    i32.ne
     call $f3
     local.get 0
     i32.const 0
@@ -136,10 +151,10 @@
     local.set 3
     local.get 0
     call $f4
-    local.set 0
+    local.set 4
     local.get 1
     call $f4
-    local.set 4
+    local.set 5
     local.get 2
     call $f3
     local.get 3
@@ -152,8 +167,12 @@
     call $f6
     i32.eq
     call $f3
-    local.get 4
+    local.get 1
+    call $f7
     local.get 0
+    call $f7
+    local.get 5
+    local.get 4
     local.get 3
     i32.const 10
     i32.mul
@@ -166,5 +185,5 @@
   )
 
   (export "memory" (global $mem_0))
-  (export "run" (func $f7))
+  (export "run" (func $f8))
 )
