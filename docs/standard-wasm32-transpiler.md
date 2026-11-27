@@ -219,14 +219,115 @@ A `wasm32` producer can stream slices of its `$mem` directly to a `funcref` call
 
 ---
 
-## 6. Lifetime & Growth Invariants
+## 6. Function Pointers & Closures (Intra-Module & Cross-Module)
+
+### Intra-Module Function Pointers & Closures (Automatic)
+In standard `wasm32`, function pointers are `i32` indices into the module's `__indirect_function_table` (`(table N funcref)`), and closures in C/C++, Rust (`impl Fn`, `&dyn Fn`, `Box<dyn Fn>`), Zig, and Go lower to captured structs/vtables in linear memory paired with `i32` function indices invoked via `call_indirect`.
+
+When transpiled to `optrich-vm-03`:
+* `(table N funcref)` becomes `(global $table_0 (mut handle))` (`N * 4` bytes storing 4-byte global `FuncRef`s, `0` = null), populated from active `elem` segments inside `$__wasm_init`.
+* `call_indirect (type $sig) (args..., idx)` lowers to a bounds-checked `mem.read_func` on `$table_0` at `idx << 2` followed by `(call_ref (type $sig) ...)`, which traps on OOB, null, or signature mismatch.
+* Because all vtables, closure environments, and `i32` table indices stay inside `$mem` and `$table_0`, **all intra-module function pointers and closures work unchanged**.
+
+### Cross-Module Function Pointers & Closures (`"optrich"` Intrinsics)
+A standard `wasm32` `i32` function pointer is module-local (it only indexes the producer's `$table_0`). To pass portable callbacks or stateful closures across modules with zero copying, the transpiler lowers two `"optrich"` intrinsics:
+
+| Imported `"optrich"` Intrinsic | Transpiler Inlines To (Optrich WAT) |
+| :--- | :--- |
+| `optrich.fn_to_funcref(fp_idx: i32) -> funcref` | Bounds-checked `(mem.read_func (global.get $table_0) (i32.shl fp_idx 2))` |
+| `optrich.call_ref(args..., cb: funcref) -> res` | `(call_ref (type $sig) args... cb)` *(for `wasm32` consumers without native `call_ref`)* |
+
+#### Example: C `wasm32` Stateful Closure → Native Optrich (or `wasm32`) Consumer
+
+**1. C source (`producer.c`, compiled with `clang --target=wasm32`):**
+```c
+#include <stdint.h>
+
+typedef __externref_t optrich_funcref_t;
+
+__attribute__((import_module("optrich"), import_name("fn_to_funcref")))
+optrich_funcref_t optrich_fn_to_funcref(int32_t (*fn)(void*, int32_t));
+
+__attribute__((import_module("runner"), import_name("apply_twice")))
+int32_t runner_apply_twice(optrich_funcref_t cb, void* ctx, int32_t x);
+
+typedef struct { int32_t bias; } AdderCtx;
+
+static int32_t add_with_bias(void* raw_ctx, int32_t x) {
+    return x + ((AdderCtx*)raw_ctx)->bias;
+}
+
+int32_t run(int32_t bias, int32_t x) {
+    AdderCtx ctx = { .bias = bias };
+    optrich_funcref_t cb = optrich_fn_to_funcref(add_with_bias);
+    return runner_apply_twice(cb, &ctx, x);
+}
+```
+
+**2. Transpiled Optrich WAT (`producer.optrich.wat`):**
+```wat
+(module
+  (import "runner" "apply_twice"
+    (func $apply_twice (param funcref i32 i32) (result i32)))
+
+  (global $mem     (mut handle) (handle.null))
+  (global $table_0 (mut handle) (handle.null))
+  (global $sp      (mut i32)    (i32.const 65536))
+
+  (func $__wasm_init
+    (global.set $mem (mem.alloc (i32.const 65536)))
+    (global.set $table_0 (mem.alloc (i32.const 8)))
+    (mem.write_func (global.get $table_0) (i32.const 4) (ref.func $add_with_bias))
+  )
+  (start $__wasm_init)
+
+  ;; Reads captured `ctx->bias` from producer's own `$mem` when invoked via call_ref
+  (func $add_with_bias (param $ctx i32) (param $x i32) (result i32)
+    (i32.add (local.get $x) (mem.read_i32 (global.get $mem) (local.get $ctx)))
+  )
+
+  (func (export "run") (param $bias i32) (param $x i32) (result i32)
+    (local $ctx i32)
+    (local.set $ctx (i32.sub (global.get $sp) (i32.const 16)))
+    (global.set $sp (local.get $ctx))
+    (mem.write_i32 (global.get $mem) (local.get $ctx) (local.get $bias))
+
+    ;; Inlined from `optrich.fn_to_funcref(1)` -> runtime-global FuncRef
+    (call $apply_twice
+      (mem.read_func (global.get $table_0) (i32.shl (i32.const 1) (i32.const 2)))
+      (local.get $ctx)
+      (local.get $x))
+  )
+)
+```
+
+**3. Consumer (`runner.wat` — native Optrich WAT, or transpiled from `wasm32` using `optrich.call_ref`):**
+```wat
+(module
+  (type $cb_sig (func (param i32 i32) (result i32)))
+
+  (func (export "apply_twice")
+    (param $cb funcref) (param $ctx i32) (param $x i32) (result i32)
+    (local $tmp i32)
+    (local.set $tmp
+      (call_ref (type $cb_sig) (local.get $ctx) (local.get $x) (local.get $cb)))
+    (call_ref (type $cb_sig) (local.get $ctx) (local.get $tmp) (local.get $cb))
+  )
+)
+```
+
+When `runner` executes `call_ref`, `Runtime` switches the active `LinkedInstance*` to `producer`, so `$add_with_bias` automatically sees `producer`'s `$mem` and reads `ctx->bias` with zero copying. For **Rust closures** (`Fn`/`FnMut`), a tiny generic trampoline `extern "C" fn call_fn<F: Fn(i32) -> i32>(ctx: *const F, x: i32) -> i32` works identically without any transpiler knowledge of Rust's vtable layout. For uniform interop with native `(handle, i32)` modules that also inspect the context, closures can be passed or stored as the 12-byte tuple `(funcref, handle, i32)`.
+
+---
+
+## 7. Lifetime & Growth Invariants
 
 * **`memory.grow` stays safe across modules:** `mem.realloc` updates `blocks_[id].data` in place behind the same 4-byte `HandleId`, so other modules holding a `$mem` handle never see a dangling host pointer even after `memory.grow`.
 * **Guest-level pinning:** The `wasm32` module's internal allocator (Rust allocator, `dlmalloc`, or Go's GC) does not know another module is reading `(h, off, len)`, so the producer must keep the slice alive/pinned for the duration of the cross-module borrow (synchronous call or explicit `release(ptr)`).
 
 ---
 
-## 7. Comparison with the Wasm Multi-Memory Proposal
+## 8. Comparison with the Wasm Multi-Memory Proposal
 
 This transpiler design is spiritually similar to Wasm Multi-Memory (both allow accessing multiple byte buffers and direct `memory.copy`/`mem.copy` between them without host bounce buffers), but `optrich-vm-03` handles are **strictly more dynamic**:
 
@@ -241,7 +342,7 @@ If an input `wasm32` module *does* use Wasm Multi-Memory (`(memory 0)`, `(memory
 
 ---
 
-## 8. Tradeoffs & Open Questions
+## 9. Tradeoffs & Open Questions
 
 ### Tradeoffs
 * **Pros:** Small implementation (~400–600 LOC binary decoder + ~500–800 LOC transpiler); immediately unlocks **Rust (`wasm32-unknown-unknown`), C/C++ (`clang --target=wasm32`), Zig (`wasm32-freestanding`), Swift, MoonBit, AssemblyScript** (and later Go/TinyGo with WASI).
@@ -255,7 +356,7 @@ If an input `wasm32` module *does* use Wasm Multi-Memory (`(memory 0)`, `(memory
 
 ---
 
-## 9. Deferred / Future: Minimal WASI Preview 1 Support
+## 10. Deferred / Future: Minimal WASI Preview 1 Support
 
 > [!IMPORTANT]
 > **Deferred — requires explicit confirmation before implementing.** Core Phase 4 focuses on freestanding / `wasm32-unknown-unknown` modules first (C/C++, Rust, Zig) with zero WASI surface.
