@@ -210,6 +210,18 @@ A `wasm32` producer can stream slices of its `$mem` directly to a `funcref` call
 * **`memory.grow` stays safe across modules:** `mem.realloc` updates `blocks_[id].data` in place behind the same 4-byte `HandleId`, so other modules holding a `$mem` handle never see a dangling host pointer even after `memory.grow`.
 * **Guest-level pinning:** The `wasm32` module's internal allocator (Rust allocator, `dlmalloc`, or Go's GC) does not know another module is reading `(h, off, len)`, so the producer must keep the slice alive/pinned for the duration of the cross-module borrow (synchronous call or explicit `release(ptr)`).
 
+#### Comparison with the Wasm Multi-Memory Proposal
+Option 2 is spiritually similar to Wasm Multi-Memory (both allow accessing multiple byte buffers and direct `memory.copy`/`mem.copy` between them without host bounce buffers), but `optrich-vm-03` handles are **strictly more dynamic**:
+
+| Dimension | Wasm Multi-Memory Proposal | Optrich Option 2 (`handle`-backed `$mem`) |
+| :--- | :--- | :--- |
+| **Memory identity** | Static immediate index baked into instructions (`i32.load 0`, `i32.load 1`, `memory.copy 0 1`) | First-class runtime value (`handle` passed on the stack, in locals, or stored in structs) |
+| **Dynamic dispatch** | Cannot pass a memory as a function parameter or choose a memory at runtime | One function `process(h, off, len)` works on *any* caller's `$mem` or native C `mem.alloc` block |
+| **Cross-module wiring** | Fixed at link/instantiation time (`(import "modA" "memory" (memory 1))`) | Arbitrary runtime fan-in/fan-out across N producers (Rust, Go, Zig, C) |
+| **Granularity & lifecycle** | 64 KiB page-aligned linear memories; cannot be dynamically allocated/freed by guests | Byte-granular flat blocks (`mem.alloc`/`mem.realloc`/`mem.free`) coexisting with native C allocations |
+
+If an input `wasm32` module *does* use Wasm Multi-Memory (`(memory 0)`, `(memory 1)`, ...), Option 2 translates it trivially by emitting one `(global $mem_N (mut handle))` per declared memory.
+
 ### Tradeoffs
 * **Pros:** Very small implementation (~500–1,000 LOC); immediately unlocks **Rust, C++, Zig, full Go (`GOOS=wasip1`), TinyGo, Swift, MoonBit, AssemblyScript** with standard libraries and Go's GC/goroutines working out of the box inside `$mem`.
 * **Cons:** Allocations *within* a single translated module share one `$mem` block (losing per-allocation `MemoryStore` bounds/UAF detection inside that module), and foreign `handle`s require helper intrinsics rather than transparent native `*T` dereferencing.
