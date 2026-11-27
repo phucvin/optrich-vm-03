@@ -16,8 +16,9 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
 * [Native C-ABI & `(handle, i32)` Lowering](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition (target ABI for Option 1 / LLVM IR).
-* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: Option 2 (`wasm32` linear-memory-in-a-handle translator, implemented first) and Option 1 (LLVM IR → Optrich WAT, long-term).
-* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the `wasm32` translator (Phase 4) and LLVM IR backend (Phase 5).
+* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: Option 2 (Phase 4, first) and Option 1 (LLVM IR → Optrich WAT, Phase 5 long-term).
+* [Standard `wasm32` Transpiler](docs/standard-wasm32-transpiler.md) — Phase 4 Option 2 design: linear-memory-in-a-handle, zero-copy cross-module WAT examples, and comparison with Wasm Multi-Memory.
+* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the `wasm32` transpiler (Phase 4) and LLVM IR backend (Phase 5).
 * [Examples](examples/README.md) — Runnable `.wat` examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test

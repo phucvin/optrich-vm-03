@@ -36,12 +36,12 @@
 
 ---
 
-## Phase 4: Standard `wasm32` → Optrich WAT Translator *(Option 2 — Implemented & Tested First)*
-*Unlock C, C++, Rust, Zig, and Go immediately via linear-memory-in-a-handle with zero-copy cross-module sharing.*
+## Phase 4: Standard `wasm32` → Optrich WAT Transpiler *(Option 2 — Implemented & Tested First)*
+*Unlock C, C++, Rust, Zig, and Go immediately via linear-memory-in-a-handle with zero-copy cross-module sharing. See [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md) for the full design and WAT composition examples.*
 
-* **Stage 4.1 (Core Translation):** Translate standard `wasm32` modules by backing `(memory 1)` with a module-level `(global $mem (mut handle))` (`i32.load`/`store` → `mem.read_*`/`write_*`, `memory.grow` → `mem.realloc`, `memory.copy`/`fill` → `mem.copy`/`fill`, `call_indirect` → `funcref` table + `call_ref`, static data segment init).
-* **Stage 4.2 (Zero-Copy Interop):** Support zero-copy cross-module buffer passing via `($mem, ptr, len)` slices, `externref` → `handle` lowering, and inlined `"optrich"` `mem.read_*` / `mem.write_*` / `mem.copy` intrinsics (plus optional Wasm Multi-Memory `(global $mem_N)` mapping).
-* **Stage 4.3 (Multi-Language Demos & Verification):** End-to-end tests and golden demos composing real `wasm32` modules (Rust, Zig, C/C++, Go/TinyGo) alongside native `(handle, i32)` WAT modules in the same `Runtime`, plus interpreter superinstructions (e.g., `GlobalMemRead*`) if needed.
+* **Stage 4.1 (Core Transpilation):** Transpile standard `wasm32` modules by backing `(memory 1)` with a module-level `(global $mem (mut handle))` (`i32.load`/`store`, `memory.grow`/`copy`/`fill`, `call_indirect` → `funcref` table + `call_ref`, static data init).
+* **Stage 4.2 (Zero-Copy Interop):** Support `($mem, ptr, len)` slice exports, `externref` → `handle` lowering, and inlined `"optrich"` `mem.read_*`/`mem.write_*`/`mem.copy` intrinsics (plus Wasm Multi-Memory `(global $mem_N)` mapping).
+* **Stage 4.3 (Multi-Language Demos & Verification):** End-to-end tests and golden demos composing real `wasm32` modules (Rust, Zig, C/C++, Go/TinyGo) alongside native `(handle, i32)` WAT modules in the same `Runtime`.
 
 ---
 
