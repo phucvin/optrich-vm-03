@@ -21,15 +21,65 @@ static void printTypedValue(const TypedValue& tv) {
     }
 }
 
+static ImportMap makeDefaultHostImports() {
+    ImportMap imports;
+    imports.add("env", "print_i32", [](MemoryStore&, const std::vector<TypedValue>& args) {
+        std::cout << args[0].val.i32 << "\n";
+        return std::vector<TypedValue>{};
+    });
+    imports.add("env", "print_i64", [](MemoryStore&, const std::vector<TypedValue>& args) {
+        std::cout << args[0].val.i64 << "\n";
+        return std::vector<TypedValue>{};
+    });
+    imports.add("env", "print_f64", [](MemoryStore&, const std::vector<TypedValue>& args) {
+        std::cout << args[0].val.f64 << "\n";
+        return std::vector<TypedValue>{};
+    });
+    imports.add("env", "print_str", [](MemoryStore& mem, const std::vector<TypedValue>& args) {
+        HandleId h = args[0].val.handle;
+        uint32_t off = args[1].val.u32;
+        uint32_t len = args[2].val.u32;
+        std::string s(len, '\0');
+        if (len > 0) {
+            mem.readBytes(h, off, s.data(), len);
+        }
+        std::cout << s << "\n";
+        return std::vector<TypedValue>{};
+    });
+    return imports;
+}
+
+static void printUsage() {
+    std::cerr << "Usage: optrich [--mem-stats] <file.wat> [export_name [args...]]\n";
+}
+
 int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: optrich <file.wat> [export_name [args...]]\n";
+    bool showMemStats = false;
+    int argi = 1;
+    while (argi < argc) {
+        std::string a = argv[argi];
+        if (a == "--mem-stats") {
+            showMemStats = true;
+            ++argi;
+        } else if (a == "-h" || a == "--help") {
+            printUsage();
+            return 0;
+        } else {
+            break;
+        }
+    }
+
+    if (argi >= argc) {
+        printUsage();
         return 1;
     }
 
-    std::ifstream in(argv[1]);
+    std::string filePath = argv[argi++];
+    std::string exportName = (argi < argc) ? argv[argi++] : "main";
+
+    std::ifstream in(filePath);
     if (!in) {
-        std::cerr << "Error: cannot open file '" << argv[1] << "'\n";
+        std::cerr << "Error: cannot open file '" << filePath << "'\n";
         return 1;
     }
     std::ostringstream ss;
@@ -38,9 +88,9 @@ int main(int argc, char** argv) {
     try {
         CompiledModule mod = compileWat(ss.str());
         MemoryStore mem;
-        ModuleInstance inst(mem, mod);
+        ImportMap imports = makeDefaultHostImports();
+        ModuleInstance inst(mem, mod, imports);
 
-        std::string exportName = (argc >= 3) ? argv[2] : "main";
         auto it = mod.exportedFuncs.find(exportName);
         if (it == mod.exportedFuncs.end()) {
             std::cerr << "Error: exported function '" << exportName << "' not found\n";
@@ -50,11 +100,11 @@ int main(int argc, char** argv) {
         const FuncType& sig = mod.funcSig(it->second);
         std::vector<TypedValue> args;
         for (size_t i = 0; i < sig.params.size(); ++i) {
-            if (static_cast<int>(3 + i) >= argc) {
+            if (argi + static_cast<int>(i) >= argc) {
                 std::cerr << "Error: missing argument " << i << " (" << valTypeName(sig.params[i]) << ")\n";
                 return 1;
             }
-            const char* raw = argv[3 + i];
+            const char* raw = argv[argi + static_cast<int>(i)];
             switch (sig.params[i]) {
                 case ValType::I32:
                     args.push_back(TypedValue::i32(static_cast<int32_t>(std::strtoll(raw, nullptr, 0))));
@@ -83,6 +133,11 @@ int main(int argc, char** argv) {
             printTypedValue(results[i]);
         }
         if (!results.empty()) std::cout << "\n";
+
+        if (showMemStats) {
+            std::cout << "[mem] live_blocks=" << mem.liveBlockCount()
+                      << " live_bytes=" << mem.liveBytes() << "\n";
+        }
         return 0;
     } catch (const CompileError& e) {
         std::cerr << "CompileError: " << e.what() << "\n";

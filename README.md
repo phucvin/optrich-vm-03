@@ -18,12 +18,14 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * [Compiling Normal C to Optrich WAT](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition.
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Options for compiling Rust, C++, Zig, and Go to `optrich-vm-03` (LLVM IR long-term path vs. `wasm32` linear-memory-in-a-handle translator).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the custom C-to-WAT compiler.
+* [Examples](examples/README.md) — Runnable `.wat` examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test
 
 ```bash
 make all        # builds ./build/optrich CLI
-make test       # runs Phase 1 (MemoryStore) & Phase 2 (WAT/Compiler/VM) test suites
+make test       # runs Phase 1 & 2 unit tests + golden example verification
+make examples   # verifies all examples/*.wat against .expected.txt
 make test-asan  # runs all tests with AddressSanitizer + UndefinedBehaviorSanitizer
 ```
 
