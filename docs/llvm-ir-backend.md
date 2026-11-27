@@ -1,0 +1,455 @@
+# LLVM IR → Optrich WAT Backend (Phase 4 Design & Plan)
+
+This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`(handle, i32)` Optrich VM 03 WAT**.
+
+* **Roadmap context:** [`docs/roadmap.md`](roadmap.md) (Phase 4)
+* **Multi-language strategy:** [`docs/multi-language-compilation.md`](multi-language-compilation.md) (Option 1 — active plan)
+* **Native C-ABI reference:** [`docs/c-lowering.md`](c-lowering.md)
+* **VM memory model & opcodes:** [`docs/architecture.md`](architecture.md)
+
+---
+
+## 1. The Core Idea: Why LLVM IR + Native `(handle, i32)`?
+
+Standard WebAssembly (`wasm32`) erases every pointer into a flat 32-bit offset inside a module-private linear memory. When we prototyped hosting each `wasm32` module's linear memory inside a single Optrich `handle` (the deprecated Option 2 transpiler, see [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), it hit a fundamental wall: **unmodified Rust `&[T]` / `&mut T` or C `T*` pointers could not point to another module's allocations** without wrapper types, handle tables, or copying.
+
+**LLVM IR preserves pointer identity (`ptr`), allocations (`alloca`, `malloc`), and aggregate structure** before linear-memory lowering happens. By lowering LLVM IR directly to Optrich WAT:
+
+1. **Per-allocation handles everywhere:** Every `malloc`, Rust `Box`/`Vec`, Zig `Allocator.alloc`, stack frame (`alloca`), and static global gets its own Optrich `handle`.
+2. **Transparent zero-copy cross-module sharing:** A Rust `&mut [i32]` is just `{ ptr, i64 }` → `(handle, i32, i64)`. Passing it to a C function `void scale(int32_t* p, size_t n)` requires **zero wrapper types, zero marshaling, and zero copying**.
+3. **Host-safe & intra-module bounds/UAF checks:** Every allocation is bounds-checked and use-after-free checked by `MemoryStore`, even *within* a single module.
+4. **One backend for many languages:** `clang`, `clang++`, `rustc`, `zig`, and `tinygo` all emit LLVM IR.
+
+### The Enabling Insight of `optrich-vm-03`
+
+Because `optrich-vm-03` dropped Split Blocks and side tags in favor of **4-byte forgeable `handle` IDs** (with host safety enforced by `MemoryStore`), a native `(handle, i32 offset)` pointer is **exactly 64 bits** (`4 + 4 = 8` bytes).
+
+That matches standard **64-bit LLVM targets (`p:64:64:64`, `sizeof(void*) == sizeof(usize) == 8`)**—which means:
+* Struct layouts, `sizeof`, `offsetof`, and pointer arrays computed by `clang`/`rustc`/`zig` for a 64-bit target match Optrich's 8-byte `(handle, i32)` representation **with zero layout rewriting**.
+* `ptrtoint` / `inttoptr`, `uintptr_t`, Rust `NonNull<T>` / `Option<Box<T>>` niche optimizations, and low-bit pointer tagging all work cleanly via 64-bit packing.
+
+---
+
+## 2. Target DataLayout & Frontend Invocation
+
+Frontends must emit LLVM IR targeting a **64-bit little-endian data layout** (`e-...-p:64:64...`) so that `sizeof(ptr) == 8` and `size_t`/`usize` is `i64`:
+
+| Frontend | Recommended Command | Notes |
+| :--- | :--- | :--- |
+| **C** | `clang --target=wasm64-unknown-unknown -O1 -S -emit-llvm foo.c -o foo.ll` | Clean 64-bit little-endian IR; avoids x86_64 SysV struct-register coercion hacks. |
+| **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -fno-rtti -O1 -S -emit-llvm foo.cpp -o foo.ll` | Disables `invoke`/`landingpad` unwind tables. |
+| **Rust** | `rustc --target wasm64-unknown-unknown --crate-type=lib -O --emit=llvm-ir foo.rs` | Start with `#![no_std]` + `extern crate alloc` and a small `OptrichAlloc` (`GlobalAlloc`). |
+| **Zig** | `zig build-obj -target wasm64-freestanding -O ReleaseSmall -femit-llvm-ir foo.zig` | Explicit `std.mem.Allocator` maps directly to `mem.alloc`/`mem.free`. |
+| **TinyGo** | `tinygo build -gc=leaking -scheduler=none -o foo.ll ...` | Uses LLVM backend; requires 64-bit target spec or `wasm64` target. |
+
+> [!NOTE]
+> **Why `wasm64-unknown-unknown` as the default frontend target?**
+> 1. **64-bit pointers (`p:64:64`) & little-endian (`e`)** matching Optrich's 8-byte `(handle, i32)` layout.
+> 2. **Clean calling convention:** Unlike `x86_64` SysV ABI (which packs small structs into coerced `{ i64, i64 }` or `<2 x float>` registers), `wasm64` keeps scalar/pointer parameters clean and avoids OS-specific or inline-asm assumptions.
+> 3. The backend itself should accept any 64-bit little-endian LLVM IR module (`p:64:...`) and reject 32-bit pointer modules (`p:32:...`) with a clear diagnostic.
+
+---
+
+## 3. Pointer Representation & Opaque `ptr` Unification
+
+Modern LLVM (LLVM 15+) uses **opaque pointers (`ptr`)**: data pointers, slice pointers, `void*`, and function pointers all have the exact same IR type `ptr`. The backend unifies all of them cleanly under a single 64-bit representation.
+
+### 3.1 Dual View of a Data Pointer
+
+Every LLVM `ptr` SSA value lowers to a pair of VM values: `(h: handle, off: i32)`.
+
+* **In SSA / locals / params / returns:**
+  * Function parameter `ptr %p` → `(param $p_h handle) (param $p_off i32)`
+  * Function return `ptr` → multi-value `(result handle i32)`
+* **In memory (structs, arrays, globals) — 8 bytes, little-endian:**
+  * Bytes `[+0 .. +3]`: `off: u32` (low 32 bits)
+  * Bytes `[+4 .. +7]`: `h: handle` (high 32 bits)
+* **Packed integer view (`ptrtoint` / `inttoptr`):**
+  ```
+  packed_i64 = (u64(handle.to_i32(h)) << 32) | u64(u32(off))
+  ```
+
+> [!IMPORTANT]
+> **Bit-Identity Between Memory and `ptrtoint`:**
+> Storing `off` at bytes `[+0..+3]` and `handle` at bytes `[+4..+7]` (little-endian) makes an in-memory `ptr` **bit-identical** to its `ptrtoint -> i64` value. This guarantees that:
+> * `store ptr` followed by `load i64` (or `union { void* p; uint64_t u; }`, or `memcpy` + `load i64`) produces the exact same `i64` as `ptrtoint`.
+> * **Low-bit pointer tagging** (`ptr | 1`, `ptr & ~7`) modifies only the low bits of `off`, preserving `handle` in the high 32 bits.
+> * **Rust enum niches (`Option<Box<T>>`, `Option<&T>`, `NonNull<T>`):** `null` is `(0, 0)` → `0i64`. Every valid allocation has `handle >= 1`, so packed `(handle << 32) | off` is **guaranteed non-zero** even when `off == 0`.
+> * **Pointer ordering (`icmp ult/ugt/...`):** Comparing packed `u64`s gives a **total, consistent ordering** across allocations (needed by Rust `BTreeMap<*const T, _>` and C `qsort`), while matching `off` ordering within the same block.
+
+### 3.2 Function Pointers Inside Opaque `ptr`
+
+Because LLVM 15+ gives function pointers the same `ptr` type as data pointers, a function pointer can be stored inside a struct, placed in a C++/Rust vtable, copied via `memcpy`, passed through `phi`/`select`, or cast via `ptrtoint`.
+
+Rather than attempting fragile whole-program pointer-type reconstruction, we encode function pointers directly inside the same `(handle, i32)` pair:
+
+* **Function pointer `@foo` as `ptr`:** `(handle.null, funcref.to_i32 (ref.func $foo))`
+  * `handle == 0` (`kNullHandle`)
+  * `off == funcref_id` (1-based runtime-global `FuncRef` ID from `Runtime`'s flat function registry)
+* **Null pointer `(0, 0)`:** Works identically as both a null data pointer and a null function pointer.
+* **Non-null guarantee:** Every valid function has `funcref_id >= 1`, so packed `i64` is non-zero (preserving Rust `Option<fn()>` niches).
+* **Safety:** Attempting to dereference a function pointer as data traps immediately because `handle == 0` is rejected by `MemoryStore`.
+* **Indirect call (`call %ret %fn_ptr(args...)`):**
+  * Converts `fn_off` to `funcref` via `funcref.from_i32` and invokes `(call_ref (type $sig) args... (funcref.from_i32 $fn_off))`.
+  * `call_ref` validates both `funcref` bounds and exact signature match—remaining **100% host-safe** even if `fn_off` was forged.
+  * **Zero-copy cross-module vtables:** Because `FuncRef` IDs are runtime-global across all linked `ModuleInstance`s, a Rust `&dyn Trait` vtable or C callback struct built in Module A can be invoked directly by Module B via `call_ref` with zero translation.
+
+---
+
+## 4. Required VM Additions
+
+Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opcode groups** (~100–150 LOC across `bytecode.hpp`, `wat_parser.cpp`, `compiler.cpp`, `vm.cpp`):
+
+1. **Zero-cost handle/integer bit-casts (for `ptrtoint` / `inttoptr`):**
+   * `handle.to_i32 (h: handle) -> i32`
+   * `handle.from_i32 (id: i32) -> handle`
+   * Both are runtime no-ops on the 8-byte `Slot` (just type-checker casts). Host safety is completely preserved because `MemoryStore` validates every handle ID on access/free.
+2. **Zero-cost funcref/integer bit-casts (for opaque `ptr` function pointers):**
+   * `funcref.to_i32 (f: funcref) -> i32`
+   * `funcref.from_i32 (id: i32) -> funcref`
+   * Runtime no-ops on `Slot`. Host safety is preserved because `call_ref` validates `funcref` ID bounds and exact signature match.
+3. **Saturating float-to-int conversions (Wasm `0xFC 0x00..0x07`):**
+   * `i32.trunc_sat_f32_s`, `i32.trunc_sat_f32_u`, `i32.trunc_sat_f64_s`, `i32.trunc_sat_f64_u`
+   * `i64.trunc_sat_f32_s`, `i64.trunc_sat_f32_u`, `i64.trunc_sat_f64_s`, `i64.trunc_sat_f64_u`
+   * Emitted by default by Rust (`x as i32`), Zig, and `llvm.fptosi.sat` / `llvm.fptoui.sat`.
+
+*(Note: polymorphic `select` already supports `handle` and `funcref` in `src/compiler.cpp`.)*
+
+---
+
+## 5. Complete LLVM IR Lowering Specification
+
+### 5.1 Types
+
+| LLVM Type | Optrich VM Lowering | Notes |
+| :--- | :--- | :--- |
+| `void` | `()` | Empty result list. |
+| `i1` | `i32` (`0` or `1`) | Mask `& 1` on truncation; `sext i1 -> i32` is `0 - v`. |
+| `i8`, `i16` | `i32` | Sign-extend (`i32.extend8_s`/`16_s`) or mask (`& 0xFF`/`0xFFFF`) before signed/unsigned ops (`sdiv`, `udiv`, `ashr`, `lshr`, `icmp`). |
+| `i32`, `i64`, `f32`, `f64` | Native `i32`, `i64`, `f32`, `f64` | 1:1 mapping. |
+| `ptr` | `(handle, i32)` pair | 2 VM slots in SSA/params/returns; 8 bytes `[off: u32, handle: u32]` in memory. |
+| `{ T1, T2, ... }` / `[N x T]` | Flattened tuple in SSA; flat bytes in memory | E.g. Rust `&[T]` (`{ ptr, i64 }`) flattens to `(handle, i32, i64)` in params & multi-value returns. |
+| `i128` *(Milestone 4.7)* | `(i64, i64)` pair (`lo`, `hi`) | Emitted occasionally by Rust (`core::fmt`, 128-bit math); lowered via inline ops / helper funcs. |
+
+### 5.2 Instructions & Memory Operations
+
+| LLVM IR Construct | Optrich WAT Lowering |
+| :--- | :--- |
+| `alloca T` (static, entry block) | Packed into a single per-function frame block: `(local.set $frame (mem.alloc <size>))` on entry, `(mem.free $frame)` before every `ret`. `alloca` evaluates to `($frame, <offset>)`. |
+| `alloca T, i64 %n` (dynamic) | Individual `(mem.alloc (i32.mul (i32.wrap_i64 %n) <sizeof(T)>))` tracked in a frame cleanup list freed on `ret`. |
+| `getelementptr` (GEP) | `i32` offset arithmetic on `off` using `DataLayout` strides/field offsets; `handle` passes through unchanged. Constant offsets fold at compile time. |
+| `load T, ptr (h, off)` | `mem.read_{u8,u16,i32,i64,f32,f64}(h, off)`. For `ptr`: `(mem.read_handle h (off + 4))` and `(mem.read_i32 h off)`. For aggregates: field-by-field loads. |
+| `store T val, ptr (h, off)` | `mem.write_{u8,u16,i32,i64,f32,f64}(h, off, val)`. For `ptr`: `mem.write_i32(h, off, val_off)` + `mem.write_handle(h, off + 4, val_h)`. |
+| `ptrtoint ptr -> i64` | `(i64.or (i64.shl (i64.extend_i32_u (handle.to_i32 h)) (i64.const 32)) (i64.extend_i32_u off))` |
+| `inttoptr i64 -> ptr` | `h = (handle.from_i32 (i32.wrap_i64 (i64.shr_u v (i64.const 32))))`, `off = (i32.wrap_i64 v)` |
+| `icmp eq/ne ptr` | `(i32.and (mem.eq h1 h2) (i32.eq off1 off2))` (or `i64.eq` on packed `i64`) |
+| `icmp ult/ule/ugt/uge ptr` | Unsigned `i64` comparison on packed `(h << 32) \| off` (total order, matches `off` within a block) |
+| `select i1 %c, ptr %a, ptr %b` | Two `select`s: `(select $a_h $b_h %c)` and `(select $a_off $b_off %c)` |
+| `extractvalue` / `insertvalue` | Direct local read/copy on flattened aggregate slots |
+| `call @direct(...)` | `(call $direct ...)` (imported or defined) |
+| `call %fn_ptr(...)` | `(call_ref (type $sig) ... (funcref.from_i32 $fn_off))` |
+
+### 5.3 Globals, Constants & Static Relocations
+
+* **Plain globals & string literals** (no embedded pointers):
+  Emit `(data $g "...")`. Taking `@g` evaluates to `((mem.data $g), 0)`.
+* **Relocated globals** (globals whose initializers contain pointers to other globals or functions—e.g. `static const char* names[]`, C++ vtables, Rust `&dyn Trait` vtables, `&'static [&'static str]`):
+  1. Emit `(data $g ...)` with zeroed 8-byte placeholders at each pointer field offset.
+  2. Synthesize a module init function `(func $__optrich_init ...)` wired to `(start $__optrich_init)`.
+  3. For each static relocation `(global $g, byte_offset K, target)`:
+     * Data target `@other + addend`:
+       ```wat
+       (mem.write_i32    (mem.data $g) (i32.const K)       (i32.const addend))
+       (mem.write_handle (mem.data $g) (i32.const (+ K 4)) (mem.data $other))
+       ```
+     * Function target `@fn`:
+       ```wat
+       (mem.write_i32    (mem.data $g) (i32.const K)       (funcref.to_i32 (ref.func $fn)))
+       (mem.write_handle (mem.data $g) (i32.const (+ K 4)) (handle.null))
+       ```
+
+Because `Runtime::instantiate` runs `(start $__optrich_init)` automatically, vtables and static pointer tables are ready before any exported function is called.
+
+### 5.4 Control Flow: SSA & CFG → Structured Optrich WAT
+
+LLVM IR functions are arbitrary Control Flow Graphs (basic blocks, `br`, `switch`, `phi`), while Optrich WAT requires structured control flow (`block`, `loop`, `if`, `br`, `br_if`, `br_table`).
+
+1. **Out-of-SSA (PHI elimination):**
+   For each `phi` node, allocate a VM local (or pair of locals for `ptr`). Along each incoming edge `pred -> succ`, emit parallel copies into the `phi` locals before branching (breaking cyclic swaps like `a, b = b, a` with a temporary local).
+2. **CFG Structurization (two-stage plan):**
+   * **Stage A (Milestone 4.3 — Universal Dispatcher, ~100 LOC):**
+     Assign each basic block an integer ID and wrap the function body in a single `(loop $dispatch (block $bb_N ... (br_table ... (local.get $__bb))))`. This handles **100% of CFGs** (including irreducible loops and `switch`) with zero edge-case bugs, letting us validate memory, structs, Rust, and C early.
+   * **Stage B (Milestone 4.7 — Stackifier / Relooper):**
+     Order blocks in RPO with natural loops kept contiguous; emit direct `(loop $L ...)` and `(block $B ...)` structures for reducible CFGs (99%+ of real code) so tight loops run with zero `$__bb` dispatch overhead, falling back to the dispatcher only for irreducible subgraphs.
+
+### 5.5 Intrinsics & Standard Allocators
+
+| LLVM Intrinsic / Runtime Call | Optrich WAT Lowering |
+| :--- | :--- |
+| `llvm.memcpy.*` / `llvm.memmove.*` | `(mem.copy dst_h dst_off src_h src_off (i32.wrap_i64 len))` |
+| `llvm.memset.*` | `(mem.fill dst_h dst_off val (i32.wrap_i64 len))` |
+| `llvm.ctlz` / `cttz` / `ctpop` | `i32`/`i64.clz`, `ctz`, `popcnt` |
+| `llvm.fshl` / `fshr` (identical args) | `i32`/`i64.rotl`, `rotr` (general case: shift+or) |
+| `llvm.abs`, `smin`/`smax`/`umin`/`umax` | Short compare + `select` sequence |
+| `llvm.sadd/uadd/ssub/usub/smul.with.overflow` | Inline arithmetic + overflow check returning `(val, i32)` (heavily used by Rust) |
+| `llvm.fptosi.sat` / `llvm.fptoui.sat` | `i32`/`i64.trunc_sat_f32`/`f64_{s,u}` |
+| `llvm.sqrt`, `fabs`, `floor`, `ceil`, `trunc`, `copysign`, `minnum`, `maxnum` | Native `f32`/`f64` opcodes |
+| `llvm.lifetime.start` / `end`, `llvm.assume`, `llvm.dbg.*` | No-op (erased) |
+| `llvm.trap` / `llvm.ubsantrap` | `unreachable` |
+| `malloc(n)` / `calloc(cnt, sz)` | `((mem.alloc (i32.wrap_i64 n)), 0)` *(blocks are already zero-initialized)* |
+| `realloc(p, n)` | If `p_h == 0`, `(mem.alloc n, 0)`; else `((mem.realloc p_h n), 0)` |
+| `free(p)` | If `p_h != 0`, `(mem.free p_h)` |
+| `memcmp(a, b, n)` | `(mem.cmp a_h a_off b_h b_off (i32.wrap_i64 n))` |
+
+---
+
+## 6. End-to-End Composition Example: Rust `Vec<i32>` → C `scale_slice` (Zero Copy)
+
+This example shows the core payoff of Phase 4: **unmodified Rust and C** sharing a mutable slice across modules with zero wrapper types and zero copying.
+
+### 1. C Consumer (`scale.c`)
+```c
+#include <stdint.h>
+#include <stddef.h>
+
+void scale_slice(int32_t *ptr, size_t len, int32_t factor) {
+    for (size_t i = 0; i < len; i++) {
+        ptr[i] *= factor;
+    }
+}
+```
+
+### 2. Rust Producer (`producer.rs`, `no_std` + `alloc`)
+```rust
+extern crate alloc;
+use alloc::vec;
+
+extern "C" {
+    fn scale_slice(ptr: *mut i32, len: usize, factor: i32);
+}
+
+#[no_mangle]
+pub extern "C" fn run() -> i32 {
+    let mut v = vec![10, 20, 30]; // allocated via OptrichAlloc -> mem.alloc
+    unsafe { scale_slice(v.as_mut_ptr(), v.len(), 3); }
+    v[0] + v[1] + v[2] // returns 180
+}
+```
+
+### 3. Lowered Optrich WAT (C Module & Rust Module)
+```wat
+;; scale.wat (lowered from scale.ll)
+(module
+  (func (export "scale_slice")
+    (param $ptr_h handle) (param $ptr_off i32) (param $len i64) (param $factor i32)
+    (local $i i64)
+    (local $addr i32)
+    (block $exit
+      (loop $hdr
+        (br_if $exit (i64.ge_u (local.get $i) (local.get $len)))
+        (local.set $addr
+          (i32.add (local.get $ptr_off)
+                   (i32.shl (i32.wrap_i64 (local.get $i)) (i32.const 2))))
+        (mem.write_i32 (local.get $ptr_h) (local.get $addr)
+          (i32.mul (mem.read_i32 (local.get $ptr_h) (local.get $addr))
+                   (local.get $factor)))
+        (local.set $i (i64.add (local.get $i) (i64.const 1)))
+        (br $hdr)
+      )
+    )
+  )
+)
+```
+
+```wat
+;; producer.wat (lowered from producer.ll)
+(module
+  (import "scale" "scale_slice"
+    (func $scale_slice (param handle i32 i64 i32)))
+
+  (func (export "run") (result i32)
+    (local $buf_h handle)
+    (local.set $buf_h (mem.alloc (i32.const 12)))
+    (mem.write_i32 (local.get $buf_h) (i32.const 0) (i32.const 10))
+    (mem.write_i32 (local.get $buf_h) (i32.const 4) (i32.const 20))
+    (mem.write_i32 (local.get $buf_h) (i32.const 8) (i32.const 30))
+
+    ;; Zero-copy cross-module call: Rust's Vec backing handle passed directly to C
+    (call $scale_slice (local.get $buf_h) (i32.const 0) (i64.const 3) (i32.const 3))
+
+    ;; Read mutated values back and free Vec
+    (i32.add
+      (i32.add (mem.read_i32 (local.get $buf_h) (i32.const 0))
+               (mem.read_i32 (local.get $buf_h) (i32.const 4)))
+      (mem.read_i32 (local.get $buf_h) (i32.const 8)))
+    (mem.free (local.get $buf_h))
+  )
+)
+```
+
+Notice that both `scale_slice` and `run` have matching Optrich ABI signatures `(param handle i32 i64 i32)` **automatically**—no IDL, no bindgen, no handle-table shim, and no buffer copying.
+
+---
+
+## 7. Backend Tool Architecture & Parser Choice
+
+```
+  C / C++ / Rust / Zig / TinyGo
+               │  (-emit-llvm / --emit=llvm-ir / -femit-llvm-ir)
+               ▼
+         LLVM IR (.ll / .bc)
+               │
+               ▼
+   ┌───────────────────────────┐
+   │   optrich-llvm / llvm2wat │
+   │  1. IR Reader & DataLayout│
+   │  2. Pass: PHI Elimination │
+   │  3. Pass: Frame Layout    │
+   │  4. Pass: CFG Structurizer│
+   │  5. WAT Emitter           │
+   └───────────┬───────────────┘
+               │
+               ▼
+       Optrich WAT (.wat)  ──►  optrich CLI / Runtime::instantiateWat
+```
+
+**Emitting Optrich `.wat` first** gives human-readable output for debugging, diffing, and golden-file tests (`foo.ll` → `foo.wat` → `optrich` execution → `.expected.txt`). Direct `CompiledModule` emission can be added later as an optimization.
+
+### Choosing the LLVM IR Front-End Parser
+
+There are two viable implementation strategies for Step 1 (IR Reader):
+
+| Approach | Pros | Cons |
+| :--- | :--- | :--- |
+| **Option A: LLVM C API (`llvm-c/Core.h`, `IRReader.h`, `Target.h`)** *(Recommended)* | Official parser for both `.ll` and `.bc`; exact `LLVMOffsetOfElement` / `LLVMABISizeOfType` from `DataLayout`; immune to `.ll` syntax/attribute churn; can optionally invoke `mem2reg`/`sroa` passes. | Requires `llvm-dev` headers/libs installed on the build machine (e.g., `libllvm19` + `llvm-19-dev`). |
+| **Option B: Self-Contained `.ll` Text Parser in C++** | Zero external LLVM library dependency; keeps `Makefile` build purely C++20. | Must track LLVM `.ll` grammar, constant expressions, attributes, metadata, and re-implement `DataLayout` struct/alignment calculations. |
+
+**Recommendation:** Use **Option A (LLVM C API)** for the `llvm2wat` tool (kept as a separate optional build target `make llvm2wat` so the core `optrich` VM binary stays 100% dependency-free!).
+
+---
+
+## 8. Pre-Implementation Design & Golden-Test Workflow (Real Rust LLVM IR → `.guessed.wat`)
+
+Before implementing the automated `llvm2wat` compiler, we validate every lowering rule **lowering-first** using real `rustc --emit=llvm-ir` output and runnable golden tests on `optrich-vm-03` (following the same iterative workflow used in [`optrich-vm-02/docs/optic-design-workflow.md`](https://github.com/phucvin/optrich-vm-02/blob/main/docs/optic-design-workflow.md)).
+
+### 8.1 Iterative Loop
+
+1. **Write real Rust source** (`examples/llvm_rust/<NN>_<name>.rs` or subdirectory for multi-module examples), using `#![no_std]` + `extern crate alloc` (with a minimal `OptrichAlloc` backed by `mem.alloc`/`mem.realloc`/`mem.free`).
+2. **Generate real 64-bit LLVM IR (`.ll`):** Run `rustc --emit=llvm-ir` targeting a 64-bit little-endian layout (`wasm64-unknown-unknown` when available, or the host 64-bit target such as `aarch64-unknown-linux-gnu` with `--crate-type=lib -O`—both use 64-bit little-endian `p:64:64:64` pointers). Check the `.ll` into the example directory so every lowering decision is grounded in real compiler output.
+3. **Hand-lower to `.guessed.wat`:** Translate the real `.ll` into the exact Optrich WAT that `llvm2wat` *should* emit according to §3–§5.
+4. **Run & verify against `.expected.txt`:** Execute the `.guessed.wat` (single-module or linked multi-module via `Runtime` + `Linker`) on `optrich-vm-03` and verify **step-level trace output + final return value** against `.expected.txt`.
+5. **Refine spec & VM primitives:** Whenever real `.ll` exposes an unexpected LLVM construct, intrinsic, or ABI subtlety, update §3–§5 (or add a small VM primitive in Milestone 4.1) before writing `llvm2wat`.
+6. **Build `llvm2wat` against the exact same golden suite:** Once all 15 examples pass as `.guessed.wat`, implement `llvm2wat` so its generated `.wat` passes the exact same `.ll` → `.expected.txt` golden suite.
+
+### 8.2 File Layout & Step-Level Trace Harness
+
+```text
+examples/llvm_rust/
+  01_scalars_cfg_and_phi.rs
+  01_scalars_cfg_and_phi.ll             # Real rustc --emit=llvm-ir output
+  01_scalars_cfg_and_phi.guessed.wat    # Hand-lowered Optrich WAT per §3–§5
+  01_scalars_cfg_and_phi.expected.txt   # Step-level trace + final return value
+  ...
+  07_disjoint_set_library/              # Multi-module example directory
+    dsu.rs / dsu.ll / dsu.guessed.wat
+    main.rs / main.ll / main.guessed.wat
+    modules.txt                         # Link order & module names
+    expected.txt                        # Golden trace + return value
+```
+
+To verify intermediate steps, zero-copy handle identity, and memory cleanup (not just a single final integer), the golden runner registers lightweight `"host"` trace imports:
+
+| Host Import (`module` `"host"`) | WAT Signature | Golden Output Format |
+| :--- | :--- | :--- |
+| `trace_i32` | `(param handle i32 i32 i32)` *(label_h, label_off, label_len, val)* | `<label>: <i32>` |
+| `trace_i64` | `(param handle i32 i32 i64)` | `<label>: <i64>` |
+| `trace_f64` | `(param handle i32 i32 f64)` | `<label>: <f64>` |
+| `trace_str` | `(param handle i32 i32 handle i32 i32)` *(label slice, str slice)* | `<label>: "<utf8>"` |
+| `trace_handle` | `(param handle i32 i32 handle i32)` *(label slice, h, off)* | `<label>: h=<id> off=<off> len=<block_len>` *(proves zero-copy same-handle sharing)* |
+| `trace_mem_stats` | `(param handle i32 i32)` *(label slice)* | `<label>: live_blocks=<N>` *(proves no leaked allocations after `Drop`/`free`)* |
+
+### 8.3 The 15 Validation Examples
+
+#### Part A — Single-Module LLVM IR Lowering Foundations (01–06)
+
+| # | Example | Modules | Rust / LLVM IR Features Exercised |
+| :-: | :--- | :--- | :--- |
+| **01** | `01_scalars_cfg_and_phi` | 1 (`main`) | `i8`/`i16`/`i32`/`i64`/`f32`/`f64`/`bool`, loops, `match` (`switch`), recursion, `phi` nodes, overflow-checked math, saturating `as i32` (`trunc_sat`). |
+| **02** | `02_stack_alloca_and_structs` | 1 (`main`) | Stack structs (`Point`, `Rect`), nested aggregates, `[i32; 8]`, `&mut s.field`, per-function `alloca` frame block (`mem.alloc`/`mem.free`), `getelementptr`. |
+| **03** | `03_heap_vec_and_box` | 1 (`main`) | `no_std` + `alloc` with `OptrichAlloc`, `Box<Node>` linked list, `Vec<i32>` growth via `mem.realloc`, `llvm.memcpy`, `Drop` verified with `trace_mem_stats`. |
+| **04** | `04_enums_niches_and_ptrtoint` | 1 (`main`) | `Option<Box<T>>`, `Option<&T>`, `Result<T, E>`, `NonNull<T>`, low-bit pointer tagging (`ptr as usize \| 1`), `handle.to_i32`/`handle.from_i32`, `ptrtoint`/`inttoptr`, pointer `icmp`. |
+| **05** | `05_static_globals_and_slices` | 1 (`main`) | `static` lookup tables, `&'static str`, `&'static [&'static str]` relocated pointer tables (`(data ...)` + `(start $__optrich_init)`), flattened `{ ptr, i64 }` slices. |
+| **06** | `06_fn_pointers_and_dyn_trait` | 1 (`main`) | `fn(i32) -> i32`, `Option<fn(...)>` niche, function-pointer tables, `&dyn Trait` vtables, opaque `ptr` `(handle.null, funcref_id)` + `funcref.to_i32`/`from_i32` + `call_ref`. |
+
+#### Part B — Multi-Module Runtime Composition via Shared Memory (07–14)
+
+| # | Example | Modules | Runtime Composition Pattern & Shared-Memory Proof |
+| :-: | :--- | :--- | :--- |
+| **07** | `07_disjoint_set_library` *(Required)* | 2 (`dsu`, `main`) | **Stateful library + zero-copy batch slice:** `dsu` implements Disjoint Set (Union-Find with path compression & union-by-rank) backed by `Vec<u32>`. `main` holds an opaque `*mut Dsu` (`(handle, i32)`), passes a borrowed edge-list slice `&[(u32, u32)]` zero-copy into `dsu::union_batch`, queries connectivity, and cleanly destroys the DSU (`trace_mem_stats` verifies 0 leaks). |
+| **08** | `08_in_place_slice_pipeline` | 3 (`producer`, `transform`, `checksum`) | **3-stage zero-copy slice pipeline:** `producer` allocates a `Vec<i32>`, passes `&mut [i32]` to `transform::normalize_and_scale`, then `&[i32]` to `checksum::hash`. `trace_handle` proves all 3 modules operate on the exact same `handle` ID. |
+| **09** | `09_zero_copy_kv_parser` | 2 (`parser`, `main`) | **Borrowed sub-slices into caller buffer:** `main` passes a raw `&[u8]` config buffer and output `&mut [KvEntry]` to `parser::parse_kv`. Returned `KvEntry { key: &[u8], val: &[u8] }` structs point directly into `main`'s original buffer handle with zero string allocation. |
+| **10** | `10_shared_ring_buffer` | 4 (`ringbuf`, `writer`, `reader`, `main`) | **Shared mutable IPC queue:** `main` allocates a `RingBuf` (backing handle + `head`/`tail`/`cap`) and shares `&mut RingBuf` with independent `writer` and `reader` modules that interleave framed messages directly in shared memory. |
+| **11** | `11_cross_module_callbacks_and_closures` | 2 (`sorter`, `main`) | **Higher-order library + stateful `call_ref` callback:** `main` passes `&mut [Record]` plus a comparator `(fn_ptr, *mut Ctx)` to `sorter::quicksort_by`. `sorter` calls back into `main` via `call_ref` (updating `Ctx` comparison counters in `main`'s stack frame) while sorting the slice in place. |
+| **12** | `12_cross_module_dyn_trait_plugins` | 3 (`plugin_add`, `plugin_mul`, `engine`) | **Cross-module `&dyn Trait` plugins:** Two plugin modules each return a `&dyn Filter` fat pointer `(data_ptr, vtable_ptr)` backed by their own state and relocated vtables. `engine` runs a shared `&mut [i32]` buffer through both plugins via cross-module `call_ref`. |
+| **13** | `13_shared_arena_ast_eval` | 4 (`arena`, `builder`, `evaluator`, `main`) | **Shared bump-arena pointer graph:** `arena` manages a shared flat block; `builder` constructs a pointer-linked expression AST (`*const Expr` children) inside that arena; `evaluator` walks the AST pointers zero-copy; `main` frees the entire arena in one `mem.free`. |
+| **14** | `14_cross_module_graph_bfs` | 3 (`graph`, `bfs`, `main`) | **Multi-slice read view + heap ownership transfer:** `graph` exposes a zero-copy CSR `GraphView { offsets: &[u32], edges: &[u32] }` to `bfs`; `bfs` computes shortest paths into a newly allocated `Vec<i32>` and transfers ownership `(handle, len, cap)` to `main`, which reads results and frees it. |
+
+#### Part C — Host-Safety & Negative Trap Verification (15)
+
+| # | Example | Modules | Safety Invariant Verified |
+| :-: | :--- | :--- | :--- |
+| **15** | `15_host_safety_and_trap_guards` | 1–2 (`.trap.guessed.wat`) | **Deterministic runtime traps:** Verifies OOB slice indexing, forged handle dereference via `inttoptr` / `handle.from_i32`, forged or wrong-signature `call_ref` via `funcref.from_i32`, and double-free all trap cleanly without corrupting host memory. |
+
+---
+
+## 9. Phased Implementation Plan
+
+### Milestone 4.1 — VM Primitives & Golden-Test Harness
+* Add `handle.to_i32`, `handle.from_i32`, `funcref.to_i32`, `funcref.from_i32` to `bytecode.hpp`, `wat_parser.cpp`, `compiler.cpp`, and `vm.cpp`.
+* Add saturating float-to-int opcodes (`i32`/`i64.trunc_sat_f32`/`f64_{s,u}`).
+* Add unit & negative host-safety tests verifying that forged handles via `handle.from_i32` trap on `mem.read_*`/`mem.free`, and forged/wrong-signature funcrefs via `funcref.from_i32` trap on `call_ref`.
+* Add the `examples/llvm_rust/` golden runner (registering `host::trace_*` imports and verifying `.guessed.wat` against `.expected.txt`).
+
+### Milestone 4.2 — Real Rust LLVM IR → `.guessed.wat` Design Validation (15 Examples)
+* Implement and verify all **15 examples** (§8.3) in batches:
+  * **Batch 1 (Foundations, 01–06):** Generate real `.ll` via `rustc --emit=llvm-ir`, hand-lower to `.guessed.wat`, run on `optrich-vm-03`, and lock in `.expected.txt`.
+  * **Batch 2 (Core Composition, 07–10):** Starting with **`07_disjoint_set_library`**, followed by `08_in_place_slice_pipeline`, `09_zero_copy_kv_parser`, and `10_shared_ring_buffer`.
+  * **Batch 3 (Advanced Composition & Safety, 11–15):** `11_cross_module_callbacks_and_closures`, `12_cross_module_dyn_trait_plugins`, `13_shared_arena_ast_eval`, `14_cross_module_graph_bfs`, and `15_host_safety_and_trap_guards`.
+* Feed every lesson learned from real `.ll` output back into §3–§5 before writing the compiler.
+
+### Milestone 4.3 — `llvm2wat` Skeleton, Scalars & Control Flow
+* Set up `llvm2wat` build target (LLVM C API) and CLI (`llvm2wat input.ll -o output.wat`).
+* Implement type lowering (`i1`/`i8`/`i16`/`i32`/`i64`/`f32`/`f64`, flattened aggregates), arithmetic/comparison/conversion instructions, direct function calls, PHI elimination, and Stage A CFG dispatcher (`loop` + `br_table`).
+* Validate against `01_scalars_cfg_and_phi.ll` → `.expected.txt`.
+
+### Milestone 4.4 — Native `(handle, i32)` Memory, Structs & Globals
+* Implement `alloca` entry-block frame packing (`mem.alloc` on entry, `mem.free` before every `ret`) + dynamic `alloca` tracking.
+* Implement `getelementptr` (constant & dynamic indices), typed `load`/`store` (including 8-byte little-endian `[off, handle]` pointers), `ptrtoint`/`inttoptr`, and pointer `icmp`.
+* Implement `(data ...)` globals + `(start $__optrich_init)` relocation patching for pointer-bearing globals/vtables.
+* Lower `llvm.memcpy`/`memmove`/`memset`, `malloc`/`calloc`/`realloc`/`free`, and `memcmp`.
+* Validate against `02`–`05` `.ll` → `.expected.txt`.
+
+### Milestone 4.5 — Indirect Calls, Vtables & Full 15-Example Rust Suite
+* Lower function pointer values to `(handle.null, funcref.to_i32 (ref.func $fn))` and indirect `call`s to `funcref.from_i32` + `call_ref`.
+* Map LLVM external declarations (`declare`) to Optrich `(import "<mod>" "<name>" ...)` and external `define`s to `(export ...)`.
+* Compile all **15 Rust `.ll` examples** through `llvm2wat` and verify exact parity with every `.expected.txt` (including all 8 multi-module shared-memory composition examples).
+
+### Milestone 4.6 — Additional Frontends (C, C++, Zig, TinyGo)
+* Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -fno-exceptions -emit-llvm`, `zig -femit-llvm-ir`, and *(stretch)* TinyGo (`-gc=leaking -scheduler=none`), including **Rust ↔ C zero-copy slice interop** (§6).
+
+### Milestone 4.7 — Optimization & Hardening
+* Upgrade CFG structurization from Stage A dispatcher to **Stackifier** for reducible loops/blocks (eliminating `$__bb` dispatch overhead).
+* Add `i128` lowering and remaining overflow/math intrinsics.
+* *(Optional)* Add a fast bump-allocated stack-frame arena in `MemoryStore` to avoid per-call `mem.alloc`/`mem.free` for hot functions with `alloca`s.
+* Benchmark compiled Rust/C workloads against hand-written Phase 3 WAT and `.guessed.wat` baselines.
+
+---
+
+## 10. Known Limitations & Open Questions
+
+1. **Cross-block pointer subtraction (`p1 - p2`):** Subtracting pointers from the same allocation works cleanly via `off1 - off2`. Subtracting pointers from *different* allocations is UB in C/LLVM; subtracting their packed `i64` values is host-safe and deterministic.
+2. **Vector types (`<4 x i32>`, etc.):** Auto-vectorization (`-O2`) can emit LLVM SIMD vector ops. Either pass `-fno-vectorize` / `-C target-feature=-simd128` to frontends initially, or scalarize small vectors in `llvm2wat`.
+3. **Exceptions & unwinding:** C++ exceptions (`invoke`/`landingpad`) and Rust unwinding are out of scope for Phase 4; use `-fno-exceptions` and `panic = "abort"`.
+4. **Varargs (`va_list` / `printf`):** Not supported in MVP; fixed-arity imports/host logging functions cover diagnostics.
+5. **Cross-module import naming:** LLVM IR `declare` only has a symbol name (`@scale_slice`), not a `(module, field)` pair like Wasm. We need a clean convention—e.g. Clang's `__attribute__((import_module("scale"), import_name("scale_slice")))` (which LLVM preserves as `"wasm-import-module"` / `"wasm-import-name"` function attributes on `wasm64`!), falling back to a CLI `--import-module` map or `"env"`.
+6. **Sub-word / unaligned pointer copies:** Because pointers are stored as 8 flat bytes `[off, handle]` with no side tags, byte-by-byte copies (`for (i=0; i<8; i++) dst[i] = src[i]`) and `memcpy` preserve handles automatically without special handling.

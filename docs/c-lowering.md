@@ -2,7 +2,7 @@
 
 This document specifies how normal C types, pointers, aggregates, and calls lower natively to `optrich-vm-03` WAT without Split Blocks, GC, or a linear-memory sandbox.
 
-> **Note:** An earlier roadmap planned a standalone custom C-to-Optrich-WAT compiler for Phase 4. That C-only compiler has been **superseded** by the multi-language compilation strategy in [`docs/multi-language-compilation.md`](multi-language-compilation.md) (**Option 2** `wasm32` translator first in Phase 4, followed by **Option 1** LLVM IR → Optrich WAT in Phase 5). This spec remains the reference **native `(handle, i32)` ABI and lowering model** for Phase 3 WAT examples and the Phase 5 LLVM IR backend.
+> **Note:** An earlier roadmap planned a standalone custom C-to-Optrich-WAT compiler for Phase 4. That C-only compiler has been **superseded** by the **LLVM IR → Optrich WAT** backend in Phase 4 (see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) and [`docs/multi-language-compilation.md`](multi-language-compilation.md)). This spec remains the reference **native `(handle, i32)` ABI and lowering model** for Phase 3 WAT examples and the Phase 4 LLVM IR backend.
 
 ---
 

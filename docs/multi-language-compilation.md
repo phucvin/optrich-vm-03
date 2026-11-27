@@ -43,6 +43,7 @@ Most static-typed systems languages share **LLVM IR** as an output format:
 ### Tradeoffs
 * **Pros:** One backend delivers true per-allocation `(handle, i32)` memory across C, C++, Rust, Zig, and TinyGo. Low-bit pointer tagging (Rust enum niches, `uintptr_t` bit-packing) works cleanly because `offset` occupies the low 32 bits of the packed `i64`.
 * **Cons:** Medium-high engineering effort to cover LLVM's full instruction/intrinsic surface and runtime/libc stubs.
+* **Full design & implementation plan:** see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md).
 
 ---
 
@@ -59,7 +60,7 @@ Transpiling standard compiled `wasm32` modules by hosting each module's linear m
 ### Option 3: Custom C Compiler / Compile-to-C *(Old / Superseded Option)*
 The original Phase 4 plan proposed a custom C-to-Optrich-WAT compiler, which languages with C backends (**Zig** `-ofmt=c`, **Nim**, **V**, **Vala**, **Nelua**) could also target.
 * **Pros:** Native `(handle, i32)` semantics without LLVM.
-* **Cons:** High maintenance for a custom C frontend; weak story for modern C++, Rust, and Go; messy compiler-generated C (especially from `llvm-cbe`). Superseded by **Option 2 (Phase 4)** and **Option 1 (Phase 5)**.
+* **Cons:** High maintenance for a custom C frontend; weak story for modern C++, Rust, and Go; messy compiler-generated C (especially from `llvm-cbe`). Superseded by **Option 1 (Phase 4)**.
 
 ### Option 4: Language-Specific Compiler Backends
 Dedicated backends such as `rustc_codegen_*` (MIR/Cranelift) for Rust or a self-hosted Zig AIR backend.
@@ -70,10 +71,10 @@ Dedicated backends such as `rustc_codegen_*` (MIR/Cranelift) for Rust or a self-
 
 ## Language-by-Language Summary
 
-| Language | Phase 4 — Implemented First (Option 2) | Phase 5 — Long-Term Native `(handle, i32)` (Option 1) | Key Gotcha |
+| Language | Phase 4 — Native `(handle, i32)` (Option 1) | Archived Option 2 (`wasm32`, deprecated) | Key Gotcha |
 | :--- | :--- | :--- | :--- |
-| **C** | `clang --target=wasm32` | `clang -emit-llvm` | Minimal; VM is designed around C-ABI layouts. |
-| **C++** | `clang++ --target=wasm32` | `clang++ -emit-llvm` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
-| **Rust** | `wasm32-unknown-unknown` | `rustc --emit=llvm-ir` | `ptrtoint`/`usize` casts & niche optimizations need 64-bit `(handle << 32) \| off` packing in Option 1; `no_std` + `alloc` is easiest first. |
-| **Zig** | `wasm32-freestanding` | `zig -femit-llvm-ir` | Very clean fit; explicit `Allocator` maps directly to `mem.alloc`/`mem.free`. |
-| **Go** | Standard Go (`GOOS=wasip1`) or TinyGo `wasm` | **TinyGo** (`-gc=leaking` / custom allocator, `-scheduler=none`) | Full Go requires GC + goroutines, which fit naturally inside Option 2's `$mem` handle but not a no-GC multi-handle heap. |
+| **C** | `clang --target=wasm64-unknown-unknown -emit-llvm` | `clang --target=wasm32` | Minimal; VM is designed around C-ABI layouts. |
+| **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -emit-llvm` | `clang++ --target=wasm32` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
+| **Rust** | `rustc --target wasm64-unknown-unknown --emit=llvm-ir` | `wasm32-unknown-unknown` | `ptrtoint`/`usize` casts & niche optimizations need 64-bit `(handle << 32) \| off` packing; `no_std` + `alloc` (`OptrichAlloc`) is easiest first. |
+| **Zig** | `zig -target wasm64-freestanding -femit-llvm-ir` | `wasm32-freestanding` | Very clean fit; explicit `Allocator` maps directly to `mem.alloc`/`mem.free`. |
+| **Go** | **TinyGo** (`-gc=leaking` / custom allocator, `-scheduler=none`) | Standard Go (`GOOS=wasip1`) or TinyGo `wasm` | Full Go requires GC + goroutines, which do not fit a no-GC multi-handle heap without a runtime allocator/scheduler. |

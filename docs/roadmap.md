@@ -39,10 +39,12 @@
 ## Phase 4: LLVM IR → Optrich WAT Backend *(Primary Multi-Language Solution — Option 1)*
 *Compile normal, unmodified C, C++, Rust, Zig, and TinyGo directly to native per-allocation `(handle, i32)` Optrich WAT so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
 
-* **VM Support:** Add zero-cost `handle.to_i32` / `handle.from_i32` opcodes so `ptrtoint` / `inttoptr` can pack `(handle, i32)` cleanly into 64-bit `i64` (`(handle << 32) | offset`) while remaining 100% host-safe.
-* **LLVM IR Lowering:** Lower opaque `ptr` → `(handle, i32)`, `alloca` → per-function frame blocks, `getelementptr` → offset arithmetic, `load`/`store` → `mem.read_*`/`write_*`, `llvm.memcpy`/`memset` → `mem.copy`/`fill`, globals/constants → `(data ...)` + `mem.data`, and indirect calls → `funcref` + `call_ref` (following [`docs/c-lowering.md`](c-lowering.md)).
+* **Design & Implementation Plan:** see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) (Milestones 4.1–4.7).
+* **Pre-Implementation Golden-Test Workflow (15 Rust Examples):** Before building `llvm2wat`, validate the lowering spec on **15 real `rustc --emit=llvm-ir` (`.ll`) → `.guessed.wat` → VM golden-test examples** (including a **Disjoint Set library** used by `main` and 7 more multi-module shared-memory composition examples).
+* **VM Support:** Add zero-cost `handle.to_i32` / `handle.from_i32` and `funcref.to_i32` / `funcref.from_i32` opcodes (plus saturating float-to-int `trunc_sat`) so `ptrtoint` / `inttoptr` and opaque `ptr` function pointers pack cleanly into 64-bit `(handle << 32) | offset` while remaining 100% host-safe.
+* **LLVM IR Lowering:** Lower opaque `ptr` → `(handle, i32)` (8-byte little-endian `[off, handle]` in memory), `alloca` → per-function frame blocks, `getelementptr` → offset arithmetic, `load`/`store` → `mem.read_*`/`write_*`, `llvm.memcpy`/`memset` → `mem.copy`/`fill`, globals/vtables → `(data ...)` + `(start $__optrich_init)` relocations, and indirect calls → `funcref` + `call_ref` (following [`docs/c-lowering.md`](c-lowering.md)).
 * **Multi-Language Native Suite:** Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -emit-llvm`, `rustc --emit=llvm-ir`, `zig -femit-llvm-ir`, and TinyGo.
-* *(Future)* Optional scoped/frame arena allocator for faster `alloca` stack frames and optional JIT backend.
+* *(Future)* Stackifier CFG structurization, optional scoped/frame arena allocator for faster `alloca` stack frames, and optional JIT backend.
 
 ---
 
