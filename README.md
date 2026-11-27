@@ -9,16 +9,16 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * **No GC, no Split Blocks:** Every allocation is a single flat byte buffer (`mem.alloc`, `mem.free`, `mem.realloc`). Normal C layouts (`sizeof`, `offsetof`, `memcpy`, `void*`, unions, mixed structs) work directly.
 * **Single 4-byte `handle` type:** All handles are mutable (`rw`) 32-bit block IDs—no `ro_handle`/`rw_handle` split, no `mem.span`, no generation counters, no side tags. Every VM `Value` stack slot fits in **8 bytes**.
 * **Host memory safety:** Every memory access bounds-checks `id` and `off + width <= blk.size` (freed blocks have `size == 0`, so reads/writes to freed slots and double-frees trap cleanly). Guest-to-guest isolation is explicitly out of scope; the VM guarantees the host can never be corrupted.
-* **Multi-language compilation (Option 2 → Option 1):** Instead of a C-only custom compiler (old Phase 4 plan), `optrich-vm-03` targets standard **`wasm32` → Optrich WAT translation** first (hosting linear memory in a `$mem` handle with zero-copy `($mem, ptr, len)` sharing across Rust, C++, Zig, and Go), followed by a long-term **LLVM IR → Optrich WAT** backend lowering native pointers to `(handle, i32 offset)` pairs (`4 + 4 = 8` bytes, matching native 64-bit `sizeof(void*)`).
+* **Multi-language compilation (LLVM IR → Optrich WAT):** `optrich-vm-03` targets an **LLVM IR → Optrich WAT** backend (Phase 4) that lowers native pointers across C, C++, Rust, Zig, and TinyGo directly to per-allocation `(handle, i32 offset)` pairs (`4 + 4 = 8` bytes, matching native 64-bit `sizeof(void*)`) so unmodified `&[T]` / `&mut T` / structs compose zero-copy across modules. *(The earlier `wasm32` linear-memory-in-a-handle transpiler approach is deprecated/archived.)*
 * **Runtime composition:** A unified multi-module `Runtime` and `Linker` host multiple module instances over a single shared `MemoryStore` with direct cross-module calls and `funcref` / `call_ref`.
 
 ## Documentation
 
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
 * [Native C-ABI & `(handle, i32)` Lowering](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition (target ABI for Option 1 / LLVM IR).
-* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: Option 2 (Phase 4, first) and Option 1 (LLVM IR → Optrich WAT, Phase 5 long-term).
-* [Standard `wasm32` Transpiler](docs/standard-wasm32-transpiler.md) — Phase 4 Option 2 design: linear-memory-in-a-handle, zero-copy cross-module WAT examples, and comparison with Wasm Multi-Memory.
-* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the `wasm32` transpiler (Phase 4) and LLVM IR backend (Phase 5).
+* [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: LLVM IR → Optrich WAT (Phase 4) and archived alternatives.
+* [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native `(handle, i32)` LLVM IR lowering).
+* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the LLVM IR → Optrich WAT backend (Phase 4).
 * [Examples](examples/README.md) — Runnable `.wat` examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test
@@ -34,4 +34,4 @@ make bench      # runs VM micro-benchmarks
 
 ## Status
 
-**Phase 1, Phase 2 & Phase 3 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker` with zero-copy shared memory and cross-module `call_ref`, golden examples, and benchmarks are implemented and passing. Next up: **Phase 4 — Custom C-to-Optrich-WAT Compiler**.
+**Phase 1, Phase 2 & Phase 3 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker` with zero-copy shared memory and cross-module `call_ref`, golden examples, and benchmarks are implemented and passing. Next up: **Phase 4 — LLVM IR → Optrich WAT Backend**.

@@ -1,6 +1,7 @@
-# Standard `wasm32` → Optrich VM Transpiler (Option 2)
+# Standard `wasm32` → Optrich VM Transpiler (Option 2 — Deprecated)
 
-> **Phase 4 — Implemented & Tested First.** Part of the multi-language compilation strategy in [`docs/multi-language-compilation.md`](multi-language-compilation.md) (followed by **Option 1: LLVM IR → Optrich WAT** in Phase 5).
+> [!WARNING]
+> **Deprecated / Archived.** This approach was prototyped and rolled back (preserved in git history through commit `b5cdfc8`). Because standard `wasm32` erases pointers into `i32` offsets inside per-module linear memory, it cannot lower pointers to per-allocation `(handle, i32)` pairs — so idiomatic Rust/C `&[T]` and `&mut T` references cannot compose transparently across modules without wrapper types or copying. `optrich-vm-03` now targets **Option 1: LLVM IR → Optrich WAT** directly in Phase 4 (see [`docs/roadmap.md`](roadmap.md) and [`docs/multi-language-compilation.md`](multi-language-compilation.md)).
 
 Translate standard compiled `wasm32` binary modules (from **C, C++, Rust, Zig, Go / TinyGo**, etc.) into `optrich-vm-03` bytecode / Optrich WAT by hosting each module's linear memory inside a single flat `handle` ("Linear-Memory-in-a-Handle").
 

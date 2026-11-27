@@ -36,17 +36,8 @@
 
 ---
 
-## Phase 4: Standard `wasm32` → Optrich WAT Transpiler *(Option 2 — Implemented & Tested First)*
-*Unlock C, C++, Rust, Zig, and Go immediately via linear-memory-in-a-handle with zero-copy cross-module sharing. See [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md) for the full design and WAT composition examples.*
-
-* **Stage 4.1 (Core Transpilation):** Transpile standard `wasm32` modules by backing `(memory 1)` with a module-level `(global $mem (mut handle))` (`i32.load`/`store`, `memory.grow`/`copy`/`fill`, `call_indirect` → `funcref` table + `call_ref`, static data init).
-* **Stage 4.2 (Zero-Copy Interop):** Support `($mem, ptr, len)` slice exports, `externref` → `handle` lowering, and inlined `"optrich"` `mem.read_*`/`mem.write_*`/`mem.copy` intrinsics (plus Wasm Multi-Memory `(global $mem_N)` mapping).
-* **Stage 4.3 (Multi-Language Demos & Verification):** End-to-end tests and golden demos composing real `wasm32` modules (Rust, Zig, C/C++, Go/TinyGo) alongside native `(handle, i32)` WAT modules in the same `Runtime`.
-
----
-
-## Phase 5: LLVM IR → Optrich WAT Backend *(Option 1 — Long-Term Native Solution)*
-*Compile C, C++, Rust, Zig, and TinyGo directly to native per-allocation `(handle, i32)` Optrich WAT.*
+## Phase 4: LLVM IR → Optrich WAT Backend *(Primary Multi-Language Solution — Option 1)*
+*Compile normal, unmodified C, C++, Rust, Zig, and TinyGo directly to native per-allocation `(handle, i32)` Optrich WAT so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
 
 * **VM Support:** Add zero-cost `handle.to_i32` / `handle.from_i32` opcodes so `ptrtoint` / `inttoptr` can pack `(handle, i32)` cleanly into 64-bit `i64` (`(handle << 32) | offset`) while remaining 100% host-safe.
 * **LLVM IR Lowering:** Lower opaque `ptr` → `(handle, i32)`, `alloca` → per-function frame blocks, `getelementptr` → offset arithmetic, `load`/`store` → `mem.read_*`/`write_*`, `llvm.memcpy`/`memset` → `mem.copy`/`fill`, globals/constants → `(data ...)` + `mem.data`, and indirect calls → `funcref` + `call_ref` (following [`docs/c-lowering.md`](c-lowering.md)).
@@ -55,5 +46,6 @@
 
 ---
 
-## Superseded Option (Historical)
-* **Custom C-to-Optrich-WAT Compiler (Old Phase 4):** Building a standalone C-only frontend/compiler was the initial Phase 4 plan. It has been superseded by **Phase 4 (Option 2: `wasm32` translator)** and **Phase 5 (Option 1: LLVM IR backend)**, which cover C as well as C++, Rust, Zig, and Go without maintaining a custom C parser/type-checker. [`docs/c-lowering.md`](c-lowering.md) remains the reference ABI/lowering spec for native `(handle, i32)` codegen.
+## Deprecated / Superseded Options (Historical)
+* **Standard `wasm32` → Optrich WAT Transpiler (Deprecated Phase 4 / Option 2):** Hosting each `wasm32` module's linear memory inside a single `$mem` handle was prototyped and validated (preserved in git history through commit `b5cdfc8`, design notes in [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), then rolled back and deprecated. Because `wasm32` erases pointers into `i32` offsets inside per-module linear memory, it cannot lower pointers to per-allocation `(handle, i32)` pairs — preventing normal, unmodified Rust/C `&[T]`/`&mut T` references from composing transparently across modules without wrapper types or copying.
+* **Custom C-to-Optrich-WAT Compiler (Original Phase 4):** Building a standalone C-only frontend/compiler was superseded by the LLVM IR backend, which covers C, C++, Rust, Zig, and TinyGo without maintaining a custom C parser/type-checker. [`docs/c-lowering.md`](c-lowering.md) remains the reference ABI/lowering spec for native `(handle, i32)` codegen.

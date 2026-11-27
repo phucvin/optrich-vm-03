@@ -2,10 +2,10 @@
 
 Architecture and roadmap notes for compiling static-typed languages (**C, C++, Rust, Zig, Go**, etc.) to `optrich-vm-03` WAT/bytecode.
 
-> **Current Plan (Supersedes the Old Custom C Compiler):**
-> The original Phase 4 plan for a standalone custom C-to-Optrich-WAT compiler is now an **old/superseded option**. Instead, `optrich-vm-03` adopts a two-phase multi-language strategy:
-> 1. **Phase 4 (Implemented & Tested First) — Option 2 (`wasm32` → Optrich WAT translator):** A small, pragmatic translator that unlocks C, C++, Rust, Zig, and full Go (with GC) immediately while supporting zero-copy cross-module buffer sharing.
-> 2. **Phase 5 (Long-Term Solution) — Option 1 (LLVM IR → Optrich WAT):** A unified native `(handle, i32)` backend giving per-allocation flat blocks across C, C++, Rust, Zig, and TinyGo.
+> **Current Plan:**
+> `optrich-vm-03` targets **Option 1 (LLVM IR → Optrich WAT)** directly in **Phase 4** so normal, unmodified C, C++, Rust, Zig, and TinyGo code compiles to native per-allocation `(handle, i32)` pointers with transparent zero-copy cross-module sharing.
+> * **Option 2 (`wasm32` → Optrich WAT transpiler, old Phase 4)** is **deprecated / archived** (prototyped and rolled back; preserved in git history through `b5cdfc8`). Hosting linear memory in a single `$mem` handle cannot convert `wasm32` `i32` pointers into per-allocation `(handle, i32)` pairs, preventing normal `&[T]` / `&mut T` references from composing transparently across modules.
+> * **Option 3 (Custom C-to-Optrich-WAT compiler, original Phase 4)** remains **superseded**.
 
 ---
 
@@ -17,7 +17,7 @@ One key design property of `optrich-vm-03` simplifies multi-language lowering co
 
 ---
 
-## Option 1: LLVM IR → Optrich WAT *(Phase 5 — Long-Term Solution)*
+## Option 1: LLVM IR → Optrich WAT *(Phase 4 — Active Plan)*
 
 Most static-typed systems languages share **LLVM IR** as an output format:
 * **C / C++:** `clang -emit-llvm` / `clang++ -emit-llvm`
@@ -46,11 +46,11 @@ Most static-typed systems languages share **LLVM IR** as an output format:
 
 ---
 
-## Option 2: Standard `wasm32` → Optrich WAT Transpiler *(Phase 4 — Implemented & Tested First)*
+## Option 2: Standard `wasm32` → Optrich WAT Transpiler *(Deprecated / Archived)*
 
-Transpile standard compiled `wasm32` modules into Optrich WAT by hosting each module's linear memory inside a single flat `(global $mem (mut handle))` ("Linear-Memory-in-a-Handle"), while supporting zero-copy cross-module sharing via `($mem, ptr, len)` slices and `externref` → `handle` intrinsics.
+Transpiling standard compiled `wasm32` modules by hosting each module's linear memory inside a single flat `(global $mem (mut handle))` ("Linear-Memory-in-a-Handle") was prototyped and rolled back (preserved in git history through commit `b5cdfc8`). While it enabled basic `wasm32` execution and handle-to-handle `mem.copy`, it cannot lower `wasm32` `i32` pointers to per-allocation `(handle, i32)` pairs, so unmodified Rust/C `&[T]`/`&mut T` references cannot compose transparently across modules.
 
-* **Full design, WAT composition examples, Wasm Multi-Memory comparison, tradeoffs, and open questions:** see [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md).
+* **Archived design notes:** see [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md).
 
 ---
 
