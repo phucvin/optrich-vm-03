@@ -28,7 +28,7 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Consider unifying `mem.read_handle` / `mem.write_handle` (as well as `mem.read/write_func`, `f32`, and `f64`) to internal bytecode `Op::MemReadI32` / `Op::MemWriteI32` (and `I64`) in `src/compiler.cpp` since they are identical at runtime—shrinking the VM loop I-cache and sharing peephole superinstructions while keeping WAT/`.wasm` statically typed.
   * Expand peephole superinstructions in `src/compiler.cpp` for immediate-offset writes (`LocalMemWrite*Imm`), load-to-local (`LocalMemRead* + LocalSet`), and GEP offset-folded loads/stores.
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
-* **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths and loop-invariant handle/bounds hoisting) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.
+* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
 
 ### 5. Tooling & Cleanup
 * **Clean up legacy `.guessed.wat` files:** Now that `llvm2wat` compiles all 15 Rust examples directly from `.ll` to `.wat` and `.wasm`, evaluate removing the hand-lowered `.guessed.wat` files (and simplifying `test_llvm_rust_golden` / `bench_llvm2wat`) to reduce repo bloat.

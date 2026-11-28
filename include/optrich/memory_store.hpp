@@ -101,6 +101,12 @@ public:
     size_t      tableSize() const noexcept           { return blocks_.size(); }
     uint32_t    frameArenaUsed() const noexcept      { return frameArenaTop_; }
 
+    // Low-level table accessors for the baseline JIT inline bounds-check fast path.
+    const Block*   blocksData() const noexcept     { return blocks_.data(); }
+    uint32_t       blocksCount() const noexcept    { return static_cast<uint32_t>(blocks_.size()); }
+    const uint8_t* blockFlagsData() const noexcept { return blockFlags_.data(); }
+    static constexpr uint8_t kReadOnlyFlagBit = 2; // bit index of kFlagReadOnly
+
     // Fast inline checked accessors for the VM hot loop
     const Block& checkedBlock(HandleId id) const {
         if (id == kNullHandle || id >= blocks_.size()) [[unlikely]] {

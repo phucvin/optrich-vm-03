@@ -2,6 +2,7 @@
 
 #include "optrich/bytecode.hpp"
 #include "optrich/compiler.hpp"
+#include "optrich/jit.hpp"
 #include "optrich/memory_store.hpp"
 #include "optrich/types.hpp"
 #include "optrich/vm.hpp"
@@ -35,6 +36,7 @@ public:
 
 private:
     friend class Runtime;
+    friend struct JitRuntimeBridge;
 
     std::string                  name_;
     Runtime*                     rt_ = nullptr;
@@ -45,6 +47,9 @@ private:
     std::vector<FuncRef>         funcRefs_;
     // Maps import index [0..imports.size()) -> global runtime FuncRef (1-based)
     std::vector<FuncRef>         importTargets_;
+    // Lazily compiled native JIT code for this instance's defined functions
+    JitModuleCode                jitCode_;
+    bool                         jitCompiled_ = false;
 };
 
 // Unified multi-module Runtime + Linker sharing one MemoryStore and one flat FuncRef registry.
@@ -110,8 +115,15 @@ public:
     MemoryStore& memory() noexcept { return mem_; }
     const MemoryStore& memory() const noexcept { return mem_; }
 
+    // Enable or disable the native baseline JIT backend (AArch64; falls back to interpreter
+    // transparently for unsupported architectures or opcodes).
+    void setJitEnabled(bool enabled) noexcept { jitEnabled_ = enabled; }
+    bool jitEnabled() const noexcept          { return jitEnabled_; }
+    size_t jitCompiledFuncCount(std::string_view modName);
+
 private:
     friend class LinkedInstance;
+    friend struct JitRuntimeBridge;
 
     struct FuncEntry {
         enum class Kind : uint8_t { Null, Guest, Host };
@@ -136,8 +148,11 @@ private:
                                                 std::unordered_set<std::string>& loading);
     void    callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd);
     void    executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
+    void    ensureJitCompiled(LinkedInstance* inst);
+    bool    executeGuestJit(LinkedInstance* inst, uint32_t definedFuncIdx, Slot* argBase, uint32_t callDepth);
 
     MemoryStore mem_;
+    bool        jitEnabled_ = false;
 
     // Flat runtime FuncRef table (index 0 = null sentinel; valid FuncRefs are 1..N)
     std::vector<FuncEntry> funcTable_;

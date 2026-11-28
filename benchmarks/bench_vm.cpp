@@ -1,3 +1,4 @@
+#include "optrich/jit.hpp"
 #include "optrich/runtime.hpp"
 
 #include <chrono>
@@ -7,20 +8,34 @@
 
 using namespace optrich;
 
-static void runBench(const char* name, auto&& fn) {
+static double timeMs(auto&& fn, int64_t& outRes) {
     auto t0 = std::chrono::steady_clock::now();
-    int64_t res = fn();
+    outRes = fn();
     auto t1 = std::chrono::steady_clock::now();
-    double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    std::cout << std::left << std::setw(34) << name
-              << " result=" << std::setw(12) << res
-              << " time=" << std::fixed << std::setprecision(2) << ms << " ms\n";
+    return std::chrono::duration<double, std::milli>(t1 - t0).count();
+}
+
+static void runCompare(const char* name, auto&& runInterp, auto&& runJit) {
+    int64_t rInterp = 0, rJit = 0;
+    double msInterp = timeMs(runInterp, rInterp);
+    double msJit    = timeMs(runJit, rJit);
+    if (rInterp != rJit) {
+        std::cerr << "MISMATCH in " << name << ": interp=" << rInterp << " jit=" << rJit << "\n";
+        std::exit(1);
+    }
+    double speedup = msInterp / msJit;
+    std::cout << std::left << std::setw(32) << name
+              << " interp=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msInterp << " ms"
+              << "   jit=" << std::setw(7) << msJit << " ms"
+              << "   speedup=" << std::setprecision(2) << speedup << "x"
+              << "   res=" << rJit << "\n";
 }
 
 int main() {
-    std::cout << "=== Optrich VM 03 Benchmarks ===\n";
+    std::cout << "=== Optrich VM 03 Benchmarks (Interpreter vs Baseline JIT ["
+              << (isJitSupported() ? "aarch64" : "fallback") << "]) ===\n";
 
-    // 1. Tight i32 array sum loop (exercises peephole LocalIncI32, LocalGetLocalLtS, LocalMemReadI32)
+    // 1. Tight i32 array sum loop (exercises inline bounds-checked mem.read_i32/write_i32)
     {
         const char* wat = R"(
         (module
@@ -50,14 +65,16 @@ int main() {
             (local.get $sum))
         )
         )";
-        Runtime rt;
-        rt.instantiateWat("bench", wat);
-        runBench("flat array fill+sum (2M i32)", [&]() {
-            return rt.invoke("bench", "sum_arr", {TypedValue::i32(2000000)})[0].val.i32;
-        });
+        Runtime rtI, rtJ;
+        rtJ.setJitEnabled(true);
+        rtI.instantiateWat("bench", wat);
+        rtJ.instantiateWat("bench", wat);
+        runCompare("flat array fill+sum (2M i32)",
+                   [&]() { return rtI.invoke("bench", "sum_arr", {TypedValue::i32(2000000)})[0].val.i32; },
+                   [&]() { return rtJ.invoke("bench", "sum_arr", {TypedValue::i32(2000000)})[0].val.i32; });
     }
 
-    // 2. Recursive fib(32) (exercises CallLocal flat call stack)
+    // 2. Recursive fib(32) (exercises native CallLocal)
     {
         const char* wat = R"(
         (module
@@ -70,11 +87,13 @@ int main() {
                   (call $fib (i32.sub (local.get $n) (i32.const 2)))))))
         )
         )";
-        Runtime rt;
-        rt.instantiateWat("fib", wat);
-        runBench("recursive fib(32)", [&]() {
-            return rt.invoke("fib", "fib", {TypedValue::i32(32)})[0].val.i32;
-        });
+        Runtime rtI, rtJ;
+        rtJ.setJitEnabled(true);
+        rtI.instantiateWat("fib", wat);
+        rtJ.instantiateWat("fib", wat);
+        runCompare("recursive fib(32)",
+                   [&]() { return rtI.invoke("fib", "fib", {TypedValue::i32(32)})[0].val.i32; },
+                   [&]() { return rtJ.invoke("fib", "fib", {TypedValue::i32(32)})[0].val.i32; });
     }
 
     // 3. Cross-module zero-copy slice scan (1M calls across module boundary)
@@ -104,12 +123,15 @@ int main() {
             (local.get $sum))
         )
         )";
-        Runtime rt;
-        rt.instantiateWat("lib", libWat);
-        rt.instantiateWat("app", appWat);
-        runBench("cross-module calls (1M iters)", [&]() {
-            return rt.invoke("app", "run", {TypedValue::i32(1000000)})[0].val.i32;
-        });
+        Runtime rtI, rtJ;
+        rtJ.setJitEnabled(true);
+        rtI.instantiateWat("lib", libWat);
+        rtI.instantiateWat("app", appWat);
+        rtJ.instantiateWat("lib", libWat);
+        rtJ.instantiateWat("app", appWat);
+        runCompare("cross-module calls (1M iters)",
+                   [&]() { return rtI.invoke("app", "run", {TypedValue::i32(1000000)})[0].val.i32; },
+                   [&]() { return rtJ.invoke("app", "run", {TypedValue::i32(1000000)})[0].val.i32; });
     }
 
     return 0;

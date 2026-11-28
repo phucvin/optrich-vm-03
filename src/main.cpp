@@ -62,6 +62,7 @@ static void printUsage() {
         << "  -L <dir>                  Add directory to search for imported modules (repeatable;\n"
         << "                            the entrypoint's parent directory is always searched)\n"
         << "  --link <name>=<file>      Explicitly link a dependency module before entrypoint (repeatable)\n"
+        << "  --jit                     Enable native baseline JIT backend (AArch64)\n"
         << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
 }
 
@@ -69,6 +70,7 @@ int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::string>> linkedMods;
     std::vector<fs::path> searchDirs;
     bool showMemStats = false;
+    bool enableJit    = false;
 
     int argi = 1;
     while (argi < argc) {
@@ -92,6 +94,9 @@ int main(int argc, char** argv) {
                 return 1;
             }
             searchDirs.emplace_back(argv[++argi]);
+            ++argi;
+        } else if (a == "--jit") {
+            enableJit = true;
             ++argi;
         } else if (a == "--mem-stats") {
             showMemStats = true;
@@ -131,6 +136,7 @@ int main(int argc, char** argv) {
 
     try {
         Runtime rt;
+        rt.setJitEnabled(enableJit);
         rt.registerHostFuncs(std::cout);
 
         Llvm2WatOptions llvmOpts;

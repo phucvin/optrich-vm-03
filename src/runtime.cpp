@@ -463,7 +463,13 @@ std::vector<TypedValue> Runtime::invokeFuncRef(FuncRef fref,
         stack_[i] = args[i].val;
     }
 
-    executeGuest(entry.inst, entry.definedFuncIdx, stack_.data());
+    if (jitEnabled_ && isJitSupported()) {
+        if (!executeGuestJit(entry.inst, entry.definedFuncIdx, stack_.data(), 0)) {
+            executeGuest(entry.inst, entry.definedFuncIdx, stack_.data());
+        }
+    } else {
+        executeGuest(entry.inst, entry.definedFuncIdx, stack_.data());
+    }
 
     std::vector<TypedValue> results;
     results.reserve(entry.sig.results.size());
@@ -495,6 +501,206 @@ void Runtime::callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd) {
         argStart[i] = hostRes[i].val;
     }
     sp = argStart + nResults;
+}
+
+struct JitRuntimeBridge {
+    static int callTarget(JitContext* ctx, FuncRef targetRef, const FuncType* expectedSig, Slot* sp) {
+        try {
+            Runtime* rt = ctx->rt;
+            if (targetRef == kNullFuncRef || targetRef >= rt->funcTable_.size()) {
+                throw TrapError("call_ref: null or invalid funcref " + std::to_string(targetRef));
+            }
+            const Runtime::FuncEntry& entry = rt->funcTable_[targetRef];
+            if (expectedSig && entry.sig != *expectedSig) {
+                throw TrapError("call_ref: indirect call signature mismatch");
+            }
+            if (entry.kind == Runtime::FuncEntry::Kind::Host) {
+                Slot* curSp = sp;
+                rt->callHostEntry(entry, curSp, ctx->stackEnd);
+                ctx->syncMemory();
+                return 0;
+            }
+            if (ctx->callDepth + 1 >= ctx->maxCallDepth) {
+                throw TrapError("call stack exhausted");
+            }
+            Slot* calleeLocals = sp - entry.sig.params.size();
+            if (!rt->executeGuestJit(entry.inst, entry.definedFuncIdx, calleeLocals, ctx->callDepth + 1)) {
+                rt->executeGuest(entry.inst, entry.definedFuncIdx, calleeLocals);
+            }
+            ctx->syncMemory();
+            return 0;
+        } catch (...) {
+            ctx->pendingTrap = std::current_exception();
+            return 1;
+        }
+    }
+
+    static int callImport(JitContext* ctx, uint32_t importIdx, Slot* sp) {
+        FuncRef targetRef = ctx->inst->importTargets_[importIdx];
+        return callTarget(ctx, targetRef, nullptr, sp);
+    }
+
+    static int callRef(JitContext* ctx, uint32_t typeIdx, Slot* sp) {
+        Slot* refSlot = sp - 1;
+        FuncRef fref  = refSlot->funcref;
+        const FuncType& expected = ctx->inst->mod_->types[typeIdx];
+        return callTarget(ctx, fref, &expected, refSlot);
+    }
+
+    static int callLocalInterp(JitContext* ctx, uint32_t definedFuncIdx, Slot* calleeLocals) {
+        try {
+            ctx->rt->executeGuest(ctx->inst, definedFuncIdx, calleeLocals);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) {
+            ctx->pendingTrap = std::current_exception();
+            return 1;
+        }
+    }
+
+    static int memAlloc(JitContext* ctx, uint32_t size, HandleId* out) {
+        try {
+            *out = ctx->mem->alloc(size);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memFree(JitContext* ctx, HandleId h) {
+        try {
+            ctx->mem->free(h);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memFrameAlloc(JitContext* ctx, uint32_t size, HandleId* out) {
+        try {
+            *out = ctx->mem->allocFrame(size);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memFrameFree(JitContext* ctx, HandleId h) {
+        try {
+            ctx->mem->freeFrame(h);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memRealloc(JitContext* ctx, HandleId h, uint32_t newSize, HandleId* out) {
+        try {
+            *out = ctx->mem->realloc(h, newSize);
+            ctx->syncMemory();
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memLen(JitContext* ctx, HandleId h, uint32_t* out) {
+        try {
+            *out = ctx->mem->byteLen(h);
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memCopy(JitContext* ctx, HandleId dst, uint32_t dstOff, HandleId src, uint32_t srcOff, uint32_t len) {
+        try {
+            ctx->mem->copy(dst, dstOff, src, srcOff, len);
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memFill(JitContext* ctx, HandleId dst, uint32_t dstOff, uint8_t val, uint32_t len) {
+        try {
+            ctx->mem->fill(dst, dstOff, val, len);
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int memCmp(JitContext* ctx, HandleId a, uint32_t aOff, HandleId b, uint32_t bOff, uint32_t len, int32_t* out) {
+        try {
+            *out = ctx->mem->cmp(a, aOff, b, bOff, len);
+            return 0;
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int trapMemRead(JitContext* ctx, HandleId h, uint32_t off, uint32_t len) {
+        try {
+            (void)ctx->mem->checkedReadPtr(h, off, len);
+            throw TrapError("memory trap: read check failed");
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int trapMemWrite(JitContext* ctx, HandleId h, uint32_t off, uint32_t len) {
+        try {
+            (void)ctx->mem->checkedWritePtr(h, off, len);
+            throw TrapError("memory trap: write check failed");
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static int trapMsg(JitContext* ctx, const char* msg) {
+        ctx->pendingTrap = std::make_exception_ptr(TrapError(msg));
+        return 1;
+    }
+    static uint32_t popcnt32(uint32_t x) { return static_cast<uint32_t>(std::popcount(x)); }
+    static uint64_t popcnt64(uint64_t x) { return static_cast<uint64_t>(std::popcount(x)); }
+};
+
+static const JitHelpers kJitHelpers = {
+    &JitRuntimeBridge::callImport,
+    &JitRuntimeBridge::callRef,
+    &JitRuntimeBridge::callLocalInterp,
+    &JitRuntimeBridge::memAlloc,
+    &JitRuntimeBridge::memFree,
+    &JitRuntimeBridge::memFrameAlloc,
+    &JitRuntimeBridge::memFrameFree,
+    &JitRuntimeBridge::memRealloc,
+    &JitRuntimeBridge::memLen,
+    &JitRuntimeBridge::memCopy,
+    &JitRuntimeBridge::memFill,
+    &JitRuntimeBridge::memCmp,
+    &JitRuntimeBridge::trapMemRead,
+    &JitRuntimeBridge::trapMemWrite,
+    &JitRuntimeBridge::trapMsg,
+    &JitRuntimeBridge::popcnt32,
+    &JitRuntimeBridge::popcnt64,
+};
+
+void Runtime::ensureJitCompiled(LinkedInstance* inst) {
+    if (!inst->jitCompiled_) {
+        inst->jitCode_     = compileModuleJit(*inst->mod_);
+        inst->jitCompiled_ = true;
+    }
+}
+
+size_t Runtime::jitCompiledFuncCount(std::string_view modName) {
+    LinkedInstance& inst = instance(modName);
+    ensureJitCompiled(&inst);
+    return inst.jitCode_.compiledCount;
+}
+
+bool Runtime::executeGuestJit(LinkedInstance* inst,
+                              uint32_t definedFuncIdx,
+                              Slot* argBase,
+                              uint32_t callDepth) {
+    ensureJitCompiled(inst);
+    if (definedFuncIdx >= inst->jitCode_.funcs.size()) return false;
+    JitFuncPtr fnPtr = inst->jitCode_.funcs[definedFuncIdx];
+    if (!fnPtr) return false;
+
+    JitContext ctx;
+    ctx.mem            = &mem_;
+    ctx.rt             = this;
+    ctx.inst           = inst;
+    ctx.globalsPtr     = inst->globals_.data();
+    ctx.dataHandlesPtr = inst->dataHandles_.data();
+    ctx.funcRefsPtr    = inst->funcRefs_.data();
+    ctx.jitFuncsPtr    = inst->jitCode_.funcs.data();
+    ctx.helpers        = &kJitHelpers;
+    ctx.stackEnd       = stack_.data() + stack_.size();
+    ctx.callDepth      = callDepth;
+    ctx.maxCallDepth   = static_cast<uint32_t>(kMaxCallDepth);
+    ctx.syncMemory();
+
+    int rc = fnPtr(&ctx, argBase);
+    if (rc != 0) {
+        if (ctx.pendingTrap) {
+            std::rethrow_exception(ctx.pendingTrap);
+        }
+        throw TrapError("JIT execution trap");
+    }
+    return true;
 }
 
 #if defined(__GNUC__) || defined(__clang__)
