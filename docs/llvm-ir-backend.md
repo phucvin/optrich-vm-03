@@ -372,6 +372,17 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
 | `trace_handle` | `(param handle i32 i32 handle i32)` *(label slice, h, off)* | `<label>: h=<id> off=<off> len=<block_len>` *(proves zero-copy same-handle sharing)* |
 | `trace_mem_stats` | `(param handle i32 i32)` *(label slice)* | `<label>: live_blocks=<N>` *(proves no leaked allocations after `Drop`/`free`)* |
 
+#### Role of `modules.txt`
+
+Multi-module example directories include a `modules.txt` manifest listing dependency modules in topological link/instantiation order (one `<module_name>=<file>` per line, loaded before `main`):
+
+* **Multi-language LLVM IR (`examples/llvm_multilang/`):** Because all `extern "C"` imports use explicit `#[link(wasm_import_module = "...")]` (Rust) or `__attribute__((import_module("...")))` (C/C++), `modules.txt` is **not** needed for import-module names—it defines the **runtime instantiation order** (`codec` → `parser` → `analytics` → `main`) for `Runtime::instantiate`.
+* **Idiomatic Rust crates (`examples/llvm_rust/07`–`14`):** Used for all three:
+  1. **Runtime instantiation order** (`test_llvm_rust_golden`, `test_llvm2wat`, `bench_llvm2wat`).
+  2. **Symbol-to-module mapping** (`registerModuleExports` in `llvm2wat`) for idiomatic Rust crate-to-crate calls (`dsu::Dsu::new(...)`) that don't use `extern "C"` / `wasm_import_module`.
+  3. **`rlib` build order** in `scripts/regen_ll.sh` (`make regen-ll`), compiling each dependency `.rs` into `lib<mod>.rlib` + `<mod>.ll` before downstream modules.
+* **Hand-written Phase 3 WAT (`examples/08`–`10`):** Passed as `--link <name>=<file>` arguments to `./build/optrich` by `make examples`.
+
 ### 8.3 The 15 Validation Examples
 
 #### Part A — Single-Module LLVM IR Lowering Foundations (01–06)
