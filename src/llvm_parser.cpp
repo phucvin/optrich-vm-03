@@ -657,6 +657,7 @@ private:
         expect(TokKind::Equals, "'='");
 
         // Linkage / visibility / thread_local / addrspace / unnamed_addr
+        bool isAlias = false;
         while (check(TokKind::Ident)) {
             const std::string& w = cur().text;
             if (w == "private" || w == "internal") {
@@ -674,6 +675,10 @@ private:
             } else if (w == "addrspace" || w == "thread_local") {
                 advance();
                 if (check(TokKind::LParen)) skipBalanced(TokKind::LParen, TokKind::RParen);
+            } else if (w == "alias" || w == "ifunc") {
+                isAlias = true;
+                advance();
+                break;
             } else if (w == "constant") {
                 g.isConstant = true;
                 advance();
@@ -685,6 +690,45 @@ private:
             } else {
                 break;
             }
+        }
+
+        if (isAlias) {
+            // @name = [linkage] alias <aliaseeType>, <ptrType> <aliaseeConst> [, attrs...]
+            parseType();
+            if (check(TokKind::LParen)) {
+                skipBalanced(TokKind::LParen, TokKind::RParen); // function type param list
+            }
+            expect(TokKind::Comma, "',' in alias");
+            LlvmTypePtr tgtTy = parseType();
+            LlvmConstPtr tgtConst = parseConstant(tgtTy);
+            // Trailing comma-separated attributes / metadata
+            while (match(TokKind::Comma)) {
+                if (matchIdent("section")) {
+                    expect(TokKind::String, "section name");
+                } else if (matchIdent("comdat")) {
+                    if (check(TokKind::LParen)) skipBalanced(TokKind::LParen, TokKind::RParen);
+                } else if (check(TokKind::MetaId)) {
+                    advance();
+                    if (check(TokKind::MetaId)) advance();
+                } else {
+                    advance();
+                }
+            }
+            // Extract target symbol name (unwrap bitcast/gep if needed)
+            const LlvmConst* c = tgtConst.get();
+            while (c) {
+                if (c->kind == LlvmConst::Kind::GlobalRef) {
+                    mod_.aliases.push_back(LlvmAlias{g.name, c->strVal, g.isInternal});
+                    break;
+                } else if (c->kind == LlvmConst::Kind::ConstBitCast && c->inner) {
+                    c = c->inner.get();
+                } else if (c->kind == LlvmConst::Kind::ConstGep && c->gepBase) {
+                    c = c->gepBase.get();
+                } else {
+                    break;
+                }
+            }
+            return;
         }
 
         g.type = parseType();
@@ -1245,8 +1289,12 @@ private:
                 } while (match(TokKind::Comma));
             }
             expect(TokKind::RParen, "')'");
-            // Trailing call attributes (#N, nounwind, etc.)
+            // Optional operand bundles: [ "tag"(args...), ... ] and trailing call attributes (#N, nounwind, etc.)
             skipAttributes();
+            while (check(TokKind::LBracket)) {
+                skipBalanced(TokKind::LBracket, TokKind::RBracket);
+                skipAttributes();
+            }
         } else if (opStr == "extractvalue") {
             inst.op = LlvmOp::ExtractValue;
             LlvmTypePtr aggTy = parseType();

@@ -255,11 +255,18 @@ struct LlvmGlobal {
     uint32_t align = 0;
 };
 
+struct LlvmAlias {
+    std::string name;    // without '@'
+    std::string target;  // without '@'
+    bool isInternal = false;
+};
+
 struct LlvmModule {
     std::string targetDataLayout;
     std::string targetTriple;
     std::unordered_map<std::string, LlvmTypePtr> namedTypes;
     std::vector<LlvmGlobal> globals;
+    std::vector<LlvmAlias> aliases;
     std::vector<LlvmFunction> functions;
 
     // 64-bit little-endian DataLayout helpers

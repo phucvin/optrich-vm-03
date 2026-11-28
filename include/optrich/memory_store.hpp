@@ -124,8 +124,12 @@ private:
     [[noreturn]] static void trapFreedHandle(HandleId id);
     [[noreturn]] static void trapOutOfBounds(HandleId id, uint32_t off, uint32_t len, uint32_t size);
 
+    static constexpr uint32_t kSmallBlockMax   = 256u;
+    static constexpr size_t   kSmallPoolLimit  = 64u;
+
     std::vector<Block>    blocks_;
     std::vector<HandleId> freeList_;
+    std::vector<uint8_t*> smallPool_;
     uint32_t              maxBlockSize_;
     size_t                liveBlocks_ = 0;
     size_t                liveBytes_  = 0;

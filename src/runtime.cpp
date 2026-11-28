@@ -529,12 +529,20 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_MemCopy, &&L_MemFill, &&L_MemCmp,
 
         &&L_LocalIncI32,
+        &&L_LocalMove,
+        &&L_LocalSetConstI32,
         &&L_LocalGetAddI32,
         &&L_LocalGetConstAddI32,
         &&L_LocalGetLocalLtS,
+        &&L_LocalGetLocalGtS,
         &&L_LocalGetConstLtS,
         &&L_LocalMemReadI32,
         &&L_LocalMemReadI32Imm,
+        &&L_LocalMemReadI64,
+        &&L_LocalMemReadI64Imm,
+        &&L_LocalMemReadHandleImm,
+        &&L_LocalMemReadU8,
+        &&L_LocalMemWriteI32,
     };
 
 #define DISPATCH() do { ins = *pc++; goto *kDispatch[static_cast<size_t>(ins.op)]; } while (0)
@@ -995,6 +1003,14 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         locals[ins.a].u32 += ins.b;
         DISPATCH();
     }
+    CASE(LocalMove) {
+        locals[ins.b] = locals[ins.a];
+        DISPATCH();
+    }
+    CASE(LocalSetConstI32) {
+        locals[ins.a].u32 = ins.b;
+        DISPATCH();
+    }
     CASE(LocalGetAddI32) {
         (sp++)->u32 = locals[ins.a].u32 + locals[ins.b].u32;
         DISPATCH();
@@ -1005,6 +1021,10 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     }
     CASE(LocalGetLocalLtS) {
         (sp++)->i32 = (locals[ins.a].i32 < locals[ins.b].i32) ? 1 : 0;
+        DISPATCH();
+    }
+    CASE(LocalGetLocalGtS) {
+        (sp++)->i32 = (locals[ins.a].i32 > locals[ins.b].i32) ? 1 : 0;
         DISPATCH();
     }
     CASE(LocalGetConstLtS) {
@@ -1019,6 +1039,26 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     }
     CASE(LocalMemReadI32Imm) {
         (sp++)->i32 = mem.readI32(locals[ins.a].handle, ins.b);
+        DISPATCH();
+    }
+    CASE(LocalMemReadI64) {
+        (sp++)->i64 = mem.readI64(locals[ins.a].handle, locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalMemReadI64Imm) {
+        (sp++)->i64 = mem.readI64(locals[ins.a].handle, ins.b);
+        DISPATCH();
+    }
+    CASE(LocalMemReadHandleImm) {
+        (sp++)->handle = mem.readHandle(locals[ins.a].handle, ins.b);
+        DISPATCH();
+    }
+    CASE(LocalMemReadU8) {
+        (sp++)->u32 = mem.readU8(locals[ins.a].handle, locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalMemWriteI32) {
+        mem.writeI32(locals[ins.a].handle, locals[ins.b >> 16].u32, locals[ins.b & 0xFFFFu].i32);
         DISPATCH();
     }
 

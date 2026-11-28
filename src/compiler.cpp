@@ -1120,6 +1120,15 @@ private:
         const size_t n = out_.code.size();
         if (n < 2) return;
 
+        // 0. Lower zero-drop Br / BrIf directly to Jump / JumpIfNonZero (avoids branches[] indirection)
+        for (Instr& ins : out_.code) {
+            if (ins.op == Op::Br && out_.branches[ins.b].dropCount == 0) {
+                ins = Instr{Op::Jump, 0, out_.branches[ins.b].targetPc};
+            } else if (ins.op == Op::BrIf && out_.branches[ins.b].dropCount == 0) {
+                ins = Instr{Op::JumpIfNonZero, 0, out_.branches[ins.b].targetPc};
+            }
+        }
+
         // 1. Mark all branch target PCs so we never fuse across a basic block boundary.
         std::vector<uint8_t> isTarget(n + 1, 0);
         for (const Instr& ins : out_.code) {
@@ -1162,16 +1171,36 @@ private:
                 continue;
             }
 
-            // Pattern 2 (3 ops): LocalGet(a) + LocalGet(b) + {I32Add | I32LtS | MemReadI32}
+            // Pattern 1b (4 ops): LocalGet(h) + LocalGet(off) + LocalGet(val) + MemWriteI32 -> LocalMemWriteI32
+            if (i + 4 <= n && noInnerTarget(i, 4) &&
+                out_.code[i].op == Op::LocalGet &&
+                out_.code[i + 1].op == Op::LocalGet &&
+                out_.code[i + 2].op == Op::LocalGet &&
+                out_.code[i + 3].op == Op::MemWriteI32 &&
+                out_.code[i].b <= UINT16_MAX &&
+                out_.code[i + 1].b <= UINT16_MAX &&
+                out_.code[i + 2].b <= UINT16_MAX) {
+                uint32_t packed = (out_.code[i + 1].b << 16) | out_.code[i + 2].b;
+                fused.push_back(Instr{Op::LocalMemWriteI32, static_cast<uint16_t>(out_.code[i].b), packed});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+
+            // Pattern 2 (3 ops): LocalGet(a) + LocalGet(b) + {I32Add | I32LtS | I32GtS | MemReadI32 | MemReadI64 | MemReadU8}
             if (i + 3 <= n && noInnerTarget(i, 3) &&
                 out_.code[i].op == Op::LocalGet &&
                 out_.code[i + 1].op == Op::LocalGet &&
                 out_.code[i].b <= UINT16_MAX) {
                 Op op2 = out_.code[i + 2].op;
-                if (op2 == Op::I32Add || op2 == Op::I32LtS || op2 == Op::MemReadI32) {
-                    Op fusedOp = (op2 == Op::I32Add)
-                                     ? Op::LocalGetAddI32
-                                     : (op2 == Op::I32LtS ? Op::LocalGetLocalLtS : Op::LocalMemReadI32);
+                Op fusedOp = Op::Count_;
+                if (op2 == Op::I32Add) fusedOp = Op::LocalGetAddI32;
+                else if (op2 == Op::I32LtS) fusedOp = Op::LocalGetLocalLtS;
+                else if (op2 == Op::I32GtS) fusedOp = Op::LocalGetLocalGtS;
+                else if (op2 == Op::MemReadI32) fusedOp = Op::LocalMemReadI32;
+                else if (op2 == Op::MemReadI64) fusedOp = Op::LocalMemReadI64;
+                else if (op2 == Op::MemReadU8) fusedOp = Op::LocalMemReadU8;
+                if (fusedOp != Op::Count_) {
                     fused.push_back(Instr{fusedOp, static_cast<uint16_t>(out_.code[i].b), out_.code[i + 1].b});
                     remap[i + 1] = remap[i + 2] = newPc;
                     i += 3;
@@ -1179,21 +1208,66 @@ private:
                 }
             }
 
-            // Pattern 3 (3 ops): LocalGet(a) + I32Const(k) + {I32Add | I32LtS | MemReadI32}
+            // Pattern 3 (3 ops): LocalGet(a) + I32Const(k) + {I32Add | I32Sub | I32LtS | MemReadI32 | MemReadI64 | MemReadHandle}
             if (i + 3 <= n && noInnerTarget(i, 3) &&
                 out_.code[i].op == Op::LocalGet &&
                 out_.code[i + 1].op == Op::I32Const &&
                 out_.code[i].b <= UINT16_MAX) {
                 Op op2 = out_.code[i + 2].op;
-                if (op2 == Op::I32Add || op2 == Op::I32LtS || op2 == Op::MemReadI32) {
-                    Op fusedOp = (op2 == Op::I32Add)
-                                     ? Op::LocalGetConstAddI32
-                                     : (op2 == Op::I32LtS ? Op::LocalGetConstLtS : Op::LocalMemReadI32Imm);
-                    fused.push_back(Instr{fusedOp, static_cast<uint16_t>(out_.code[i].b), out_.code[i + 1].b});
+                if (op2 == Op::I32Add || op2 == Op::I32Sub || op2 == Op::I32LtS ||
+                    op2 == Op::MemReadI32 || op2 == Op::MemReadI64 || op2 == Op::MemReadHandle) {
+                    Op fusedOp = Op::LocalGetConstAddI32;
+                    uint32_t imm = out_.code[i + 1].b;
+                    if (op2 == Op::I32Sub) {
+                        fusedOp = Op::LocalGetConstAddI32;
+                        imm = static_cast<uint32_t>(-static_cast<int32_t>(imm));
+                    } else if (op2 == Op::I32LtS) {
+                        fusedOp = Op::LocalGetConstLtS;
+                    } else if (op2 == Op::MemReadI32) {
+                        fusedOp = Op::LocalMemReadI32Imm;
+                    } else if (op2 == Op::MemReadI64) {
+                        fusedOp = Op::LocalMemReadI64Imm;
+                    } else if (op2 == Op::MemReadHandle) {
+                        fusedOp = Op::LocalMemReadHandleImm;
+                    }
+                    fused.push_back(Instr{fusedOp, static_cast<uint16_t>(out_.code[i].b), imm});
                     remap[i + 1] = remap[i + 2] = newPc;
                     i += 3;
                     continue;
                 }
+            }
+
+            // Pattern 4 (2 ops): LocalGet(src) + LocalSet(dst) -> LocalMove(src, dst)
+            if (i + 2 <= n && noInnerTarget(i, 2) &&
+                out_.code[i].op == Op::LocalGet &&
+                out_.code[i + 1].op == Op::LocalSet &&
+                out_.code[i].b <= UINT16_MAX) {
+                fused.push_back(Instr{Op::LocalMove, static_cast<uint16_t>(out_.code[i].b), out_.code[i + 1].b});
+                remap[i + 1] = newPc;
+                i += 2;
+                continue;
+            }
+
+            // Pattern 5 (2 ops): I32Const(k) + LocalSet(dst) -> LocalSetConstI32(dst, k)
+            if (i + 2 <= n && noInnerTarget(i, 2) &&
+                out_.code[i].op == Op::I32Const &&
+                out_.code[i + 1].op == Op::LocalSet &&
+                out_.code[i + 1].b <= UINT16_MAX) {
+                fused.push_back(Instr{Op::LocalSetConstI32, static_cast<uint16_t>(out_.code[i + 1].b), out_.code[i].b});
+                remap[i + 1] = newPc;
+                i += 2;
+                continue;
+            }
+
+            // Pattern 6 (2 ops): I32Eqz + JumpIfNonZero/JumpIfZero -> inverted jump
+            if (i + 2 <= n && noInnerTarget(i, 2) &&
+                out_.code[i].op == Op::I32Eqz &&
+                (out_.code[i + 1].op == Op::JumpIfNonZero || out_.code[i + 1].op == Op::JumpIfZero)) {
+                Op inv = (out_.code[i + 1].op == Op::JumpIfNonZero) ? Op::JumpIfZero : Op::JumpIfNonZero;
+                fused.push_back(Instr{inv, 0, out_.code[i + 1].b});
+                remap[i + 1] = newPc;
+                i += 2;
+                continue;
             }
 
             fused.push_back(out_.code[i]);

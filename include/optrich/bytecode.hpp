@@ -114,12 +114,20 @@ enum class Op : uint16_t {
 
     // Peephole superinstructions
     LocalIncI32,          // locals[a].i32 += (int32_t)b
+    LocalMove,            // locals[b] = locals[a]
+    LocalSetConstI32,     // locals[a].u32 = b
     LocalGetAddI32,       // push(locals[a].i32 + locals[b].i32)
     LocalGetConstAddI32,  // push(locals[a].i32 + (int32_t)b)
     LocalGetLocalLtS,     // push(locals[a].i32 < locals[b].i32)
+    LocalGetLocalGtS,     // push(locals[a].i32 > locals[b].i32)
     LocalGetConstLtS,     // push(locals[a].i32 < (int32_t)b)
     LocalMemReadI32,      // push(mem.readI32(locals[a].handle, locals[b].u32))
     LocalMemReadI32Imm,   // push(mem.readI32(locals[a].handle, b))
+    LocalMemReadI64,      // push(mem.readI64(locals[a].handle, locals[b].u32))
+    LocalMemReadI64Imm,   // push(mem.readI64(locals[a].handle, b))
+    LocalMemReadHandleImm,// push(mem.readHandle(locals[a].handle, b))
+    LocalMemReadU8,       // push(mem.readU8(locals[a].handle, locals[b].u32))
+    LocalMemWriteI32,     // mem.writeI32(locals[a].handle, locals[b>>16].u32, locals[b&0xFFFF].i32)
 
     Count_
 };

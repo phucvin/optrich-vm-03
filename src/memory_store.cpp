@@ -19,17 +19,23 @@ MemoryStore::~MemoryStore() {
         b.data = nullptr;
         b.size = 0;
     }
+    for (uint8_t* p : smallPool_) {
+        std::free(p);
+    }
+    smallPool_.clear();
 }
 
 MemoryStore::MemoryStore(MemoryStore&& other) noexcept
     : blocks_(std::move(other.blocks_)),
       freeList_(std::move(other.freeList_)),
+      smallPool_(std::move(other.smallPool_)),
       maxBlockSize_(other.maxBlockSize_),
       liveBlocks_(other.liveBlocks_),
       liveBytes_(other.liveBytes_) {
     other.blocks_.clear();
     other.blocks_.push_back(Block{nullptr, 0});
     other.freeList_.clear();
+    other.smallPool_.clear();
     other.liveBlocks_ = 0;
     other.liveBytes_  = 0;
 }
@@ -39,8 +45,12 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
         for (Block& b : blocks_) {
             std::free(b.data);
         }
+        for (uint8_t* p : smallPool_) {
+            std::free(p);
+        }
         blocks_       = std::move(other.blocks_);
         freeList_     = std::move(other.freeList_);
+        smallPool_    = std::move(other.smallPool_);
         maxBlockSize_ = other.maxBlockSize_;
         liveBlocks_   = other.liveBlocks_;
         liveBytes_    = other.liveBytes_;
@@ -48,6 +58,7 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
         other.blocks_.clear();
         other.blocks_.push_back(Block{nullptr, 0});
         other.freeList_.clear();
+        other.smallPool_.clear();
         other.liveBlocks_ = 0;
         other.liveBytes_  = 0;
     }
@@ -77,10 +88,20 @@ HandleId MemoryStore::alloc(uint32_t size) {
                         " exceeds max block size " + std::to_string(maxBlockSize_));
     }
 
-    // Allocate at least 1 byte so a live 0-byte block still has data != nullptr
-    // (distinguishing live 0-byte blocks from freed {nullptr, 0} slots).
-    const size_t allocBytes = size == 0 ? 1 : static_cast<size_t>(size);
-    uint8_t* ptr = static_cast<uint8_t*>(std::calloc(allocBytes, 1));
+    uint8_t* ptr = nullptr;
+    if (size <= kSmallBlockMax) {
+        if (!smallPool_.empty()) {
+            ptr = smallPool_.back();
+            smallPool_.pop_back();
+            if (size > 0) {
+                std::memset(ptr, 0, static_cast<size_t>(size));
+            }
+        } else {
+            ptr = static_cast<uint8_t*>(std::calloc(kSmallBlockMax, 1));
+        }
+    } else {
+        ptr = static_cast<uint8_t*>(std::calloc(static_cast<size_t>(size), 1));
+    }
     if (!ptr) {
         throw TrapError("memory trap: out of memory allocating " + std::to_string(size) + " bytes");
     }
@@ -113,7 +134,11 @@ void MemoryStore::free(HandleId id) {
         throw TrapError("memory trap: double-free on handle " + std::to_string(id));
     }
 
-    std::free(blk.data);
+    if (blk.size <= kSmallBlockMax && smallPool_.size() < kSmallPoolLimit) {
+        smallPool_.push_back(blk.data);
+    } else {
+        std::free(blk.data);
+    }
     liveBytes_ -= blk.size;
     --liveBlocks_;
     blk.data = nullptr;
@@ -135,17 +160,24 @@ HandleId MemoryStore::realloc(HandleId id, uint32_t newSize) {
     }
 
     const uint32_t oldSize = blk.size;
-    const size_t allocBytes = newSize == 0 ? 1 : static_cast<size_t>(newSize);
-    uint8_t* newPtr = static_cast<uint8_t*>(std::realloc(blk.data, allocBytes));
-    if (!newPtr) {
-        throw TrapError("memory trap: out of memory reallocating handle " + std::to_string(id) +
-                        " to " + std::to_string(newSize) + " bytes");
-    }
-
-    if (newSize > oldSize) {
-        std::memset(newPtr + oldSize, 0, static_cast<size_t>(newSize - oldSize));
-    } else if (newSize == 0) {
-        newPtr[0] = 0;
+    uint8_t* newPtr = blk.data;
+    if (oldSize <= kSmallBlockMax && newSize <= kSmallBlockMax) {
+        // Backing buffer is already kSmallBlockMax bytes; resize in place!
+        if (newSize > oldSize) {
+            std::memset(newPtr + oldSize, 0, static_cast<size_t>(newSize - oldSize));
+        }
+    } else {
+        const size_t allocBytes = newSize <= kSmallBlockMax ? kSmallBlockMax : static_cast<size_t>(newSize);
+        newPtr = static_cast<uint8_t*>(std::realloc(blk.data, allocBytes));
+        if (!newPtr) {
+            throw TrapError("memory trap: out of memory reallocating handle " + std::to_string(id) +
+                            " to " + std::to_string(newSize) + " bytes");
+        }
+        if (newSize > oldSize) {
+            std::memset(newPtr + oldSize, 0, static_cast<size_t>(newSize - oldSize));
+        } else if (newSize == 0) {
+            newPtr[0] = 0;
+        }
     }
 
     liveBytes_ = liveBytes_ - oldSize + newSize;

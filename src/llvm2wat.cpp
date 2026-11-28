@@ -21,6 +21,11 @@ void registerModuleExports(const LlvmModule& mod,
             importMap[fn.name] = moduleName;
         }
     }
+    for (const auto& al : mod.aliases) {
+        if (!al.isInternal) {
+            importMap[al.name] = moduleName;
+        }
+    }
 }
 
 namespace {
@@ -211,10 +216,21 @@ public:
     Llvm2WatCompiler(const LlvmModule& mod, const Llvm2WatOptions& opts)
         : mod_(mod), opts_(opts) {
         for (const auto& g : mod_.globals) globalSet_.insert(g.name);
+        for (const auto& a : mod_.aliases) aliasMap_[a.name] = a.target;
         for (const auto& f : mod_.functions) {
             funcMap_[f.name] = &f;
             if (!f.isDecl) definedFuncSet_.insert(f.name);
         }
+    }
+
+    std::string resolveAlias(const std::string& name) const {
+        std::string cur = name;
+        for (int depth = 0; depth < 16; ++depth) {
+            auto it = aliasMap_.find(cur);
+            if (it == aliasMap_.end()) break;
+            cur = it->second;
+        }
+        return cur;
     }
 
     std::string compile() {
@@ -340,6 +356,15 @@ public:
             out << fb;
         }
 
+        // 3g. Exported function aliases
+        for (const auto& al : mod_.aliases) {
+            if (al.isInternal) continue;
+            std::string target = resolveAlias(al.name);
+            if (definedFuncSet_.count(target)) {
+                out << "  (export \"" << al.name << "\" (func " << watFuncId(target) << "))\n";
+            }
+        }
+
         out << ")\n";
         return out.str();
     }
@@ -457,8 +482,8 @@ private:
 
     bool resolveConstPtrTarget(const LlvmConst& c, std::string& targetName, bool& isFunc, int32_t& addend) const {
         if (c.kind == LlvmConst::Kind::GlobalRef) {
-            targetName = c.strVal;
-            isFunc = (funcMap_.count(c.strVal) > 0 && globalSet_.count(c.strVal) == 0);
+            targetName = resolveAlias(c.strVal);
+            isFunc = (funcMap_.count(targetName) > 0 && globalSet_.count(targetName) == 0);
             addend = 0;
             return true;
         }
@@ -1090,7 +1115,7 @@ private:
                   const std::string& ind) {
         bool isDirect = (!inst.callee.isLocal && inst.callee.constant &&
                          inst.callee.constant->kind == LlvmConst::Kind::GlobalRef);
-        std::string directName = isDirect ? inst.callee.constant->strVal : "";
+        std::string directName = isDirect ? resolveAlias(inst.callee.constant->strVal) : "";
 
         // 1. No-op intrinsics
         if (isDirect && (directName.starts_with("llvm.assume") ||
@@ -2152,22 +2177,65 @@ private:
 
         std::fill(visited.begin(), visited.end(), 0);
         postOrder.clear();
-        auto dfs2 = [&](auto& self, uint32_t u) -> void {
+        auto inEnclosing = [&](uint32_t b, int32_t encHdr) -> bool {
+            return encHdr < 0 || loopBodies[static_cast<uint32_t>(encHdr)].count(b) > 0;
+        };
+        auto dfs2 = [&](auto& self, uint32_t u, int32_t encHdr) -> void {
             visited[u] = 1;
-            std::vector<uint32_t> sortedSuccs = succs[u];
-            // Visit lower loop-depth (exits) and cold blocks FIRST so they appear LAST in RPO.
-            std::stable_sort(sortedSuccs.begin(), sortedSuccs.end(), [&](uint32_t a, uint32_t b) {
-                if (loopDepth[a] != loopDepth[b]) return loopDepth[a] < loopDepth[b];
-                bool ca = isColdBlock(a), cb = isColdBlock(b);
-                if (ca != cb) return ca && !cb;
-                return false;
-            });
-            for (uint32_t v : sortedSuccs) {
-                if (!visited[v]) self(self, v);
+            if (loopBodies.count(u) && static_cast<int32_t>(u) != encHdr) {
+                const auto& myBody = loopBodies[u];
+                // Visit all exit targets of this loop (within encHdr) FIRST so they
+                // finish earlier in post-order and appear AFTER the entire loop in RPO.
+                std::vector<uint32_t> exits;
+                std::unordered_set<uint32_t> exitSeen;
+                for (uint32_t b : myBody) {
+                    for (uint32_t v : succs[b]) {
+                        if (!myBody.count(v) && inEnclosing(v, encHdr) && !visited[v] &&
+                            exitSeen.insert(v).second) {
+                            exits.push_back(v);
+                        }
+                    }
+                }
+                std::stable_sort(exits.begin(), exits.end(), [&](uint32_t a, uint32_t b) {
+                    bool ca = isColdBlock(a), cb = isColdBlock(b);
+                    if (ca != cb) return ca && !cb;
+                    return false;
+                });
+                for (uint32_t ex : exits) {
+                    if (!visited[ex]) self(self, ex, encHdr);
+                }
+                // Now traverse strictly inside this loop body
+                std::vector<uint32_t> innerSuccs;
+                for (uint32_t v : succs[u]) {
+                    if (myBody.count(v) && !visited[v]) innerSuccs.push_back(v);
+                }
+                std::stable_sort(innerSuccs.begin(), innerSuccs.end(), [&](uint32_t a, uint32_t b) {
+                    if (loopDepth[a] != loopDepth[b]) return loopDepth[a] < loopDepth[b];
+                    bool ca = isColdBlock(a), cb = isColdBlock(b);
+                    if (ca != cb) return ca && !cb;
+                    return false;
+                });
+                for (uint32_t v : innerSuccs) {
+                    if (!visited[v]) self(self, v, static_cast<int32_t>(u));
+                }
+            } else {
+                std::vector<uint32_t> sortedSuccs;
+                for (uint32_t v : succs[u]) {
+                    if (inEnclosing(v, encHdr)) sortedSuccs.push_back(v);
+                }
+                std::stable_sort(sortedSuccs.begin(), sortedSuccs.end(), [&](uint32_t a, uint32_t b) {
+                    if (loopDepth[a] != loopDepth[b]) return loopDepth[a] < loopDepth[b];
+                    bool ca = isColdBlock(a), cb = isColdBlock(b);
+                    if (ca != cb) return ca && !cb;
+                    return false;
+                });
+                for (uint32_t v : sortedSuccs) {
+                    if (!visited[v]) self(self, v, encHdr);
+                }
             }
             postOrder.push_back(u);
         };
-        dfs2(dfs2, 0);
+        dfs2(dfs2, 0, -1);
         order.assign(postOrder.rbegin(), postOrder.rend());
         M = order.size();
         pos.assign(N, -1);
@@ -2475,6 +2543,7 @@ private:
     const LlvmModule& mod_;
     const Llvm2WatOptions& opts_;
     std::unordered_set<std::string> globalSet_;
+    std::unordered_map<std::string, std::string> aliasMap_;
     std::unordered_set<std::string> definedFuncSet_;
     std::unordered_map<std::string, const LlvmFunction*> funcMap_;
 

@@ -44,6 +44,9 @@ $(BUILD_DIR)/test_llvm_rust_golden: tests/test_llvm_rust_golden.cpp $(CORE_OBJS)
 $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+$(BUILD_DIR)/bench_llvm2wat: benchmarks/bench_llvm2wat.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
 test-phase1: $(BUILD_DIR)/test_memory_store
 	./$(BUILD_DIR)/test_memory_store
 
@@ -99,6 +102,9 @@ examples: $(BUILD_DIR)/optrich
 
 bench: $(BUILD_DIR)/bench_vm
 	./$(BUILD_DIR)/bench_vm
+
+bench-llvm2wat: $(BUILD_DIR)/bench_llvm2wat
+	./$(BUILD_DIR)/bench_llvm2wat
 
 test-asan: | $(BUILD_DIR)
 	$(CXX) $(DEBUG_FLAGS) tests/test_memory_store.cpp src/memory_store.cpp -o $(BUILD_DIR)/test_memory_store_asan
