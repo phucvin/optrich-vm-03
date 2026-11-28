@@ -1,4 +1,5 @@
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 #include "optrich/compiler.hpp"
 
 #include <bit>
@@ -242,6 +243,12 @@ LinkedInstance& Runtime::instantiateWat(std::string_view name,
                                         std::string_view watSrc,
                                         CompileOptions opts) {
     return instantiate(name, compileWat(watSrc, opts));
+}
+
+LinkedInstance& Runtime::instantiateWasm(std::string_view name,
+                                         const std::vector<uint8_t>& wasmBytes,
+                                         CompileOptions opts) {
+    return instantiate(name, compileWasmBinary(wasmBytes, opts));
 }
 
 LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) {
@@ -519,7 +526,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_I32ReinterpretF32, &&L_I64ReinterpretF64, &&L_F32ReinterpretI32, &&L_F64ReinterpretI64,
         &&L_HandleToI32, &&L_HandleFromI32, &&L_FuncRefToI32, &&L_FuncRefFromI32,
 
-        &&L_MemAlloc, &&L_MemFree, &&L_MemRealloc, &&L_MemLen, &&L_MemIsNull, &&L_MemEq, &&L_MemData,
+        &&L_MemAlloc, &&L_MemFree, &&L_MemFrameAlloc, &&L_MemFrameFree, &&L_MemRealloc, &&L_MemLen, &&L_MemIsNull, &&L_MemEq, &&L_MemData,
         &&L_MemReadU8, &&L_MemReadI8, &&L_MemReadU16, &&L_MemReadI16,
         &&L_MemReadI32, &&L_MemReadI64, &&L_MemReadF32, &&L_MemReadF64,
         &&L_MemReadHandle, &&L_MemReadFunc,
@@ -951,8 +958,10 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(FuncRefFromI32)    { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
 
     // ---- Optrich Memory Lifecycle & Queries ----
-    CASE(MemAlloc)   { sp[-1].handle = mem.alloc(sp[-1].u32); DISPATCH(); }
-    CASE(MemFree)    { mem.free((--sp)->handle); DISPATCH(); }
+    CASE(MemAlloc)      { sp[-1].handle = mem.alloc(sp[-1].u32); DISPATCH(); }
+    CASE(MemFree)       { mem.free((--sp)->handle); DISPATCH(); }
+    CASE(MemFrameAlloc) { sp[-1].handle = mem.allocFrame(sp[-1].u32); DISPATCH(); }
+    CASE(MemFrameFree)  { mem.freeFrame((--sp)->handle); DISPATCH(); }
     CASE(MemRealloc) { --sp; sp[-1].handle = mem.realloc(sp[-1].handle, sp[0].u32); DISPATCH(); }
     CASE(MemLen)     { sp[-1].u32 = mem.byteLen(sp[-1].handle); DISPATCH(); }
     CASE(MemIsNull)  { sp[-1].i32 = (sp[-1].handle == kNullHandle) ? 1 : 0; DISPATCH(); }

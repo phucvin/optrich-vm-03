@@ -88,7 +88,7 @@
     (local $__t0 i64)
     (local $__t1 i64)
     (local $__t2 i32)
-    (local.set $__frame (mem.alloc (i32.const 48)))
+    (local.set $__frame (mem.frame_alloc (i32.const 48)))
     (block $__blk_14
       ;; start
       (local.set $v__33.0.i (i64.shl (local.get $v_n) (i64.const 2)))
@@ -208,7 +208,7 @@
       (mem.write_handle (local.get $v__0_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_10_0))
       (mem.write_i64 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 40)) (local.get $v_n))
       (mem.write_i32 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 48)) (i32.wrap_i64 (local.get $v_n)))
-      (mem.free (local.get $__frame))
+      (mem.frame_free (local.get $__frame))
       (return)
     )
     ;; bb6
@@ -413,7 +413,7 @@
     (local $__t0 i64)
     (local $__t1 i64)
     (local $__t2 i32)
-    (local.set $__frame (mem.alloc (i32.const 24)))
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_2
       ;; start
       (local.set $v_self1 (mem.read_i64 (local.get $v_self_0) (local.get $v_self_1)))
@@ -430,7 +430,7 @@
       (mem.write_i32 (local.get $v_self_0) (local.get $__t2) (local.get $v_v.0.i_1))
       (mem.write_handle (local.get $v_self_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_v.0.i_0))
       (mem.write_i64 (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0))
-      (mem.free (local.get $__frame))
+      (mem.frame_free (local.get $__frame))
       (return)
     )
     ;; bb18.i

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 namespace optrich {
@@ -31,6 +32,8 @@ public:
     // Lifecycle & queries
     HandleId alloc(uint32_t size);
     void     free(HandleId id);
+    HandleId allocFrame(uint32_t size);
+    void     freeFrame(HandleId id);
     HandleId realloc(HandleId id, uint32_t newSize);
     uint32_t byteLen(HandleId id) const;
     bool     isLive(HandleId id) const noexcept;
@@ -67,9 +70,10 @@ public:
     int32_t cmp(HandleId a, uint32_t aOff, HandleId b, uint32_t bOff, uint32_t len) const;
 
     // Diagnostics
-    size_t liveBlockCount() const noexcept { return liveBlocks_; }
-    size_t liveBytes() const noexcept      { return liveBytes_; }
-    size_t tableSize() const noexcept      { return blocks_.size(); }
+    size_t   liveBlockCount() const noexcept { return liveBlocks_; }
+    size_t   liveBytes() const noexcept      { return liveBytes_; }
+    size_t   tableSize() const noexcept      { return blocks_.size(); }
+    uint32_t frameArenaUsed() const noexcept { return frameArenaTop_; }
 
     // Fast inline checked accessors for the VM hot loop
     const Block& checkedBlock(HandleId id) const {
@@ -124,15 +128,29 @@ private:
     [[noreturn]] static void trapFreedHandle(HandleId id);
     [[noreturn]] static void trapOutOfBounds(HandleId id, uint32_t off, uint32_t len, uint32_t size);
 
-    static constexpr uint32_t kSmallBlockMax   = 256u;
-    static constexpr size_t   kSmallPoolLimit  = 64u;
+    static constexpr uint32_t kSmallBlockMax       = 256u;
+    static constexpr size_t   kSmallPoolLimit      = 64u;
+    static constexpr uint32_t kFrameArenaBytes     = 1024u * 1024u;
+    static constexpr uint32_t kFrameArenaMaxSingle = 64u * 1024u;
 
-    std::vector<Block>    blocks_;
-    std::vector<HandleId> freeList_;
-    std::vector<uint8_t*> smallPool_;
-    uint32_t              maxBlockSize_;
-    size_t                liveBlocks_ = 0;
-    size_t                liveBytes_  = 0;
+    struct FrameEntry {
+        HandleId id      = kNullHandle;
+        uint32_t prevTop = 0;
+        bool     freed   = false;
+    };
+
+    void releaseFrameEntry(HandleId id);
+
+    std::vector<Block>         blocks_;
+    std::vector<uint8_t>       blockIsFrame_;
+    std::vector<HandleId>      freeList_;
+    std::vector<uint8_t*>      smallPool_;
+    std::unique_ptr<uint8_t[]> frameArena_;
+    uint32_t                   frameArenaTop_ = 0;
+    std::vector<FrameEntry>    frameStack_;
+    uint32_t                   maxBlockSize_;
+    size_t                     liveBlocks_ = 0;
+    size_t                     liveBytes_  = 0;
 };
 
 } // namespace optrich

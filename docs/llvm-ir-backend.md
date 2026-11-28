@@ -438,14 +438,22 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
 * Mapped LLVM external declarations (`declare`) to Optrich `(import "<mod>" "<name>" ...)` (with automatic cross-module export→import resolution via `--link-ll` / `registerModuleExports`) and external `define`s to `(export ...)`.
 * Added `tests/test_llvm2wat.cpp` (`make test-llvm2wat`), compiling all **15 Rust `.ll` examples** (single-module `01`–`06`, multi-module `07`–`14`, and all 4 negative traps in `15`) directly through `llvm2wat` and verifying parity with every `.expected.txt`.
 
-### Milestone 4.6 — Additional Frontends (C, C++, Zig, TinyGo)
-* Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -fno-exceptions -emit-llvm`, `zig -femit-llvm-ir`, and *(stretch)* TinyGo (`-gc=leaking -scheduler=none`), including **Rust ↔ C zero-copy slice interop** (§6).
+### Milestone 4.6 — Additional Frontends (C, C++) & Cross-Language Interop *(Complete — C/C++/Rust)*
+* Added `"wasm-import-module"` / `"wasm-import-name"` attribute group parsing in `src/llvm_parser.cpp` & `src/llvm2wat.cpp` (supporting Clang `__attribute__((import_module(...), import_name(...)))`).
+* Added C++ `comdat`, `getelementptr ... inrange(...)`, and `operator new`/`delete` (`_Znwm`, `_Znam`, `_ZdlPv`, `_ZdlPvm`, `_ZdaPv`, `_ZdaPvm`) lowering.
+* Validated end-to-end native `(handle, i32)` builds in `examples/llvm_multilang/`:
+  * `01_rust_c_slice_interop`: Rust `Vec<i32>` ↔ C `scale_slice` / `dot_product` zero-copy interop (verified same handle ID across languages and 0 leaked blocks).
+  * `02_cpp_shapes_vtable`: C++ virtual methods and vtable relocations (`clang++ -fno-exceptions -fno-rtti`).
+  * `03_c_import_attrs`: Clang `import_module` / `import_name` attribute resolution.
+  * `04_log_analytics_stress`: 4-module Rust + C zero-copy log parser, PackBits RLE codec, FNV-1a hasher, and Rust `Vec::sort_unstable` analytics pipeline.
+* *(Zig & TinyGo deferred to [`docs/todo.md`](todo.md).)*
 
-### Milestone 4.7 — Optimization & Hardening
-* Upgrade CFG structurization from Stage A dispatcher to **Stackifier** for reducible loops/blocks (eliminating `$__bb` dispatch overhead).
-* Add `i128` lowering and remaining overflow/math intrinsics.
-* *(Optional)* Add a fast bump-allocated stack-frame arena in `MemoryStore` to avoid per-call `mem.alloc`/`mem.free` for hot functions with `alloca`s.
-* Benchmark compiled Rust/C workloads against hand-written Phase 3 WAT and `.guessed.wat` baselines.
+### Milestone 4.7 — Optimization, Arena & Wasm Binary Pipeline *(Complete — Core)*
+* Upgraded CFG structurization to **Stackifier** with loop-aware RPO (0 dispatch loops across the suite), plus constant folding, temp/copy elimination, and single-use inlining.
+* Added VM peephole superinstructions, `MemoryStore` small-block pool, and **LIFO stack-frame arena** (`mem.frame_alloc` / `mem.frame_free`, preserving full bounds/UAF/double-free safety).
+* Added **Optrich Wasm Binary Format (`.wasm`)** (`include/optrich/wasm_binary.hpp`, `src/wasm_binary.cpp`) using standard `\0asm` sections + `0x6E` (`handle`) valtype + `0xF0 <subop>` Optrich opcodes, `compileLlvmToWasm` / `compileLlvmToModule`, `llvm2wat --emit-wasm`, and automatic `.wat`/`.wasm`/`.ll` loading in `optrich`.
+* Added `benchmarks/bench_llvm2wat.cpp` (`make bench-llvm2wat`) comparing compiled output against hand-lowered `.guessed.wat` baselines.
+* *(Deferred items — `i128` full ops, SIMD scalarization, ASan/fuzzing, baseline JIT — tracked in [`docs/todo.md`](todo.md).)*
 
 ---
 

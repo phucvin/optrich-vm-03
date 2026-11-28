@@ -1,0 +1,7 @@
+mem.before: live_blocks=0
+rust.vec.ptr: h=1 off=0 len=20
+c.scale_slice.ptr: h=1 off=0 len=20
+rust.scaled_sum: 450
+c.dot_product: 1650
+mem.after: live_blocks=0
+return: 1650

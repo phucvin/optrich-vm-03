@@ -85,7 +85,7 @@
     (local $__t2 i32)
     (local $__t3 i64)
     (local $__t4 i32)
-    (local.set $__frame (mem.alloc (i32.const 24)))
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_37
       ;; start
       (local.set $v_n (mem.read_i64 (local.get $v_g_0) (i32.add (local.get $v_g_1) (i32.const 32))))
@@ -333,7 +333,7 @@
                       (if (i32.eqz (mem.is_null (local.get $v_self3.i.i.i.i.i_0))) (then (mem.free (local.get $v_self3.i.i.i.i.i_0))))
                     )
                     ;; _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VecjEECs5TgNTMDzp6S_3bfs.exit
-                    (mem.free (local.get $__frame))
+                    (mem.frame_free (local.get $__frame))
                     (return)
                   )
                   ;; panic2
@@ -380,7 +380,7 @@
     (local $__t0 i64)
     (local $__t1 i64)
     (local $__t2 i32)
-    (local.set $__frame (mem.alloc (i32.const 24)))
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_2
       ;; start
       (local.set $v_self1 (mem.read_i64 (local.get $v_self_0) (local.get $v_self_1)))
@@ -397,7 +397,7 @@
       (mem.write_i32 (local.get $v_self_0) (local.get $__t2) (local.get $v_v.0.i_1))
       (mem.write_handle (local.get $v_self_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_v.0.i_0))
       (mem.write_i64 (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0))
-      (mem.free (local.get $__frame))
+      (mem.frame_free (local.get $__frame))
       (return)
     )
     ;; bb18.i

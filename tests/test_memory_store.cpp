@@ -332,6 +332,56 @@ static void testBulkCopyFillCmp() {
     EXPECT_EQ(std::string(buf, 6), "012345");
 }
 
+static void testFrameArenaLifoAndSafety() {
+    MemoryStore mem;
+    EXPECT_EQ(mem.frameArenaUsed(), 0u);
+
+    // LIFO alloc/free reclaims arena back to 0
+    HandleId f1 = mem.allocFrame(24);
+    HandleId f2 = mem.allocFrame(40);
+    EXPECT_TRUE(mem.frameArenaUsed() >= 64u);
+    mem.writeI32(f1, 0, 12345);
+    mem.writeI32(f2, 36, 67890);
+    EXPECT_EQ(mem.readI32(f1, 0), 12345);
+    EXPECT_EQ(mem.readI32(f2, 36), 67890);
+    EXPECT_TRAP(mem.readI32(f2, 40)); // OOB on arena frame
+
+    mem.freeFrame(f2);
+    EXPECT_TRAP(mem.readI32(f2, 0));  // UAF on arena frame
+    EXPECT_TRAP(mem.freeFrame(f2));   // Double-free on arena frame
+    EXPECT_EQ(mem.readI32(f1, 0), 12345);
+
+    mem.freeFrame(f1);
+    EXPECT_EQ(mem.frameArenaUsed(), 0u);
+    EXPECT_EQ(mem.liveBlockCount(), 0u);
+
+    // Out-of-order free still reclaims once enclosing frame frees
+    HandleId a = mem.allocFrame(32);
+    HandleId b = mem.allocFrame(32);
+    mem.freeFrame(a);
+    EXPECT_TRAP(mem.readI32(a, 0));
+    mem.freeFrame(b);
+    EXPECT_EQ(mem.frameArenaUsed(), 0u);
+
+    // Realloc on a frame handle promotes to heap/pool and releases arena slot
+    HandleId r = mem.allocFrame(16);
+    mem.writeI32(r, 0, 4242);
+    r = mem.realloc(r, 64);
+    EXPECT_EQ(mem.frameArenaUsed(), 0u);
+    EXPECT_EQ(mem.byteLen(r), 64u);
+    EXPECT_EQ(mem.readI32(r, 0), 4242);
+    EXPECT_EQ(mem.readI32(r, 60), 0);
+    mem.free(r);
+    EXPECT_EQ(mem.liveBlockCount(), 0u);
+
+    // Oversized frame falls back cleanly to heap
+    HandleId big = mem.allocFrame(128u * 1024u);
+    EXPECT_EQ(mem.frameArenaUsed(), 0u);
+    EXPECT_EQ(mem.byteLen(big), 128u * 1024u);
+    mem.freeFrame(big);
+    EXPECT_EQ(mem.liveBlockCount(), 0u);
+}
+
 int main() {
     RUN_TEST(testAllocZeroInitAndTypedRW);
     RUN_TEST(testZeroSizeAlloc);
@@ -340,6 +390,7 @@ int main() {
     RUN_TEST(testDoubleFreeUseAfterFreeAndRecycling);
     RUN_TEST(testReallocPreservationAndGrowth);
     RUN_TEST(testBulkCopyFillCmp);
+    RUN_TEST(testFrameArenaLifoAndSafety);
 
     std::cout << "[Phase 1] All " << gPassed << " MemoryStore host-safety tests passed!\n";
     return 0;

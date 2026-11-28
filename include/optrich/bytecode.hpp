@@ -91,6 +91,8 @@ enum class Op : uint16_t {
     // Optrich flat-block memory ops
     MemAlloc,       // (size: i32) -> handle
     MemFree,        // (h: handle) -> ()
+    MemFrameAlloc,  // (size: i32) -> handle (LIFO stack-frame arena)
+    MemFrameFree,   // (h: handle) -> ()
     MemRealloc,     // (h: handle, new_size: i32) -> handle
     MemLen,         // (h: handle) -> i32
     MemIsNull,      // (h: handle) -> i32

@@ -1,0 +1,12 @@
+(module
+  (import "host" "trace_i32" (func $__host_trace_i32 (param handle i32 i32 i32)))
+  (import "mathlib" "fma_i32" (func $fn_my_fma (param i32 i32 i32) (result i32)))
+  (data $g_main.lbl "c.import_attr.fma\00")
+  (func $fn_main (export "main") (result i32)
+    (local $v_1 i32)
+    (local.set $v_1 (call $fn_my_fma (i32.const 7) (i32.const 8) (i32.const 9)))
+    (call $__host_trace_i32 (mem.data $g_main.lbl) (i32.const 0) (i32.const 17) (local.get $v_1))
+    (return (local.get $v_1))
+  )
+  (export "__main_void" (func $fn_main))
+)

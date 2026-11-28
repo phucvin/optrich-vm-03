@@ -69,6 +69,11 @@ public:
                                    std::string_view watSrc,
                                    CompileOptions opts = {});
 
+    // Decode and instantiate an Optrich Wasm binary (.wasm) module directly.
+    LinkedInstance& instantiateWasm(std::string_view name,
+                                    const std::vector<uint8_t>& wasmBytes,
+                                    CompileOptions opts = {});
+
     // Instantiate an already-compiled module under `name`.
     LinkedInstance& instantiate(std::string_view name, CompiledModule mod);
 

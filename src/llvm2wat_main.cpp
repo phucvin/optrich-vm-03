@@ -21,7 +21,8 @@ std::string readFileText(const std::string& path) {
 
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
-              << " <input.ll> [-o <output.wat>] [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n";
+              << " <input.ll> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
+              << " [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n";
 }
 
 } // namespace
@@ -34,6 +35,7 @@ int main(int argc, char** argv) {
 
     std::string inputPath;
     std::string outputPath;
+    bool emitWasm = false;
     optrich::Llvm2WatOptions opts;
 
     try {
@@ -41,6 +43,8 @@ int main(int argc, char** argv) {
             std::string arg = argv[i];
             if (arg == "-o" && i + 1 < argc) {
                 outputPath = argv[++i];
+            } else if (arg == "--emit-wasm" || arg == "-b") {
+                emitWasm = true;
             } else if (arg == "--import" && i + 1 < argc) {
                 std::string spec = argv[++i];
                 size_t eq = spec.find('=');
@@ -76,16 +80,34 @@ int main(int argc, char** argv) {
         }
 
         std::string ir = readFileText(inputPath);
-        std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+        if (!emitWasm && outputPath.ends_with(".wasm")) {
+            emitWasm = true;
+        }
 
-        if (outputPath.empty()) {
-            std::cout << wat;
-        } else {
-            std::ofstream out(outputPath);
-            if (!out) {
-                throw std::runtime_error("cannot open output file: " + outputPath);
+        if (emitWasm) {
+            std::vector<uint8_t> wasm = optrich::compileLlvmIrTextToWasm(ir, opts);
+            if (outputPath.empty()) {
+                std::cout.write(reinterpret_cast<const char*>(wasm.data()),
+                                static_cast<std::streamsize>(wasm.size()));
+            } else {
+                std::ofstream out(outputPath, std::ios::binary);
+                if (!out) {
+                    throw std::runtime_error("cannot open output file: " + outputPath);
+                }
+                out.write(reinterpret_cast<const char*>(wasm.data()),
+                          static_cast<std::streamsize>(wasm.size()));
             }
-            out << wat;
+        } else {
+            std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+            if (outputPath.empty()) {
+                std::cout << wat;
+            } else {
+                std::ofstream out(outputPath);
+                if (!out) {
+                    throw std::runtime_error("cannot open output file: " + outputPath);
+                }
+                out << wat;
+            }
         }
         return 0;
     } catch (const optrich::CompileError& e) {

@@ -19,7 +19,7 @@
     (local $v_11_1 i32)
     (local $__frame handle)
     (local $__t0 i32)
-    (local.set $__frame (mem.alloc (i32.const 8)))
+    (local.set $__frame (mem.frame_alloc (i32.const 8)))
     (block $__blk_8
       (block $__blk_7
         ;; start
@@ -77,7 +77,7 @@
         )
       )
       ;; bb15
-      (mem.free (local.get $__frame))
+      (mem.frame_free (local.get $__frame))
       (return)
     )
     ;; panic2

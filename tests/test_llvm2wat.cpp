@@ -34,6 +34,34 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
 }
 
 static int g_failures = 0;
+static bool g_regenWat = false;
+
+static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& wat) {
+    fs::path watPath = llPath;
+    watPath.replace_extension(".wat");
+    if (g_regenWat) {
+        bool needWrite = !fs::exists(watPath) || readText(watPath) != wat;
+        if (needWrite) {
+            std::ofstream out(watPath, std::ios::binary);
+            if (!out) throw std::runtime_error("cannot write " + watPath.string());
+            out << wat;
+            std::cout << "REGEN " << watPath.string() << "\n";
+        }
+        return;
+    }
+    if (!fs::exists(watPath)) {
+        std::cerr << "FAIL missing WAT snapshot: " << watPath.string()
+                  << " (run 'make regen-wat')\n";
+        ++g_failures;
+        return;
+    }
+    std::string onDisk = readText(watPath);
+    if (onDisk != wat) {
+        std::cerr << "FAIL stale WAT snapshot: " << watPath.string()
+                  << " differs from current llvm2wat output (run 'make regen-wat')\n";
+        ++g_failures;
+    }
+}
 
 // Normalizes runtime-assigned handle IDs (h=N -> h#<order>) and baseline live_blocks
 // (live_blocks=N -> live_blocks+<delta from first>) so we strictly verify:
@@ -88,30 +116,37 @@ static void runSingleLl(const fs::path& llPath) {
     if (!fs::exists(expPath)) return;
 
     std::string expected = readText(expPath);
-    std::string wat = compileLlvmIrTextToWat(readText(llPath));
+    std::string irText = readText(llPath);
+    std::string wat = compileLlvmIrTextToWat(irText);
+    checkOrRegenWatSnapshot(llPath, wat);
 
-    std::ostringstream out;
-    Runtime rt;
-    rt.registerDefaultHostFuncs(out);
-    rt.registerTraceHostFuncs(out);
+    for (bool useWasmBin : {false, true}) {
+        std::ostringstream out;
+        Runtime rt;
+        rt.registerDefaultHostFuncs(out);
+        rt.registerTraceHostFuncs(out);
 
-    auto& inst = rt.instantiateWat("__main__", wat);
-    auto res = inst.invoke("main");
-    out << "return:";
-    for (const auto& tv : res) {
-        out << " ";
-        formatTypedValue(out, tv);
+        LinkedInstance& inst = useWasmBin
+            ? rt.instantiate("__main__", compileLlvmIrTextToModule(irText))
+            : rt.instantiateWat("__main__", wat);
+        auto res = inst.invoke("main");
+        out << "return:";
+        for (const auto& tv : res) {
+            out << " ";
+            formatTypedValue(out, tv);
+        }
+        out << "\n";
+
+        std::string actual = out.str();
+        if (normalizeGolden(actual) != normalizeGolden(expected)) {
+            std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << llPath
+                      << ":\n--- expected ---\n" << expected
+                      << "--- actual ---\n" << actual;
+            ++g_failures;
+            return;
+        }
     }
-    out << "\n";
-
-    std::string actual = out.str();
-    if (normalizeGolden(actual) != normalizeGolden(expected)) {
-        std::cerr << "FAIL llvm2wat " << llPath << ":\n--- expected ---\n" << expected
-                  << "--- actual ---\n" << actual;
-        ++g_failures;
-        return;
-    }
-    std::cout << "PASS llvm2wat " << llPath.string() << "\n";
+    std::cout << "PASS llvm2wat (wat + wasm-bin) " << llPath.string() << "\n";
 }
 
 static void runMultiLl(const fs::path& dir) {
@@ -153,31 +188,53 @@ static void runMultiLl(const fs::path& dir) {
         deps.push_back(ModEntry{modName, llPath, std::move(parsed)});
     }
 
-    // Compile and instantiate each dependency in link order
+    // Verify both WAT text (and checked-in .wat snapshots) and Optrich Wasm binary pipelines
+    LlvmModule mainMod = parseLlvmIr(readText(dir / "main.ll"));
+    std::vector<std::string> depWats;
+    depWats.reserve(deps.size());
     for (const auto& dep : deps) {
-        std::string wat = compileLlvmToWat(dep.mod, opts);
-        rt.instantiateWat(dep.name, wat);
+        std::string dw = compileLlvmToWat(dep.mod, opts);
+        checkOrRegenWatSnapshot(dep.llPath, dw);
+        depWats.push_back(std::move(dw));
     }
+    std::string mainWat = compileLlvmToWat(mainMod, opts);
+    checkOrRegenWatSnapshot(dir / "main.ll", mainWat);
 
-    // Compile and run main.ll
-    std::string mainWat = compileLlvmIrTextToWat(readText(dir / "main.ll"), opts);
-    auto& mainInst = rt.instantiateWat("__main__", mainWat);
-    auto res = mainInst.invoke("main");
-    out << "return:";
-    for (const auto& tv : res) {
-        out << " ";
-        formatTypedValue(out, tv);
-    }
-    out << "\n";
+    for (bool useWasmBin : {false, true}) {
+        std::ostringstream out;
+        Runtime rt;
+        rt.registerDefaultHostFuncs(out);
+        rt.registerTraceHostFuncs(out);
 
-    std::string actual = out.str();
-    if (normalizeGolden(actual) != normalizeGolden(expected)) {
-        std::cerr << "FAIL llvm2wat " << dir << ":\n--- expected ---\n" << expected
-                  << "--- actual ---\n" << actual;
-        ++g_failures;
-        return;
+        for (size_t i = 0; i < deps.size(); ++i) {
+            if (useWasmBin) {
+                rt.instantiate(deps[i].name, compileLlvmToModule(deps[i].mod, opts));
+            } else {
+                rt.instantiateWat(deps[i].name, depWats[i]);
+            }
+        }
+
+        auto& mainInst = useWasmBin
+            ? rt.instantiate("__main__", compileLlvmToModule(mainMod, opts))
+            : rt.instantiateWat("__main__", mainWat);
+        auto res = mainInst.invoke("main");
+        out << "return:";
+        for (const auto& tv : res) {
+            out << " ";
+            formatTypedValue(out, tv);
+        }
+        out << "\n";
+
+        std::string actual = out.str();
+        if (normalizeGolden(actual) != normalizeGolden(expected)) {
+            std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << dir
+                      << ":\n--- expected ---\n" << expected
+                      << "--- actual ---\n" << actual;
+            ++g_failures;
+            return;
+        }
     }
-    std::cout << "PASS llvm2wat " << dir.string() << "\n";
+    std::cout << "PASS llvm2wat (wat + wasm-bin) " << dir.string() << "\n";
 }
 
 static void runTrapSuite(const fs::path& dir) {
@@ -185,6 +242,7 @@ static void runTrapSuite(const fs::path& dir) {
     if (!fs::exists(trapsLl)) return;
 
     std::string wat = compileLlvmIrTextToWat(readText(trapsLl));
+    checkOrRegenWatSnapshot(trapsLl, wat);
 
     struct TrapCase {
         const char* fnName;
@@ -228,13 +286,8 @@ static void runTrapSuite(const fs::path& dir) {
     }
 }
 
-int main() {
-    fs::path root = "examples/llvm_rust";
-    if (!fs::exists(root)) {
-        std::cerr << "Missing examples/llvm_rust directory\n";
-        return 1;
-    }
-
+static void runSuiteRoot(const fs::path& root) {
+    if (!fs::exists(root)) return;
     std::vector<fs::path> entries;
     for (const auto& e : fs::directory_iterator(root)) {
         entries.push_back(e.path());
@@ -249,8 +302,32 @@ int main() {
                 runMultiLl(p);
             } else if (fs::exists(p / "traps.ll")) {
                 runTrapSuite(p);
+            } else {
+                std::vector<fs::path> sub;
+                for (const auto& se : fs::directory_iterator(p)) sub.push_back(se.path());
+                std::sort(sub.begin(), sub.end());
+                for (const auto& sp : sub) {
+                    if (fs::is_regular_file(sp) && sp.filename().string().ends_with(".ll")) {
+                        runSingleLl(sp);
+                    }
+                }
             }
         }
     }
+}
+
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "--regen") {
+            g_regenWat = true;
+        }
+    }
+    if (!fs::exists("examples/llvm_rust")) {
+        std::cerr << "Missing examples/llvm_rust directory\n";
+        return 1;
+    }
+
+    runSuiteRoot("examples/llvm_rust");
+    runSuiteRoot("examples/llvm_multilang");
     return g_failures == 0 ? 0 : 1;
 }

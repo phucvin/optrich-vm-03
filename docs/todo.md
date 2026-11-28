@@ -1,0 +1,27 @@
+# Optrich VM 03 — TODO & Later Items
+
+This document tracks deferred work and future enhancements beyond the completed Phase 1–4 core.
+
+---
+
+## Later / Deferred
+
+### 1. LLVM IR Coverage Gaps
+* **Full `i128` arithmetic, comparison, and shift ops:** `flattenType` currently maps `i128` to `(i64, i64)`, but full 128-bit add/sub/mul/div/rem/shift/icmp lowering is deferred (needed when Rust code pulls in `core::fmt` or heavy 128-bit math).
+* **Remaining overflow & math intrinsics:** Cover less-common `llvm.*.with.overflow` variants, `llvm.usub.sat` / `llvm.uadd.sat`, and additional libm intrinsics as real crates encounter them.
+* **Small SIMD vector scalarization (`<2 x i32>`, `<4 x i32>`, `<2 x i64>`, etc.):** Lex, parse, and scalarize fixed-width LLVM vector types and `insertelement`/`extractelement`/`shufflevector` so `-O2`/`-O3` auto-vectorized IR compiles without passing `-fno-vectorize -fno-slp-vectorize`.
+* **Rust `liballoc` slow-path helpers:** Provide builtin/stub lowering or `rlib` linking for pre-monomorphized `alloc::raw_vec::RawVecInner::grow_one` / `finish_grow` so arbitrary `Vec::push` growth in standalone `--crate-type=lib` Rust crates links without pre-sizing.
+
+### 2. Additional Language Frontends
+* **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `mem.alloc`/`mem.free`, plus Zig ↔ Rust/C zero-copy slice interop.
+* **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of 64-bit TinyGo LLVM IR lowering.
+
+### 3. Binary Pipeline Optimization
+* **Direct `LlvmModule` → Optrich `.wasm` binary emitter:** Currently `compileLlvmToWasm` lowers `LlvmModule` → WAT → `.wasm` binary (and `optrich` loads `.wasm` directly into `CompiledModule` without WAT parsing at runtime). Emitting the `.wasm` binary sections directly from `Llvm2WatCompiler` will eliminate the intermediate WAT string formatting/parsing step during AOT compilation as well.
+
+### 4. Hardening & Fuzzing
+* **ASan + UBSan full-suite pass (`make test-asan`):** Extend `test-asan` to cover `test_llvm_rust_golden`, `test_llvm2wat`, and `wasm_binary` encoder/decoder tests.
+* **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
+
+### 5. Performance / Post-Phase 4
+* **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.

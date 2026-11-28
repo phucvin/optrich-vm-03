@@ -173,7 +173,7 @@
     (local $__t2 i64)
     (local $__t3 i64)
     (local $__t4 i32)
-    (local.set $__frame (mem.alloc (i32.const 24)))
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_3
       (block $__blk_2
         ;; start
@@ -209,7 +209,7 @@
     (local.set $v_2_1 (i64.const 0))
     (local.set $v_3_0 (local.get $v_2_0))
     (local.set $v_3_1 (local.get $v__0.sroa.5.0))
-    (mem.free (local.get $__frame))
+    (mem.frame_free (local.get $__frame))
     (return (local.get $v_3_0) (local.get $v_3_1))
   )
   (func $fn_main (export "main") (result i32)
@@ -251,7 +251,7 @@
     (local $v_self1.i.i.i.i.i i64)
     (local $__frame handle)
     (local $__t0 i32)
-    (local.set $__frame (mem.alloc (i32.const 24)))
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_15
       ;; start
       (call $__host_trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
@@ -371,7 +371,7 @@
         (if (i32.eqz (mem.is_null (local.get $v_9_0))) (then (mem.free (local.get $v_9_0))))
         (call $__host_trace_mem_stats (mem.data $g_alloc_25af73d3f3a2c063e4198c455eb7f33d) (i32.const 0) (i32.const 5))
         (local.set $__t0 (i32.add (local.get $v__5.0.i.i.5) (local.get $v_list_sum)))
-        (mem.free (local.get $__frame))
+        (mem.frame_free (local.get $__frame))
         (return (local.get $__t0))
       )
       ;; bb20

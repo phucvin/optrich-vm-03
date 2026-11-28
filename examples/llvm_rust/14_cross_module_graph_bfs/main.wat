@@ -18,7 +18,7 @@
     (local $v_self1.i.i.i.i.i i64)
     (local $__frame handle)
     (local $__t0 i32)
-    (local.set $__frame (mem.alloc (i32.const 64)))
+    (local.set $__frame (mem.frame_alloc (i32.const 64)))
     (block $__blk_8
       ;; start
       (call $__host_trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
@@ -50,7 +50,7 @@
           ;; _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8Gf1O6snxx_4main.exit
           (call $__host_trace_mem_stats (mem.data $g_alloc_89e2f04d8a8ff53d9abdd48cf42b18d0) (i32.const 0) (i32.const 10))
           (local.set $__t0 (i32.add (i32.add (local.get $v_d3) (local.get $v_d0)) (local.get $v_d4)))
-          (mem.free (local.get $__frame))
+          (mem.frame_free (local.get $__frame))
           (return (local.get $__t0))
         )
         ;; panic2

@@ -1,5 +1,8 @@
 #include "optrich/compiler.hpp"
+#include "optrich/llvm2wat.hpp"
+#include "optrich/llvm_parser.hpp"
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -11,14 +14,31 @@
 
 using namespace optrich;
 
-static std::string readTextFile(const std::string& path) {
-    std::ifstream in(path);
+static std::string readRawFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
     if (!in) {
         throw std::runtime_error("cannot open file '" + path + "'");
     }
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
+}
+
+static LinkedInstance& instantiateAuto(Runtime& rt,
+                                       const std::string& name,
+                                       const std::string& path,
+                                       Llvm2WatOptions& llvmOpts) {
+    std::string raw = readRawFile(path);
+    if (isWasmBinary(raw)) {
+        std::vector<uint8_t> bytes(raw.begin(), raw.end());
+        return rt.instantiateWasm(name, bytes);
+    }
+    if (path.ends_with(".ll")) {
+        LlvmModule mod = parseLlvmIr(raw);
+        registerModuleExports(mod, name, llvmOpts.importMap);
+        return rt.instantiate(name, compileLlvmToModule(mod, llvmOpts));
+    }
+    return rt.instantiateWat(name, raw);
 }
 
 static void printTypedValue(const TypedValue& tv) {
@@ -82,12 +102,14 @@ int main(int argc, char** argv) {
     try {
         Runtime rt;
         rt.registerDefaultHostFuncs(std::cout);
+	rt.registerTraceHostFuncs(std::cout);
 
+        Llvm2WatOptions llvmOpts;
         for (const auto& [name, path] : linkedMods) {
-            rt.instantiateWat(name, readTextFile(path));
+            instantiateAuto(rt, name, path, llvmOpts);
         }
 
-        LinkedInstance& mainInst = rt.instantiateWat("__main__", readTextFile(mainPath));
+        LinkedInstance& mainInst = instantiateAuto(rt, "__main__", mainPath, llvmOpts);
         const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);

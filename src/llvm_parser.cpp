@@ -409,6 +409,13 @@ public:
                 checkIdent("module") || checkIdent("comdat") ||
                 checkIdent("attributes") || check(TokKind::MetaId)) {
                 parseTopLevelMisc();
+            } else if (check(TokKind::Ident) && !cur().text.empty() && cur().text[0] == '$' &&
+                       cur(1).kind == TokKind::Equals) {
+                // Top-level comdat definition: $name = comdat any|exactmatch|largest|nodeduplicate|samesize
+                advance(); // $name
+                advance(); // '='
+                expectIdent("comdat");
+                advance(); // selection kind
             } else if (check(TokKind::LocalId)) {
                 parseNamedType();
             } else if (check(TokKind::GlobalId)) {
@@ -419,6 +426,22 @@ public:
                 parseFunction(false);
             } else {
                 error("unexpected top-level token '" + cur().text + "'");
+            }
+        }
+        // Resolve attribute groups (#N) onto function importModule / importName
+        for (size_t i = 0; i < mod_.functions.size(); ++i) {
+            auto& fn = mod_.functions[i];
+            if (i < fnAttrGroups_.size()) {
+                for (const auto& grp : fnAttrGroups_[i]) {
+                    if (fn.importModule.empty()) {
+                        auto it = attrGroupImportMod_.find(grp);
+                        if (it != attrGroupImportMod_.end()) fn.importModule = it->second;
+                    }
+                    if (fn.importName.empty()) {
+                        auto it = attrGroupImportName_.find(grp);
+                        if (it != attrGroupImportName_.end()) fn.importName = it->second;
+                    }
+                }
             }
         }
         return std::move(mod_);
@@ -499,9 +522,29 @@ private:
             return;
         }
         if (matchIdent("attributes")) {
+            std::string grpId = cur().text;
             expect(TokKind::AttrGroup, "#N");
             expect(TokKind::Equals, "'='");
-            skipBalanced(TokKind::LBrace, TokKind::RBrace);
+            expect(TokKind::LBrace, "'{'");
+            int depth = 1;
+            while (!check(TokKind::Eof) && depth > 0) {
+                if (check(TokKind::LBrace)) {
+                    ++depth;
+                    advance();
+                } else if (check(TokKind::RBrace)) {
+                    --depth;
+                    advance();
+                } else if (depth == 1 && check(TokKind::String) && cur(1).kind == TokKind::Equals &&
+                           cur(2).kind == TokKind::String) {
+                    std::string k = advance().text;
+                    advance(); // '='
+                    std::string v = advance().text;
+                    if (k == "wasm-import-module") attrGroupImportMod_[grpId] = v;
+                    else if (k == "wasm-import-name") attrGroupImportName_[grpId] = v;
+                } else {
+                    advance();
+                }
+            }
             return;
         }
         if (check(TokKind::MetaId)) {
@@ -559,9 +602,10 @@ private:
         return kAttrs.count(s) > 0;
     }
 
-    void skipAttributes() {
+    void skipAttributes(std::vector<std::string>* outGroups = nullptr) {
         while (true) {
             if (check(TokKind::AttrGroup)) {
+                if (outGroups) outGroups->push_back(cur().text);
                 advance();
                 continue;
             }
@@ -845,7 +889,14 @@ private:
             return c;
         }
         if (matchIdent("getelementptr")) {
-            while (matchIdent("inbounds") || matchIdent("nuw") || matchIdent("nusw")) {}
+            while (true) {
+                if (matchIdent("inbounds") || matchIdent("nuw") || matchIdent("nusw")) continue;
+                if (matchIdent("inrange")) {
+                    if (check(TokKind::LParen)) skipBalanced(TokKind::LParen, TokKind::RParen);
+                    continue;
+                }
+                break;
+            }
             expect(TokKind::LParen, "'('");
             c->kind = LlvmConst::Kind::ConstGep;
             c->gepBaseType = parseType();
@@ -900,6 +951,7 @@ private:
         advance(); // define / declare
         LlvmFunction fn;
         fn.isDecl = isDecl;
+        std::vector<std::string> curFnAttrGroups;
 
         // Skip linkage / visibility / calling conv / return attributes before return type
         while (true) {
@@ -971,9 +1023,18 @@ private:
             } else if (check(TokKind::MetaId)) {
                 advance();
                 if (check(TokKind::MetaId)) advance();
-            } else if (check(TokKind::AttrGroup) || check(TokKind::String) ||
+            } else if (check(TokKind::AttrGroup)) {
+                curFnAttrGroups.push_back(advance().text);
+            } else if (check(TokKind::String) && cur(1).kind == TokKind::Equals &&
+                       cur(2).kind == TokKind::String) {
+                std::string k = advance().text;
+                advance(); // '='
+                std::string v = advance().text;
+                if (k == "wasm-import-module") fn.importModule = v;
+                else if (k == "wasm-import-name") fn.importName = v;
+            } else if (check(TokKind::String) ||
                        (check(TokKind::Ident) && isAttrKeyword(cur().text))) {
-                skipAttributes();
+                skipAttributes(&curFnAttrGroups);
             } else {
                 break;
             }
@@ -1001,6 +1062,7 @@ private:
             expect(TokKind::RBrace, "'}'");
         }
 
+        fnAttrGroups_.push_back(std::move(curFnAttrGroups));
         mod_.functions.push_back(std::move(fn));
     }
 
@@ -1357,6 +1419,9 @@ private:
     std::vector<Token> toks_;
     size_t pos_ = 0;
     LlvmModule mod_;
+    std::vector<std::vector<std::string>> fnAttrGroups_;
+    std::unordered_map<std::string, std::string> attrGroupImportMod_;
+    std::unordered_map<std::string, std::string> attrGroupImportName_;
 };
 
 } // namespace

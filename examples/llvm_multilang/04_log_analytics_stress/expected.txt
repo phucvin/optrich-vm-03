@@ -1,0 +1,14 @@
+mem.before: live_blocks=0
+raw.len: 7822
+comp.len: 7548
+roundtrip.ok: 1
+decomp.buf: h=1 off=0 len=7822
+rec0.path: h=1 off=48 len=7822
+summary.total: 128
+summary.api: 64
+summary.errors: 25
+summary.p95_us: 3935
+summary.bytes: 548672
+summary.path_hash: -785154848
+mem.after: live_blocks=0
+return: 217

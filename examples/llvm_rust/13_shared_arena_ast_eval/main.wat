@@ -15,7 +15,7 @@
     (local $v_self3.i.i.i.i.i.i_0 handle)
     (local $v_self3.i.i.i.i.i.i_1 i32)
     (local $__frame handle)
-    (local.set $__frame (mem.alloc (i32.const 32)))
+    (local.set $__frame (mem.frame_alloc (i32.const 32)))
     (block $__blk_2
       ;; start
       (call $__host_trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
@@ -34,7 +34,7 @@
     )
     ;; _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueNtCscIkwAuONPWh_5arena5ArenaECsl8Gf1O6snxx_4main.exit
     (call $__host_trace_mem_stats (mem.data $g_alloc_89e2f04d8a8ff53d9abdd48cf42b18d0) (i32.const 0) (i32.const 10))
-    (mem.free (local.get $__frame))
+    (mem.frame_free (local.get $__frame))
     (return (local.get $v_res))
   )
 )

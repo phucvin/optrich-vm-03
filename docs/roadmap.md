@@ -36,15 +36,15 @@
 
 ---
 
-## Phase 4: LLVM IR → Optrich WAT Backend *(Primary Multi-Language Solution — Option 1)*
-*Compile normal, unmodified C, C++, Rust, Zig, and TinyGo directly to native per-allocation `(handle, i32)` Optrich WAT so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
+## Phase 4: LLVM IR → Optrich WAT / Wasm Binary Backend *(Complete — Core)*
+*Compile normal, unmodified C, C++, and Rust directly to native per-allocation `(handle, i32)` Optrich WAT or Optrich `.wasm` binary so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
 
 * **Design & Implementation Plan:** see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) (Milestones 4.1–4.7).
-* **Pre-Implementation Golden-Test Workflow (15 Rust Examples):** Before building `llvm2wat`, validate the lowering spec on **15 real `rustc --emit=llvm-ir` (`.ll`) → `.guessed.wat` → VM golden-test examples** (including a **Disjoint Set library** used by `main` and 7 more multi-module shared-memory composition examples).
-* **VM Support:** Add zero-cost `handle.to_i32` / `handle.from_i32` and `funcref.to_i32` / `funcref.from_i32` opcodes (plus saturating float-to-int `trunc_sat`) so `ptrtoint` / `inttoptr` and opaque `ptr` function pointers pack cleanly into 64-bit `(handle << 32) | offset` while remaining 100% host-safe.
-* **LLVM IR Lowering:** Lower opaque `ptr` → `(handle, i32)` (8-byte little-endian `[off, handle]` in memory), `alloca` → per-function frame blocks, `getelementptr` → offset arithmetic, `load`/`store` → `mem.read_*`/`write_*`, `llvm.memcpy`/`memset` → `mem.copy`/`fill`, globals/vtables → `(data ...)` + `(start $__optrich_init)` relocations, and indirect calls → `funcref` + `call_ref` (following [`docs/c-lowering.md`](c-lowering.md)).
-* **Multi-Language Native Suite:** Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -emit-llvm`, `rustc --emit=llvm-ir`, `zig -femit-llvm-ir`, and TinyGo.
-* *(Future)* Stackifier CFG structurization, optional scoped/frame arena allocator for faster `alloca` stack frames, and optional JIT backend.
+* **Golden-Test Workflow (15 Rust Examples + C/C++ Interop + 4-Module Stress App):** Validated on 15 real `rustc --emit=llvm-ir` examples, C/C++ (`clang`/`clang++`) zero-copy Rust ↔ C slice interop, C++ vtables, `"wasm-import-module"` / `"wasm-import-name"` attributes, and a 4-module Rust + C zero-copy log analytics & RLE compression stress test.
+* **VM & Memory Additions:** Added `handle.to_i32`/`from_i32`, `funcref.to_i32`/`from_i32`, saturating `trunc_sat`, small-block pool, LIFO stack-frame arena (`mem.frame_alloc`/`mem.frame_free`), and peephole superinstructions.
+* **Optrich Wasm Binary Format (`0xF0` prefix):** Added standard `\0asm` binary encoder/decoder (`include/optrich/wasm_binary.hpp`, `src/wasm_binary.cpp`) so `llvm2wat --emit-wasm` and `compileLlvmToModule` compile directly to `CompiledModule` without WAT text round-tripping at runtime.
+* **Stackifier CFG Structurization:** Loop-aware RPO Stackifier lowers reducible CFGs with 0 dispatch loops across the test suite.
+* **Deferred / Later:** See [`docs/todo.md`](todo.md) (`i128` full ops, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
 
 ---
 

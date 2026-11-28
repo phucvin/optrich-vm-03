@@ -17,22 +17,24 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
 * [Native C-ABI & `(handle, i32)` Lowering](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition (target ABI for Option 1 / LLVM IR).
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: LLVM IR → Optrich WAT (Phase 4) and archived alternatives.
-* [LLVM IR → Optrich WAT Backend](docs/llvm-ir-backend.md) — Phase 4 design & phased implementation plan: opaque `ptr` unification, 64-bit `(handle << 32) | off` packing, CFG structurization, static relocations, and multi-language validation.
+* [LLVM IR → Optrich WAT Backend](docs/llvm-ir-backend.md) — Phase 4 design & implementation: opaque `ptr` unification, 64-bit `(handle << 32) | off` packing, Stackifier CFG lowering, static relocations, Optrich Wasm binary format (`0xF0` opcodes), and multi-language validation.
 * [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native `(handle, i32)` LLVM IR lowering).
-* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the LLVM IR → Optrich WAT backend (Phase 4).
-* [Examples](examples/README.md) — Runnable `.wat` examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
+* [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the LLVM IR backend (Phase 4).
+* [TODO & Deferred Work](docs/todo.md) — Deferred / later items (`i128`, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
+* [Examples](examples/README.md) — Runnable `.wat`, `.ll`, and multi-language examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test
 
 ```bash
-make all        # builds ./build/optrich CLI
-make test       # runs Phase 1, 2, & 3 unit tests + golden example verification
-make examples   # verifies all single-module & multi-module examples against expected outputs
-make bench      # runs VM micro-benchmarks
+make all           # builds ./build/optrich (runs .wat, .wasm, .ll) and ./build/llvm2wat
+make test          # runs Phase 1–4 unit tests, 15 Rust + C/C++ golden suites (WAT + Wasm binary), and examples
+make examples      # verifies all single-module & multi-module .wat examples against expected outputs
+make bench         # runs VM micro-benchmarks
+make bench-llvm2wat # benchmarks llvm2wat output against hand-lowered .guessed.wat baselines
 ```
 
 > **Note on Sanitizers:** Sanitizer builds (`make test-asan`) are intentionally skipped during active prototype phases because compiling the computed-goto interpreter loops with `-fsanitize=address,undefined` is very slow. Use `make test` for day-to-day verification; run `make test-asan` only when explicitly hardening.
 
 ## Status
 
-**Phase 1, Phase 2 & Phase 3 Complete** — Flat manual-free `MemoryStore`, WAT parser/validator/peephole compiler, computed-goto VM, unified multi-module `Runtime` + `Linker` with zero-copy shared memory and cross-module `call_ref`, golden examples, and benchmarks are implemented and passing. Next up: **Phase 4 — LLVM IR → Optrich WAT Backend**.
+**Phases 1–4 Complete** — Flat manual-free `MemoryStore` (with small-block pool and LIFO stack-frame arena `mem.frame_alloc`/`mem.frame_free`), WAT parser/validator/peephole compiler, Optrich Wasm binary format (`.wasm` with `0xF0` extension opcodes), computed-goto VM, unified multi-module `Runtime` + `Linker`, and the self-contained C++20 `llvm2wat` backend (Stackifier + loop-aware RPO, 15 Rust examples + C/C++ interop + 4-module Rust+C log analytics stress test) are implemented and passing. See [docs/todo.md](docs/todo.md) for deferred / future items.

@@ -240,6 +240,8 @@ struct LlvmFunction {
     std::string name;  // without '@'
     bool isDecl = false;
     bool isInternal = false;  // internal or private linkage
+    std::string importModule; // from "wasm-import-module" attribute if present
+    std::string importName;   // from "wasm-import-name" attribute if present
     LlvmTypePtr retType;
     std::vector<LlvmParam> params;
     std::vector<LlvmBasicBlock> blocks;

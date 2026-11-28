@@ -1,6 +1,7 @@
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
 #include "optrich/types.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -169,7 +170,9 @@ bool isHostTraceName(std::string_view name) {
 
 bool isBuiltinAllocator(std::string_view name) {
     if (name == "malloc" || name == "calloc" || name == "realloc" || name == "free" ||
-        name == "memcmp" || name == "optrich_alloc" || name == "optrich_free") {
+        name == "memcmp" || name == "optrich_alloc" || name == "optrich_free" ||
+        name == "_Znwm" || name == "_Znam" ||
+        name == "_ZdlPv" || name == "_ZdlPvm" || name == "_ZdaPv" || name == "_ZdaPvm") {
         return true;
     }
     if (name.find("___rust_alloc_zeroed") != std::string_view::npos ||
@@ -186,7 +189,8 @@ bool isPanicHelper(std::string_view name) {
     return name.find("9panicking") != std::string_view::npos ||
            name.find("16slice_index_fail") != std::string_view::npos ||
            name.find("18handle_alloc_error") != std::string_view::npos ||
-           name.find("12handle_error") != std::string_view::npos;
+           name.find("12handle_error") != std::string_view::npos ||
+           name.find("panic_on_ord_violation") != std::string_view::npos;
 }
 
 bool isIgnoredDecl(std::string_view name) {
@@ -306,10 +310,15 @@ public:
             if (!referencedDecls_.count(fn.name)) continue;
 
             std::string impMod = opts_.defaultImportModule;
-            auto it = opts_.importMap.find(fn.name);
-            if (it != opts_.importMap.end()) impMod = it->second;
+            if (!fn.importModule.empty()) {
+                impMod = fn.importModule;
+            } else {
+                auto it = opts_.importMap.find(fn.name);
+                if (it != opts_.importMap.end()) impMod = it->second;
+            }
+            std::string impField = fn.importName.empty() ? fn.name : fn.importName;
 
-            out << "  (import \"" << impMod << "\" \"" << fn.name << "\" (func " << watFuncId(fn.name);
+            out << "  (import \"" << impMod << "\" \"" << impField << "\" (func " << watFuncId(fn.name);
             WatSig sig = lowerFuncSig(fn);
             if (!sig.params.empty()) {
                 out << " (param";
@@ -1161,7 +1170,8 @@ private:
         // 4. Builtin allocators & memory ops
         if (isDirect && (directName.find("___rust_alloc_zeroed") != std::string::npos ||
                          directName.find("___rust_alloc") != std::string::npos ||
-                         directName == "optrich_alloc" || directName == "malloc")) {
+                         directName == "optrich_alloc" || directName == "malloc" ||
+                         directName == "_Znwm" || directName == "_Znam")) {
             auto sz = evalValue(ctx, inst.callArgs[0])[0];
             auto dst = ctx.valLocals.at(inst.result);
             body << ind << "(local.set " << dst[0] << " (mem.alloc " << foldWrapI64(sz) << "))\n";
@@ -1192,7 +1202,9 @@ private:
             return;
         }
         if (isDirect && (directName.find("___rust_dealloc") != std::string::npos ||
-                         directName == "optrich_free" || directName == "free")) {
+                         directName == "optrich_free" || directName == "free" ||
+                         directName == "_ZdlPv" || directName == "_ZdlPvm" ||
+                         directName == "_ZdaPv" || directName == "_ZdaPvm")) {
             auto p = evalValue(ctx, inst.callArgs[0]);
             if (directName == "optrich_free") {
                 // Direct mem.free so double-free / null-free tests behave identically
@@ -1910,7 +1922,7 @@ private:
             case LlvmOp::Ret: {
                 if (inst.operands.empty()) {
                     if (ctx.frameSize > 0) {
-                        body << ind << "(mem.free (local.get $__frame))\n";
+                        body << ind << "(mem.frame_free (local.get $__frame))\n";
                     }
                     body << ind << "(return)\n";
                 } else {
@@ -1928,7 +1940,7 @@ private:
                                 retExprs.push_back("(local.get " + rt + ")");
                             }
                         }
-                        body << ind << "(mem.free (local.get $__frame))\n";
+                        body << ind << "(mem.frame_free (local.get $__frame))\n";
                         body << ind << "(return";
                         for (const auto& re : retExprs) body << " " << re;
                         body << ")\n";
@@ -2272,16 +2284,15 @@ private:
         std::unordered_set<uint32_t> brTableBlocks;
         for (size_t p = 0; p < M; ++p) {
             uint32_t u = order[p];
-            bool isBrTbl = false;
-            if (!blocks[u].insts.empty() && blocks[u].insts.back().op == LlvmOp::Switch) {
+            bool isSwitch = !blocks[u].insts.empty() && blocks[u].insts.back().op == LlvmOp::Switch;
+            if (isSwitch) {
                 if (canUseBrTable(ctx, blocks[u], blocks[u].insts.back())) {
-                    isBrTbl = true;
                     brTableBlocks.insert(u);
                 }
             }
             for (uint32_t v : succs[u]) {
                 int32_t vp = pos[v];
-                if (vp > static_cast<int32_t>(p) + 1 || (isBrTbl && vp > static_cast<int32_t>(p))) {
+                if (vp > static_cast<int32_t>(p) + 1 || (isSwitch && vp > static_cast<int32_t>(p))) {
                     requireBlock(static_cast<int32_t>(p), vp);
                 }
             }
@@ -2482,7 +2493,7 @@ private:
         // 4. Emit body into buffer (so any temp locals allocated during emission are captured)
         std::ostringstream body;
         if (ctx.frameSize > 0) {
-            body << "    (local.set $__frame (mem.alloc (i32.const " << ctx.frameSize << ")))\n";
+            body << "    (local.set $__frame (mem.frame_alloc (i32.const " << ctx.frameSize << ")))\n";
         }
 
         if (!needsDispatch) {
@@ -2565,6 +2576,30 @@ std::string compileLlvmToWat(const LlvmModule& mod, const Llvm2WatOptions& opts)
 std::string compileLlvmIrTextToWat(std::string_view irText, const Llvm2WatOptions& opts) {
     LlvmModule mod = parseLlvmIr(irText);
     return compileLlvmToWat(mod, opts);
+}
+
+std::vector<uint8_t> compileLlvmToWasm(const LlvmModule& mod, const Llvm2WatOptions& opts) {
+    std::string wat = compileLlvmToWat(mod, opts);
+    return encodeWatToWasm(wat);
+}
+
+std::vector<uint8_t> compileLlvmIrTextToWasm(std::string_view irText, const Llvm2WatOptions& opts) {
+    LlvmModule mod = parseLlvmIr(irText);
+    return compileLlvmToWasm(mod, opts);
+}
+
+CompiledModule compileLlvmToModule(const LlvmModule& mod,
+                                   const Llvm2WatOptions& opts,
+                                   CompileOptions compileOpts) {
+    std::vector<uint8_t> wasm = compileLlvmToWasm(mod, opts);
+    return compileWasmBinary(wasm, compileOpts);
+}
+
+CompiledModule compileLlvmIrTextToModule(std::string_view irText,
+                                         const Llvm2WatOptions& opts,
+                                         CompileOptions compileOpts) {
+    LlvmModule mod = parseLlvmIr(irText);
+    return compileLlvmToModule(mod, opts, compileOpts);
 }
 
 } // namespace optrich

@@ -1,0 +1,2 @@
+c.import_attr.fma: 65
+return: 65

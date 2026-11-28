@@ -1,0 +1,5 @@
+mem.before: live_blocks=0
+cpp.rect_area: 42
+cpp.total_score: 113
+mem.after: live_blocks=0
+return: 113

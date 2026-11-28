@@ -22,7 +22,7 @@
     (local $v_self3.i.i.i.i.i.i_1 i32)
     (local $__frame handle)
     (local $__t0 i32)
-    (local.set $__frame (mem.alloc (i32.const 56)))
+    (local.set $__frame (mem.frame_alloc (i32.const 56)))
     (block $__blk_6
       ;; start
       (call $fn__RNvMCshn2MbhcT9sj_7ringbufNtB2_7RingBuf3new (local.get $__frame) (i32.const 8) (i64.const 8))
@@ -51,7 +51,7 @@
         )
         ;; _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueNtCshn2MbhcT9sj_7ringbuf7RingBufECsl8Gf1O6snxx_4main.exit
         (local.set $__t0 (i32.wrap_i64 (i64.add (local.get $v_r2) (local.get $v_r1))))
-        (mem.free (local.get $__frame))
+        (mem.frame_free (local.get $__frame))
         (return (local.get $__t0))
       )
       ;; bb14

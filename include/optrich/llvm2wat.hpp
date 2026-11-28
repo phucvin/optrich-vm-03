@@ -1,10 +1,14 @@
 #pragma once
 
+#include "optrich/bytecode.hpp"
+#include "optrich/compiler.hpp"
 #include "optrich/llvm_ir.hpp"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace optrich {
 
@@ -19,6 +23,18 @@ std::string compileLlvmToWat(const LlvmModule& mod, const Llvm2WatOptions& opts 
 
 // Convenience wrapper: parses textual LLVM IR and lowers it to WAT.
 std::string compileLlvmIrTextToWat(std::string_view irText, const Llvm2WatOptions& opts = {});
+
+// Lowers a parsed LlvmModule to Optrich Wasm binary format (.wasm with 0xF0 opcodes).
+std::vector<uint8_t> compileLlvmToWasm(const LlvmModule& mod, const Llvm2WatOptions& opts = {});
+std::vector<uint8_t> compileLlvmIrTextToWasm(std::string_view irText, const Llvm2WatOptions& opts = {});
+
+// Direct pipeline: lowers LLVM IR -> Optrich Wasm binary -> CompiledModule.
+CompiledModule compileLlvmToModule(const LlvmModule& mod,
+                                   const Llvm2WatOptions& opts = {},
+                                   CompileOptions compileOpts = {});
+CompiledModule compileLlvmIrTextToModule(std::string_view irText,
+                                         const Llvm2WatOptions& opts = {},
+                                         CompileOptions compileOpts = {});
 
 // Scans an LLVM IR module and registers all non-internal defined function names
 // into importMap under `moduleName`.
