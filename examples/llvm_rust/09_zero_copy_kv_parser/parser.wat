@@ -1,5 +1,5 @@
 (module
-  (func $fn_pars~Mx1 (export "pars~Mx1") (param $v_input.0_0 handle) (param $v_input.0_1 i32) (param $v_input.1 i64) (param $v_out.0_0 handle) (param $v_out.0_1 i32) (param $v_out.1 i64) (result i64)
+  (func $fn_pars_Mx1 (export "pars~Mx1") (param $v_input.0_0 handle) (param $v_input.0_1 i32) (param $v_input.1 i64) (param $v_out.0_0 handle) (param $v_out.0_1 i32) (param $v_out.1 i64) (result i64)
     (local $v_count.sroa.0.039 i64)
     (local $v_pos.sroa.0.038 i64)
     (local $v_umax i64)

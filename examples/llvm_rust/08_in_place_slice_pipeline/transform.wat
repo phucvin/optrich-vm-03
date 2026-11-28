@@ -1,7 +1,7 @@
 (module
-  (import "host" "trace_handle" (func $fn_trac~1Bt (param handle i32 i32 handle i32)))
+  (import "host" "trac~7ak" (func $fn_trac_1Bt (param handle i32 i32 handle i32)))
   (data $g_alloc_e3467bc9714282b0f1ab0275283b19bf "transform_buf")
-  (func $fn_norm~MHl (export "norm~MHl") (param $v_buf.0_0 handle) (param $v_buf.0_1 i32) (param $v_buf.1 i64) (param $v_bias i32) (param $v_scale i32)
+  (func $fn_norm_MHl (export "norm~MHl") (param $v_buf.0_0 handle) (param $v_buf.0_1 i32) (param $v_buf.1 i64) (param $v_bias i32) (param $v_scale i32)
     (local $v__21.idx i64)
     (local $v__21_1 i32)
     (local $v_0 i64)
@@ -31,7 +31,7 @@
     (local $v__9.3 i32)
     (block $__blk_5
       ;; start
-      (call $fn_trac~1Bt (mem.data $g_alloc_e3467bc9714282b0f1ab0275283b19bf) (i32.const 0) (i32.const 13) (local.get $v_buf.0_0) (local.get $v_buf.0_1))
+      (call $fn_trac_1Bt (mem.data $g_alloc_e3467bc9714282b0f1ab0275283b19bf) (i32.const 0) (i32.const 13) (local.get $v_buf.0_0) (local.get $v_buf.0_1))
       (local.set $v__21.idx (i64.shl (local.get $v_buf.1) (i64.const 2)))
       (local.set $v__21_1 (i32.add (local.get $v_buf.0_1) (i32.wrap_i64 (local.get $v__21.idx))))
       (br_if $__blk_5 (i64.eqz (local.get $v_buf.1)))

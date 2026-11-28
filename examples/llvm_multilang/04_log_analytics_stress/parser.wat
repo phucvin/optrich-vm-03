@@ -1,5 +1,5 @@
 (module
-  (func $fn_parse_logs (export "parse_logs") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
+  (func $fn_pars_snq (export "pars~snq") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
     (local $v_9 i64)
     (local $v_10 i64)
     (local $v_12 i64)

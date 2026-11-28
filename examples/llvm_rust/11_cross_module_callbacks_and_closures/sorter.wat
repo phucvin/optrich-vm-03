@@ -1,6 +1,6 @@
 (module
   (type $__sig_0 (func (param handle i32 handle i32 handle i32) (result i32)))
-  (func $fn_inse~hyB (export "inse~hyB") (param $v_arr.0_0 handle) (param $v_arr.0_1 i32) (param $v_arr.1 i64) (param $v_cmp.0_0 handle) (param $v_cmp.0_1 i32) (param $v_cmp.1_0 handle) (param $v_cmp.1_1 i32)
+  (func $fn_inse_hyB (export "inse~hyB") (param $v_arr.0_0 handle) (param $v_arr.0_1 i32) (param $v_arr.1 i64) (param $v_cmp.0_0 handle) (param $v_cmp.0_1 i32) (param $v_cmp.1_0 handle) (param $v_cmp.1_1 i32)
     (local $v_2_0 handle)
     (local $v_2_1 i32)
     (local $v_i.sroa.0.020 i64)

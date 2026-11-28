@@ -1,6 +1,6 @@
 (module
-  (import "ringbuf" "pop~HPa" (func $fn_pop~HPa (param handle i32) (result i32 i32)))
-  (func $fn_read~GBd (export "read~GBd") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_dst.0_0 handle) (param $v_dst.0_1 i32) (param $v_dst.1 i64) (result i64)
+  (import "ringbuf" "pop~HPa" (func $fn_pop_HPa (param handle i32) (result i32 i32)))
+  (func $fn_read_GBd (export "read~GBd") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_dst.0_0 handle) (param $v_dst.0_1 i32) (param $v_dst.1 i64) (result i64)
     (local $v_read.sroa.0.06 i64)
     (local $v_0_0 i32)
     (local $v_0_1 i32)
@@ -18,7 +18,7 @@
         ))
       (loop $__loop_1
         ;; bb2
-        (call $fn_pop~HPa (local.get $v_rb_0) (local.get $v_rb_1))
+        (call $fn_pop_HPa (local.get $v_rb_0) (local.get $v_rb_1))
         (local.set $v_0_1)
         (local.set $v_0_0)
         (if (i32.eqz (local.get $v_0_0)) (then

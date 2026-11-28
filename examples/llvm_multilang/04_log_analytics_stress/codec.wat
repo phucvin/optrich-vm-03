@@ -1,5 +1,5 @@
 (module
-  (func $fn_rle_compress (export "rle_compress") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
+  (func $fn_rle_iJu (export "rle~iJu") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
     (local $v_7_1 i32)
     (local $v_8_1 i32)
     (local $v_9_1 i32)
@@ -264,7 +264,7 @@
     ;; 127
     (return (local.get $v_128))
   )
-  (func $fn_rle_decompress (export "rle_decompress") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
+  (func $fn_rle_F3K (export "rle~F3K") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2_0 handle) (param $v_2_1 i32) (param $v_3 i64) (result i64)
     (local $v_7_1 i32)
     (local $v_8_1 i32)
     (local $v_9_1 i32)

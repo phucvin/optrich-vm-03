@@ -1,7 +1,7 @@
 (module
   (data $g__RNvCscVMzD7eSnM3_5graph5EDGES "\01\00\00\00\02\00\00\00\03\00\00\00\03\00\00\00\04\00\00\00\04\00\00\00")
   (data $g__RNvCscVMzD7eSnM3_5graph7OFFSETS "\00\00\00\00\02\00\00\00\03\00\00\00\05\00\00\00\06\00\00\00\06\00\00\00")
-  (func $fn_samp~rpH (export "samp~rpH") (param $v__0_0 handle) (param $v__0_1 i32)
+  (func $fn_samp_rpH (export "samp~rpH") (param $v__0_0 handle) (param $v__0_1 i32)
     (local $__t0 i32)
     (mem.write_i64 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 32)) (i64.const 5))
     (mem.write_ptr (local.get $v__0_0) (local.get $v__0_1) (mem.data $g__RNvCscVMzD7eSnM3_5graph7OFFSETS) (i32.const 0))

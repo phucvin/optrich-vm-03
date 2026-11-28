@@ -1,6 +1,7 @@
 #include "optrich/compiler.hpp"
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
+#include "optrich/minify.hpp"
 #include "optrich/runtime.hpp"
 #include "optrich/wasm_binary.hpp"
 
@@ -175,6 +176,12 @@ int main(int argc, char** argv) {
         const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);
+        if (it == mod.exportedFuncs.end()) {
+            std::string shortened = shortenIdentifier(exportName);
+            if (shortened != exportName) {
+                it = mod.exportedFuncs.find(shortened);
+            }
+        }
         if (it == mod.exportedFuncs.end()) {
             std::cerr << "Error: exported function '" << exportName << "' not found\n";
             return 1;

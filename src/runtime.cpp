@@ -1,4 +1,5 @@
 #include "optrich/runtime.hpp"
+#include "optrich/minify.hpp"
 #include "optrich/wasm_binary.hpp"
 #include "optrich/compiler.hpp"
 
@@ -79,6 +80,46 @@ std::string linkKey(std::string_view mod, std::string_view field) {
     return std::string(mod) + "." + std::string(field);
 }
 
+void registerLinkedAliases(std::unordered_map<std::string, FuncRef>& table,
+                           std::string_view mod,
+                           std::string_view field,
+                           FuncRef id) {
+    table[linkKey(mod, field)] = id;
+    std::string shortMod   = shortenIdentifier(mod);
+    std::string shortField = shortenIdentifier(field);
+    if (shortField != field) {
+        table.try_emplace(linkKey(mod, shortField), id);
+    }
+    if (shortMod != mod) {
+        table.try_emplace(linkKey(shortMod, field), id);
+    }
+    if (shortMod != mod && shortField != field) {
+        table.try_emplace(linkKey(shortMod, shortField), id);
+    }
+}
+
+auto findLinkedFunc(const std::unordered_map<std::string, FuncRef>& table,
+                    std::string_view mod,
+                    std::string_view field) {
+    auto it = table.find(linkKey(mod, field));
+    if (it != table.end()) return it;
+    std::string shortField = shortenIdentifier(field);
+    if (shortField != field) {
+        it = table.find(linkKey(mod, shortField));
+        if (it != table.end()) return it;
+    }
+    std::string shortMod = shortenIdentifier(mod);
+    if (shortMod != mod) {
+        it = table.find(linkKey(shortMod, field));
+        if (it != table.end()) return it;
+        if (shortField != field) {
+            it = table.find(linkKey(shortMod, shortField));
+            if (it != table.end()) return it;
+        }
+    }
+    return table.end();
+}
+
 } // namespace
 
 // ============================================================================
@@ -93,6 +134,12 @@ std::vector<TypedValue> LinkedInstance::invoke(std::string_view exportName,
 FuncRef LinkedInstance::exportedFuncRef(std::string_view exportName) const {
     auto it = mod_->exportedFuncs.find(std::string(exportName));
     if (it == mod_->exportedFuncs.end()) {
+        std::string shortened = shortenIdentifier(exportName);
+        if (shortened != exportName) {
+            it = mod_->exportedFuncs.find(shortened);
+        }
+    }
+    if (it == mod_->exportedFuncs.end()) {
         throw TrapError("unknown exported function '" + std::string(exportName) +
                         "' in module '" + name_ + "'");
     }
@@ -101,6 +148,12 @@ FuncRef LinkedInstance::exportedFuncRef(std::string_view exportName) const {
 
 TypedValue LinkedInstance::getGlobal(std::string_view exportName) const {
     auto it = mod_->exportedGlobals.find(std::string(exportName));
+    if (it == mod_->exportedGlobals.end()) {
+        std::string shortened = shortenIdentifier(exportName);
+        if (shortened != exportName) {
+            it = mod_->exportedGlobals.find(shortened);
+        }
+    }
     if (it == mod_->exportedGlobals.end()) {
         throw TrapError("unknown exported global '" + std::string(exportName) +
                         "' in module '" + name_ + "'");
@@ -131,7 +184,7 @@ FuncRef Runtime::registerHostFunc(std::string_view modName,
     entry.sig    = std::move(sig);
     entry.hostFn = std::move(fn);
     funcTable_.push_back(std::move(entry));
-    linkedFuncs_[linkKey(modName, fieldName)] = id;
+    registerLinkedAliases(linkedFuncs_, modName, fieldName, id);
     return id;
 }
 
@@ -272,8 +325,7 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
     inst->funcRefs_.resize(cm->totalFuncCount());
     for (size_t i = 0; i < cm->imports.size(); ++i) {
         const auto& imp = cm->imports[i];
-        std::string key = linkKey(imp.module, imp.field);
-        auto it = linkedFuncs_.find(key);
+        auto it = findLinkedFunc(linkedFuncs_, imp.module, imp.field);
         if (it == linkedFuncs_.end()) {
             throw TrapError("linker error: unresolved import '" + imp.module + "." + imp.field +
                             "' required by module '" + modName + "'");
@@ -328,7 +380,7 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
     instancesByName_[modName] = inst;
 
     for (const auto& [exName, modFuncIdx] : cm->exportedFuncs) {
-        linkedFuncs_[linkKey(modName, exName)] = inst->funcRefs_[modFuncIdx];
+        registerLinkedAliases(linkedFuncs_, modName, exName, inst->funcRefs_[modFuncIdx]);
     }
 
     // 6. Execute optional (start ...) function
@@ -356,7 +408,7 @@ LinkedInstance& Runtime::instantiateWithResolverImpl(
     std::vector<std::string> deps;
     std::unordered_set<std::string> seenDeps;
     for (const auto& imp : mod.imports) {
-        if (linkedFuncs_.count(linkKey(imp.module, imp.field))) continue;
+        if (findLinkedFunc(linkedFuncs_, imp.module, imp.field) != linkedFuncs_.end()) continue;
         if (instancesByName_.count(imp.module)) continue;
         if (seenDeps.insert(imp.module).second) {
             deps.push_back(imp.module);
@@ -421,7 +473,7 @@ bool Runtime::hasInstance(std::string_view name) const noexcept {
 }
 
 bool Runtime::hasLinkedFunc(std::string_view modName, std::string_view fieldName) const noexcept {
-    return linkedFuncs_.count(linkKey(modName, fieldName)) != 0;
+    return findLinkedFunc(linkedFuncs_, modName, fieldName) != linkedFuncs_.end();
 }
 
 LinkedInstance& Runtime::instance(std::string_view name) {

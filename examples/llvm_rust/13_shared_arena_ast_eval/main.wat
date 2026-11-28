@@ -1,9 +1,9 @@
 (module
-  (import "host" "trace_mem_stats" (func $fn_trac~ebd (param handle i32 i32)))
-  (import "arena" "new~Sf6" (func $fn_new~Sf6 (param handle i32 i64)))
-  (import "builder" "buil~Ueb" (func $fn_buil~Ueb (param handle i32) (result handle i32)))
-  (import "evaluator" "eval~1CT" (func $fn_eval~1CT (param handle i32) (result i32)))
-  (import "host" "trace_i32" (func $fn_trac~w7Q (param handle i32 i32 i32)))
+  (import "host" "trac~3aU" (func $fn_trac_ebd (param handle i32 i32)))
+  (import "arena" "new~Sf6" (func $fn_new_Sf6 (param handle i32 i64)))
+  (import "builder" "buil~Ueb" (func $fn_buil_Ueb (param handle i32) (result handle i32)))
+  (import "evaluator" "eval~1CT" (func $fn_eval_1CT (param handle i32) (result i32)))
+  (import "host" "trac~GTg" (func $fn_trac_w7Q (param handle i32 i32 i32)))
   (data $g_alloc_e49a8dce3195009b64f9549143de050b "before")
   (data $g_alloc_1b213c85ba408c4582c7ccf294900626 "eval")
   (data $g_alloc_89e2f04d8a8ff53d9abdd48cf42b18d0 "after_free")
@@ -18,13 +18,13 @@
     (local.set $__frame (mem.frame_alloc (i32.const 32)))
     (block $__blk_2
       ;; start
-      (call $fn_trac~ebd (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
-      (call $fn_new~Sf6 (local.get $__frame) (i32.const 0) (i64.const 256))
-      (call $fn_buil~Ueb (local.get $__frame) (i32.const 0))
+      (call $fn_trac_ebd (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
+      (call $fn_new_Sf6 (local.get $__frame) (i32.const 0) (i64.const 256))
+      (call $fn_buil_Ueb (local.get $__frame) (i32.const 0))
       (local.set $v_root_1)
       (local.set $v_root_0)
-      (local.set $v_res (call $fn_eval~1CT (local.get $v_root_0) (local.get $v_root_1)))
-      (call $fn_trac~w7Q (mem.data $g_alloc_1b213c85ba408c4582c7ccf294900626) (i32.const 0) (i32.const 4) (local.get $v_res))
+      (local.set $v_res (call $fn_eval_1CT (local.get $v_root_0) (local.get $v_root_1)))
+      (call $fn_trac_w7Q (mem.data $g_alloc_1b213c85ba408c4582c7ccf294900626) (i32.const 0) (i32.const 4) (local.get $v_res))
       (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
       (br_if $__blk_2 (i64.eqz (local.get $v__9.i.i.i.i.i)))
       ;; bb6.i.i.i.i.i
@@ -34,7 +34,7 @@
       (if (i32.eqz (mem.is_null (local.get $v__16.i.i.i.i.i_0))) (then (mem.free (local.get $v__16.i.i.i.i.i_0))))
     )
     ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9sYXfMSAqJo_5arena5ArenaECsapUEd6f1toS_4main.exit
-    (call $fn_trac~ebd (mem.data $g_alloc_89e2f04d8a8ff53d9abdd48cf42b18d0) (i32.const 0) (i32.const 10))
+    (call $fn_trac_ebd (mem.data $g_alloc_89e2f04d8a8ff53d9abdd48cf42b18d0) (i32.const 0) (i32.const 10))
     (mem.frame_free (local.get $__frame))
     (return (local.get $v_res))
   )

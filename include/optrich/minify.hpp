@@ -53,7 +53,6 @@ struct ShortenOptions {
     std::string entryModule;
     uint32_t maxLen = 8;
     uint32_t hashLen = 3;
-    bool mangledOnly = true;
     bool shortenModuleNames = true;
     bool shortenSymbolNames = true;
 };

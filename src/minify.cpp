@@ -312,7 +312,6 @@ bool isPreservedShortenExport(const std::string& modName,
                               const std::string& expName,
                               const ShortenOptions& opts) {
     if (!opts.shortenSymbolNames) return true;
-    if (opts.mangledOnly && !isMangledSymbol(expName)) return true;
     if (!opts.entryModule.empty() && modName != opts.entryModule) return false;
     return opts.preserveExports.count(expName) > 0;
 }

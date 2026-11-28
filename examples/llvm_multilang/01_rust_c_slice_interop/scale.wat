@@ -1,9 +1,9 @@
 (module
-  (import "host" "trace_handle" (func $fn_trace_handle (param handle i32 i32 handle i32)))
-  (import "host" "trace_i32" (func $fn_trace_i32 (param handle i32 i32 i32)))
+  (import "host" "trac~7ak" (func $fn_trac_7ak (param handle i32 i32 handle i32)))
+  (import "host" "trac~GTg" (func $fn_trac_GTg (param handle i32 i32 i32)))
   (data $g_scale_slice.lbl "c.scale_slice.ptr\00")
   (data $g_dot_product.lbl "c.dot_product\00")
-  (func $fn_scale_slice (export "scale_slice") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2 i32)
+  (func $fn_scal_49Y (export "scal~49Y") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1 i64) (param $v_2 i32)
     (local $v_6 i64)
     (local $v_9 i64)
     (local $v_11 i64)
@@ -27,7 +27,7 @@
     (local $v_42 i64)
     (block $__blk_6
       ;; 0
-      (call $fn_trace_handle (mem.data $g_scale_slice.lbl) (i32.const 0) (i32.const 17) (local.get $v_0_0) (local.get $v_0_1))
+      (call $fn_trac_7ak (mem.data $g_scale_slice.lbl) (i32.const 0) (i32.const 17) (local.get $v_0_0) (local.get $v_0_1))
       (br_if $__blk_6 (i64.eqz (local.get $v_1)))
       (block $__blk_4
         ;; 5
@@ -93,7 +93,7 @@
     ;; 22
     (return)
   )
-  (func $fn_dot_product (export "dot_product") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1_0 handle) (param $v_1_1 i32) (param $v_2 i64) (result i32)
+  (func $fn_dot_iXJ (export "dot~iXJ") (param $v_0_0 handle) (param $v_0_1 i32) (param $v_1_0 handle) (param $v_1_1 i32) (param $v_2 i64) (result i32)
     (local $v_6 i64)
     (local $v_9 i64)
     (local $v_11 i32)
@@ -203,7 +203,7 @@
       )
     )
     ;; 28
-    (call $fn_trace_i32 (mem.data $g_dot_product.lbl) (i32.const 0) (i32.const 13) (local.get $v_29))
+    (call $fn_trac_GTg (mem.data $g_dot_product.lbl) (i32.const 0) (i32.const 13) (local.get $v_29))
     (return (local.get $v_29))
   )
 )

@@ -343,10 +343,7 @@ public:
                 auto it = opts_.importMap.find(fn.name);
                 if (it != opts_.importMap.end()) impMod = it->second;
             }
-            std::string impField = fn.importName.empty() ? fn.name : fn.importName;
-            if (impMod != "host") {
-                impField = formatSymbol(impField);
-            }
+            std::string impField = formatSymbol(fn.importName.empty() ? fn.name : fn.importName);
 
             out << "  (import \"" << impMod << "\" \"" << impField << "\" (func " << watFuncId(fn.name);
             WatSig sig = lowerFuncSig(fn);
@@ -2540,15 +2537,15 @@ private:
     }
 
     std::string formatSymbol(std::string_view name) const {
-        if (opts_.shortenMangledSymbols && isMangledSymbol(name)) {
+        if (opts_.shortenSymbols) {
             return shortenIdentifier(name, opts_.maxSymbolLen, opts_.symbolHashLen);
         }
         return std::string(name);
     }
 
     std::string watFuncId(std::string_view name) const {
-        if (opts_.shortenMangledSymbols && isMangledSymbol(name)) {
-            return "$fn_" + shortenIdentifier(name, opts_.maxSymbolLen, opts_.symbolHashLen);
+        if (opts_.shortenSymbols) {
+            return "$fn_" + sanitizeId(shortenIdentifier(name, opts_.maxSymbolLen, opts_.symbolHashLen));
         }
         return "$fn_" + sanitizeId(name);
     }

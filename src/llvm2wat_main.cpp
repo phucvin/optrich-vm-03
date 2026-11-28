@@ -71,9 +71,9 @@ int main(int argc, char** argv) {
                 shortenDir = argv[++i];
             } else if (arg == "--shorten-symbols") {
                 shortenSymbols = true;
-                opts.shortenMangledSymbols = true;
+                opts.shortenSymbols = true;
             } else if (arg == "--no-shorten-symbols") {
-                opts.shortenMangledSymbols = false;
+                opts.shortenSymbols = false;
             } else if (arg == "--max-sym-len" && i + 1 < argc) {
                 uint32_t v = static_cast<uint32_t>(std::stoul(argv[++i]));
                 shortenOpts.maxLen = v;

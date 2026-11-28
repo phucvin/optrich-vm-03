@@ -16,8 +16,8 @@ struct Llvm2WatOptions {
     // Maps external symbol name (without '@') -> Optrich import module name.
     std::unordered_map<std::string, std::string> importMap;
     std::string defaultImportModule = "host";
-    // Statelessly shorten mangled Rust/C++ symbols (_R..., _Z...) to "<leaf>~<hash>".
-    bool shortenMangledSymbols = true;
+    // Statelessly shorten all symbols longer than maxSymbolLen to "<leaf>~<hash>".
+    bool shortenSymbols = true;
     uint32_t maxSymbolLen = 8;
     uint32_t symbolHashLen = 3;
 };

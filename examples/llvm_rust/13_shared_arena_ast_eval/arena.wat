@@ -1,5 +1,5 @@
 (module
-  (func $fn_new~Sf6 (export "new~Sf6") (param $v__0_0 handle) (param $v__0_1 i32) (param $v_cap i64)
+  (func $fn_new_Sf6 (export "new~Sf6") (param $v__0_0 handle) (param $v__0_1 i32) (param $v_cap i64)
     (local $v_1_0 handle)
     (local $v_1_1 i32)
     (local $v_3 i64)
@@ -47,7 +47,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn_allo~WzD (export "allo~WzD") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_size i64) (result handle i32)
+  (func $fn_allo_WzD (export "allo~WzD") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_size i64) (result handle i32)
     (local $v_0_1 i32)
     (local $v__5 i64)
     (local $v_off i64)
