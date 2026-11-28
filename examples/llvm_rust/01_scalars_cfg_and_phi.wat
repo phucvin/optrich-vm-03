@@ -86,7 +86,7 @@
         ;; bb4
         (local.set $v_next (i32.add (local.get $v_b.sroa.0.06) (local.get $v_a.sroa.0.05)))
         (local.set $v_0 (i32.add (local.get $v_i.sroa.0.04) (i32.const 1)))
-        (if (i32.gt_s (local.get $v_0) (local.get $v_n))
+        (if (i32.lt_s (local.get $v_n) (local.get $v_0))
           (then
             (local.set $v_b.sroa.0.1 (local.get $v_next))
           )

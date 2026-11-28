@@ -2,8 +2,8 @@
   (import "host" "trace_i32" (func $__host_trace_i32 (param handle i32 i32 i32)))
   (import "host" "trace_handle" (func $__host_trace_handle (param handle i32 i32 handle i32)))
   (import "host" "trace_mem_stats" (func $__host_trace_mem_stats (param handle i32 i32)))
-  (import "scale" "scale_slice" (func $fn_scale_slice (param handle i32 i64 i32)))
-  (import "scale" "dot_product" (func $fn_dot_product (param handle i32 handle i32 i64) (result i32)))
+  (import "scale" "scale_slice" (func $fn__RNvCsapUEd6f1toS_4main11scale_slice (param handle i32 i64 i32)))
+  (import "scale" "dot_product" (func $fn__RNvCsapUEd6f1toS_4main11dot_product (param handle i32 handle i32 i64) (result i32)))
   (data $g_alloc_a8a43196faa262f01ac6eb491055d52b "mem.before")
   (data $g_alloc_4c33ebe9d402b24330711f906ea9ec11 "rust.vec.ptr")
   (data $g_alloc_3113f96f44265e155b766bcc44babfc6 "rust.scaled_sum")
@@ -30,7 +30,7 @@
       (local.set $v_0_1 (i32.const 0))
       (br_if $__blk_4 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
       (block $__blk_3
-        ;; _RNvNtCseXacos5ZgoL_5alloc5boxed14box_new_uninit.exit
+        ;; _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit
         (mem.write_i32 (local.get $v_0_0) (local.get $v_0_1) (i32.const 10))
         (local.set $v_2_1 (i32.add (local.get $v_0_1) (i32.const 4)))
         (mem.write_i32 (local.get $v_0_0) (local.get $v_2_1) (i32.const 20))
@@ -50,24 +50,24 @@
         (mem.write_i32 (local.get $v_6_0) (i32.add (local.get $v_6_1) (i32.const 12)) (i32.const 4))
         (mem.write_i32 (local.get $v_6_0) (i32.add (local.get $v_6_1) (i32.const 16)) (i32.const 5))
         (call $__host_trace_handle (mem.data $g_alloc_4c33ebe9d402b24330711f906ea9ec11) (i32.const 0) (i32.const 12) (local.get $v_0_0) (local.get $v_0_1))
-        (call $fn_scale_slice (local.get $v_0_0) (local.get $v_0_1) (i64.const 5) (i32.const 3))
+        (call $fn__RNvCsapUEd6f1toS_4main11scale_slice (local.get $v_0_0) (local.get $v_0_1) (i64.const 5) (i32.const 3))
         (local.set $v_elt.i.i (mem.read_i32 (local.get $v_0_0) (local.get $v_0_1)))
         (local.set $v_elt.i.i.1 (mem.read_i32 (local.get $v_0_0) (local.get $v_2_1)))
         (local.set $v_elt.i.i.2 (mem.read_i32 (local.get $v_0_0) (local.get $v_3_1)))
         (local.set $v_elt.i.i.3 (mem.read_i32 (local.get $v_0_0) (local.get $v_4_1)))
         (local.set $v_elt.i.i.4 (mem.read_i32 (local.get $v_0_0) (local.get $v_5_1)))
         (call $__host_trace_i32 (mem.data $g_alloc_3113f96f44265e155b766bcc44babfc6) (i32.const 0) (i32.const 15) (i32.add (local.get $v_elt.i.i.4) (i32.add (local.get $v_elt.i.i.3) (i32.add (local.get $v_elt.i.i.2) (i32.add (local.get $v_elt.i.i.1) (local.get $v_elt.i.i))))))
-        (local.set $v_dot (call $fn_dot_product (local.get $v_0_0) (local.get $v_0_1) (local.get $v_6_0) (local.get $v_6_1) (i64.const 5)))
+        (local.set $v_dot (call $fn__RNvCsapUEd6f1toS_4main11dot_product (local.get $v_0_0) (local.get $v_0_1) (local.get $v_6_0) (local.get $v_6_1) (i64.const 5)))
         (if (i32.eqz (mem.is_null (local.get $v_6_0))) (then (mem.free (local.get $v_6_0))))
         (if (i32.eqz (mem.is_null (local.get $v_0_0))) (then (mem.free (local.get $v_0_0))))
         (call $__host_trace_mem_stats (mem.data $g_alloc_941785b89f6c7c233f5dcfd0da80d0c4) (i32.const 0) (i32.const 9))
         (return (local.get $v_dot))
       )
-      ;; bb2.i1
+      ;; bb4.i1
       (unreachable)
       (unreachable)
     )
-    ;; bb2.i
+    ;; bb4.i
     (unreachable)
     (unreachable)
   )

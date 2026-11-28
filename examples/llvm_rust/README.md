@@ -18,12 +18,9 @@ make test-llvm-rust   # runs hand-lowered .guessed.wat against .expected.txt
 make test-llvm2wat    # compiles all 15 .ll examples via llvm2wat and verifies .expected.txt
 ```
 
-## Regenerating Real LLVM IR (`.ll`)
+## Regenerating Real LLVM IR (`.ll`) and `.wat` / `.wasm`
 
-Build the shared `optrich_host` rlib once, then compile examples against it:
-```bash
-FLAGS="--edition=2021 -C opt-level=2 -C panic=abort -C overflow-checks=off -C llvm-args=-vectorize-loops=false -C llvm-args=-vectorize-slp=false"
-rustc $FLAGS --crate-type=rlib --crate-name=optrich_host optrich_host.rs
-rustc $FLAGS --crate-type=lib -L . --extern optrich_host=liboptrich_host.rlib --emit=llvm-ir <file.rs> -o <file.ll>
-rm -f lib*.rlib
-```
+Run `make regen-ll && make regen-wat && make wasm` (powered by [`scripts/regen_ll.sh`](../../scripts/regen_ll.sh)).
+
+* **Recommended (`wasm64-unknown-unknown` via nightly Rust):** Because `wasm64-unknown-unknown` is a Tier 3 Rust target, install nightly + `rust-src` (`rustup toolchain install nightly --profile minimal --component rust-src`), build `core`/`alloc`/`compiler_builtins` once with `cargo +nightly build --release -Z build-std=core,alloc --target wasm64-unknown-unknown`, and copy the `.rlib`/`.rmeta` files into `~/.local/share/optrich-wasm64-sysroot/lib/rustlib/wasm64-unknown-unknown/lib/`. `scripts/regen_ll.sh` automatically detects this sysroot (or `$OPTRICH_WASM64_SYSROOT`) and compiles all Rust examples for `wasm64-unknown-unknown` (matching Clang's `--target=wasm64-unknown-unknown` and enabling `#[link(wasm_import_module = "...")]`).
+* **Fallback (host 64-bit `rustc`):** If the `wasm64` sysroot is not present, `scripts/regen_ll.sh` automatically falls back to the host 64-bit `rustc`.

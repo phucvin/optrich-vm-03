@@ -6,7 +6,10 @@ extern "C" {
     fn trace_i32(label_ptr: *const u8, label_len: usize, val: i32);
     fn trace_handle(label_ptr: *const u8, label_len: usize, ptr: *const u8);
     fn trace_mem_stats(label_ptr: *const u8, label_len: usize);
+}
 
+#[link(wasm_import_module = "scale")]
+extern "C" {
     fn scale_slice(ptr: *mut i32, len: usize, factor: i32);
     fn dot_product(a: *const i32, b: *const i32, len: usize) -> i32;
 }

@@ -1,6 +1,6 @@
 (module
-  (import "ringbuf" "_RNvMCshn2MbhcT9sj_7ringbufNtB2_7RingBuf8pop_byte" (func $fn__RNvMCshn2MbhcT9sj_7ringbufNtB2_7RingBuf8pop_byte (param handle i32) (result i32 i32)))
-  (func $fn__RNvCsjPo28Ef4q2L_6reader8read_msg (export "_RNvCsjPo28Ef4q2L_6reader8read_msg") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_dst.0_0 handle) (param $v_dst.0_1 i32) (param $v_dst.1 i64) (result i64)
+  (import "ringbuf" "_RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf8pop_byte" (func $fn__RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf8pop_byte (param handle i32) (result i32 i32)))
+  (func $fn__RNvCs8fs5jfR1ml6_6reader8read_msg (export "_RNvCs8fs5jfR1ml6_6reader8read_msg") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_dst.0_0 handle) (param $v_dst.0_1 i32) (param $v_dst.1 i64) (result i64)
     (local $v_read.sroa.0.06 i64)
     (local $v_0_0 i32)
     (local $v_0_1 i32)
@@ -18,7 +18,7 @@
         ))
       (loop $__loop_1
         ;; bb2
-        (call $fn__RNvMCshn2MbhcT9sj_7ringbufNtB2_7RingBuf8pop_byte (local.get $v_rb_0) (local.get $v_rb_1))
+        (call $fn__RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf8pop_byte (local.get $v_rb_0) (local.get $v_rb_1))
         (local.set $v_0_1)
         (local.set $v_0_0)
         (if (i32.eqz (local.get $v_0_0)) (then

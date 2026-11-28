@@ -1,19 +1,19 @@
-; ModuleID = '01_scalars_cfg_and_phi.ab5fe7740b6e9d2d-cgu.0'
-source_filename = "01_scalars_cfg_and_phi.ab5fe7740b6e9d2d-cgu.0"
-target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
-target triple = "aarch64-unknown-linux-gnu"
+; ModuleID = '01_scalars_cfg_and_phi.7dc2c3d5a2444a97-cgu.0'
+source_filename = "01_scalars_cfg_and_phi.7dc2c3d5a2444a97-cgu.0"
+target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
+target triple = "wasm64-unknown-unknown"
 
-@alloc_9fdaed080098daf3f5db093c87dc3bc9 = private unnamed_addr constant [45 x i8] c"examples/llvm_rust/01_scalars_cfg_and_phi.rs\00", align 1, !guid !0
-@alloc_a1ff2ae8ff61cfce75c06f6cab159df6 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9fdaed080098daf3f5db093c87dc3bc9, [16 x i8] c",\00\00\00\00\00\00\00 \00\00\00\1A\00\00\00" }>, align 8, !guid !1
-@alloc_3e8127a0080dc0e15f0fe82a16145fd1 = private unnamed_addr constant [5 x i8] c"fib10", align 1, !guid !2
-@alloc_117ff4180158c6cec9261fdb2b254639 = private unnamed_addr constant [6 x i8] c"op_add", align 1, !guid !3
-@alloc_7ced08b9f906ae5e497da7c7ac7076c5 = private unnamed_addr constant [6 x i8] c"op_mul", align 1, !guid !4
-@alloc_a8e15f605e71e0f9adb68bed591a3106 = private unnamed_addr constant [6 x i8] c"op_xor", align 1, !guid !5
-@alloc_16ed8eacd08657a14856cae9c441c776 = private unnamed_addr constant [7 x i8] c"sat_sum", align 1, !guid !6
-@alloc_d975bacbd8c26838f5cb26807b831b6b = private unnamed_addr constant [5 x i8] c"ratio", align 1, !guid !7
+@alloc_9fdaed080098daf3f5db093c87dc3bc9 = private unnamed_addr constant [45 x i8] c"examples/llvm_rust/01_scalars_cfg_and_phi.rs\00", align 1
+@alloc_a1ff2ae8ff61cfce75c06f6cab159df6 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9fdaed080098daf3f5db093c87dc3bc9, [16 x i8] c",\00\00\00\00\00\00\00 \00\00\00\1A\00\00\00" }>, align 8
+@alloc_3e8127a0080dc0e15f0fe82a16145fd1 = private unnamed_addr constant [5 x i8] c"fib10", align 1
+@alloc_117ff4180158c6cec9261fdb2b254639 = private unnamed_addr constant [6 x i8] c"op_add", align 1
+@alloc_7ced08b9f906ae5e497da7c7ac7076c5 = private unnamed_addr constant [6 x i8] c"op_mul", align 1
+@alloc_a8e15f605e71e0f9adb68bed591a3106 = private unnamed_addr constant [6 x i8] c"op_xor", align 1
+@alloc_16ed8eacd08657a14856cae9c441c776 = private unnamed_addr constant [7 x i8] c"sat_sum", align 1
+@alloc_d975bacbd8c26838f5cb26807b831b6b = private unnamed_addr constant [5 x i8] c"ratio", align 1
 
-; Function Attrs: noinline nounwind uwtable
-define noundef i32 @classify_op(i8 noundef %op, i32 noundef %x, i32 noundef %y) unnamed_addr #0 !guid !12 {
+; Function Attrs: noinline nounwind
+define dso_local noundef i32 @classify_op(i8 noundef zeroext %op, i32 noundef %x, i32 noundef %y) unnamed_addr #0 {
 start:
   switch i8 %op, label %bb1 [
     i8 0, label %bb5
@@ -59,12 +59,12 @@ bb8:                                              ; preds = %bb7
 
 panic1:                                           ; preds = %bb7
 ; call core::panicking::panic_const::panic_const_div_overflow
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a1ff2ae8ff61cfce75c06f6cab159df6) #6
+  tail call void @_RNvNtNtCs3BrL5760FL7_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a1ff2ae8ff61cfce75c06f6cab159df6) #6
   unreachable
 }
 
-; Function Attrs: nofree noinline norecurse nosync nounwind memory(none) uwtable
-define noundef i32 @fib(i32 noundef %n) unnamed_addr #1 !guid !13 {
+; Function Attrs: nofree noinline norecurse nosync nounwind memory(none)
+define dso_local noundef i32 @fib(i32 noundef %n) unnamed_addr #1 {
 start:
   %_2 = icmp slt i32 %n, 2
   br i1 %_2, label %bb6, label %bb4
@@ -75,7 +75,7 @@ bb4:                                              ; preds = %start, %bb4
   %i.sroa.0.04 = phi i32 [ %0, %bb4 ], [ 2, %start ]
   %next = add i32 %b.sroa.0.06, %a.sroa.0.05
   %0 = add i32 %i.sroa.0.04, 1
-  %_5.not = icmp sgt i32 %0, %n
+  %_5.not = icmp slt i32 %n, %0
   br i1 %_5.not, label %bb6, label %bb4
 
 bb6:                                              ; preds = %bb4, %start
@@ -83,13 +83,13 @@ bb6:                                              ; preds = %bb4, %start
   ret i32 %b.sroa.0.1
 }
 
-; Function Attrs: nounwind uwtable
-define noundef i32 @main() unnamed_addr #2 !guid !14 {
+; Function Attrs: nounwind
+define dso_local noundef i32 @main() unnamed_addr #2 {
 start:
   %f10 = tail call noundef i32 @fib(i32 noundef 10) #7
-  %c0 = tail call noundef i32 @classify_op(i8 noundef 0, i32 noundef 17, i32 noundef 25) #7
-  %c2 = tail call noundef i32 @classify_op(i8 noundef 2, i32 noundef 6, i32 noundef 7) #7
-  %c9 = tail call noundef i32 @classify_op(i8 noundef 9, i32 noundef 53, i32 noundef 15) #7
+  %c0 = tail call noundef i32 @classify_op(i8 noundef zeroext 0, i32 noundef 17, i32 noundef 25) #7
+  %c2 = tail call noundef i32 @classify_op(i8 noundef zeroext 2, i32 noundef 6, i32 noundef 7) #7
+  %c9 = tail call noundef i32 @classify_op(i8 noundef zeroext 9, i32 noundef 53, i32 noundef 15) #7
   %sat = tail call noundef i64 @sat_casts(double noundef 1.000000e+20, double noundef -1.250000e+01) #7
   %_7 = sitofp i32 %f10 to double
   %ratio = fmul nnan double %_7, 5.000000e-01
@@ -105,8 +105,8 @@ start:
   ret i32 %_0
 }
 
-; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable
-define noundef range(i64 -2147483648, 6442450943) i64 @sat_casts(double noundef %a, double noundef %b) unnamed_addr #3 !guid !15 {
+; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none)
+define dso_local noundef range(i64 -2147483648, 6442450943) i64 @sat_casts(double noundef %a, double noundef %b) unnamed_addr #3 {
 start:
   %hi = tail call i32 @llvm.fptosi.sat.i32.f64(double %a)
   %lo = tail call i32 @llvm.fptoui.sat.i32.f64(double %b)
@@ -117,17 +117,17 @@ start:
 }
 
 ; core::panicking::panic_const::panic_const_div_overflow
-; Function Attrs: cold noinline noreturn nounwind uwtable
-declare void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24)) unnamed_addr #4
+; Function Attrs: cold noinline noreturn nounwind
+declare dso_local void @_RNvNtNtCs3BrL5760FL7_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24)) unnamed_addr #4
 
-; Function Attrs: nounwind uwtable
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
+; Function Attrs: nounwind
+declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
 
-; Function Attrs: nounwind uwtable
-declare void @trace_i64(ptr noundef, i64 noundef, i64 noundef) unnamed_addr #2
+; Function Attrs: nounwind
+declare dso_local void @trace_i64(ptr noundef, i64 noundef, i64 noundef) unnamed_addr #2
 
-; Function Attrs: nounwind uwtable
-declare void @trace_f64(ptr noundef, i64 noundef, double noundef) unnamed_addr #2
+; Function Attrs: nounwind
+declare dso_local void @trace_f64(ptr noundef, i64 noundef, double noundef) unnamed_addr #2
 
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
 declare i32 @llvm.fptosi.sat.i32.f64(double) #5
@@ -135,31 +135,15 @@ declare i32 @llvm.fptosi.sat.i32.f64(double) #5
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
 declare i32 @llvm.fptoui.sat.i32.f64(double) #5
 
-attributes #0 = { noinline nounwind uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
-attributes #1 = { nofree noinline norecurse nosync nounwind memory(none) uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
-attributes #2 = { nounwind uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
-attributes #3 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
-attributes #4 = { cold noinline noreturn nounwind uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
+attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #1 = { nofree noinline norecurse nosync nounwind memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #3 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #4 = { cold noinline noreturn nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #5 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
 attributes #6 = { noreturn nounwind }
 attributes #7 = { nounwind }
 
-!llvm.module.flags = !{!8, !9, !10}
-!llvm.ident = !{!11}
+!llvm.ident = !{!0}
 
-!0 = !{i64 -1123436032669194998}
-!1 = !{i64 8364945111273942874}
-!2 = !{i64 -2946422845602905214}
-!3 = !{i64 3137820884293080151}
-!4 = !{i64 2825612554383407947}
-!5 = !{i64 4604734654806586483}
-!6 = !{i64 -1537032324873179752}
-!7 = !{i64 4763709493759945213}
-!8 = !{i32 8, !"PIC Level", i32 2}
-!9 = !{i32 7, !"uwtable", i32 2}
-!10 = !{i32 7, !"frame-pointer", i32 1}
-!11 = !{!"rustc version 1.100.0 (0ef1bc386 2026-11-09)"}
-!12 = !{i64 2104168978769727167}
-!13 = !{i64 8667248078361406812}
-!14 = !{i64 -2624081020897602054}
-!15 = !{i64 -3098184734258408559}
+!0 = !{!"rustc version 1.102.0-nightly (c82ce1563 2026-11-27)"}

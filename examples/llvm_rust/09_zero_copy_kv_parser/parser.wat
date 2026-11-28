@@ -1,5 +1,5 @@
 (module
-  (func $fn__RNvCshDcDplxbnx4_6parser8parse_kv (export "_RNvCshDcDplxbnx4_6parser8parse_kv") (param $v_input.0_0 handle) (param $v_input.0_1 i32) (param $v_input.1 i64) (param $v_out.0_0 handle) (param $v_out.0_1 i32) (param $v_out.1 i64) (result i64)
+  (func $fn__RNvCs8qDPsQELHCp_6parser8parse_kv (export "_RNvCs8qDPsQELHCp_6parser8parse_kv") (param $v_input.0_0 handle) (param $v_input.0_1 i32) (param $v_input.1 i64) (param $v_out.0_0 handle) (param $v_out.0_1 i32) (param $v_out.1 i64) (result i64)
     (local $v_count.sroa.0.039 i64)
     (local $v_pos.sroa.0.038 i64)
     (local $v_umax i64)
@@ -64,15 +64,15 @@
               )
             )
             ;; bb10
-            (br_if $__blk_12 (i64.lt_u (local.get $v_pos.sroa.0.1.lcssa) (local.get $v_pos.sroa.0.038)))
+            (br_if $__blk_12 (i64.gt_u (local.get $v_pos.sroa.0.038) (local.get $v_pos.sroa.0.1.lcssa)))
             ;; bb31
             (local.set $v__38 (i64.sub (local.get $v_pos.sroa.0.1.lcssa) (local.get $v_pos.sroa.0.038)))
-            (br_if $__blk_12 (i64.gt_u (local.get $v_pos.sroa.0.1.lcssa) (local.get $v_input.1)))
+            (br_if $__blk_12 (i64.lt_u (local.get $v_input.1) (local.get $v_pos.sroa.0.1.lcssa)))
             (block $__blk_9
               ;; bb28
               (local.set $v__40_1 (i32.add (local.get $v_input.0_1) (i32.wrap_i64 (local.get $v_pos.sroa.0.038))))
               (local.set $v_spec.select (i64.add (local.get $v_pos.sroa.0.1.lcssa) (i64.extend_i32_u (i32.and (local.get $v_2) (i32.const 1)))))
-              (if (i64.lt_u (local.get $v_spec.select) (local.get $v_input.1))
+              (if (i64.gt_u (local.get $v_input.1) (local.get $v_spec.select))
                 (then
                   (local.set $v_pos.sroa.0.330 (local.get $v_spec.select))
                 )
@@ -91,7 +91,7 @@
                 ))
                 ;; bb17
                 (local.set $v_7 (i64.add (local.get $v_pos.sroa.0.330) (i64.const 1)))
-                (if (i64.lt_u (local.get $v_7) (local.get $v_input.1))
+                (if (i64.gt_u (local.get $v_input.1) (local.get $v_7))
                   (then
                     (local.set $v_pos.sroa.0.330 (local.get $v_7))
                     (br $__loop_7)
@@ -103,7 +103,7 @@
               )
             )
             ;; bb20
-            (br_if $__blk_11 (i32.and (i32.or (i64.lt_u (local.get $v_pos.sroa.0.3.lcssa) (local.get $v_spec.select)) (i64.gt_u (local.get $v_pos.sroa.0.3.lcssa) (local.get $v_input.1))) (i32.const 1)))
+            (br_if $__blk_11 (i32.and (i32.or (i64.gt_u (local.get $v_spec.select) (local.get $v_pos.sroa.0.3.lcssa)) (i64.lt_u (local.get $v_input.1) (local.get $v_pos.sroa.0.3.lcssa))) (i32.const 1)))
             ;; bb32
             (local.set $v_spec.select20 (i64.add (local.get $v__21.lcssa) (local.get $v_pos.sroa.0.3.lcssa)))
             (local.set $v_8_1 (i32.add (local.get $v_out.0_1) (i32.mul (i32.wrap_i64 (local.get $v_count.sroa.0.039)) (i32.const 32))))

@@ -1,6 +1,6 @@
 (module
   (type $__sig_0 (func (param handle i32 handle i32 handle i32) (result i32)))
-  (func $fn__RNvCs2RUVRxRrBA0_6sorter18insertion_sort_dyn (export "_RNvCs2RUVRxRrBA0_6sorter18insertion_sort_dyn") (param $v_arr.0_0 handle) (param $v_arr.0_1 i32) (param $v_arr.1 i64) (param $v_cmp.0_0 handle) (param $v_cmp.0_1 i32) (param $v_cmp.1_0 handle) (param $v_cmp.1_1 i32)
+  (func $fn__RNvCsgHf6ioVXYCN_6sorter18insertion_sort_dyn (export "_RNvCsgHf6ioVXYCN_6sorter18insertion_sort_dyn") (param $v_arr.0_0 handle) (param $v_arr.0_1 i32) (param $v_arr.1 i64) (param $v_cmp.0_0 handle) (param $v_cmp.0_1 i32) (param $v_cmp.1_0 handle) (param $v_cmp.1_1 i32)
     (local $v_2_0 handle)
     (local $v_2_1 i32)
     (local $v_i.sroa.0.020 i64)
@@ -64,7 +64,7 @@
             )
           )
           ;; bb13
-          (br_if $__blk_8 (i32.eqz (i64.lt_u (local.get $v_j.sroa.0.0.lcssa) (local.get $v_arr.1))))
+          (br_if $__blk_8 (i32.eqz (i64.gt_u (local.get $v_arr.1) (local.get $v_j.sroa.0.0.lcssa))))
           ;; bb14
           (local.set $v_7_1 (i32.add (local.get $v_arr.0_1) (i32.mul (i32.wrap_i64 (local.get $v_j.sroa.0.0.lcssa)) (i32.const 8))))
           (mem.write_i32 (local.get $v_arr.0_0) (local.get $v_7_1) (local.get $v_4))

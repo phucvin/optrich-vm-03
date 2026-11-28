@@ -38,7 +38,7 @@ Frontends must emit LLVM IR targeting a **64-bit little-endian data layout** (`e
 | :--- | :--- | :--- |
 | **C** | `clang --target=wasm64-unknown-unknown -O1 -S -emit-llvm foo.c -o foo.ll` | Clean 64-bit little-endian IR; avoids x86_64 SysV struct-register coercion hacks. |
 | **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -fno-rtti -O1 -S -emit-llvm foo.cpp -o foo.ll` | Disables `invoke`/`landingpad` unwind tables. |
-| **Rust** | `rustc --target wasm64-unknown-unknown --crate-type=lib -O --emit=llvm-ir foo.rs` | Start with `#![no_std]` + `extern crate alloc` and a small `OptrichAlloc` (`GlobalAlloc`). |
+| **Rust** | `rustc +nightly --target wasm64-unknown-unknown --sysroot ~/.local/share/optrich-wasm64-sysroot --crate-type=lib -O --emit=llvm-ir foo.rs` | `#![no_std]` + `extern crate alloc` (no per-module `GlobalAlloc`); `wasm64-unknown-unknown` is Tier 3 so it uses nightly + `rust-src` (`-Z build-std=core,alloc`), enabling `#[link(wasm_import_module = "...")]`. See `scripts/regen_ll.sh` (`make regen-ll`), which falls back to host 64-bit `rustc` if the sysroot is absent. |
 | **Zig** | `zig build-obj -target wasm64-freestanding -O ReleaseSmall -femit-llvm-ir foo.zig` | Explicit `std.mem.Allocator` maps directly to `mem.alloc`/`mem.free`. |
 | **TinyGo** | `tinygo build -gc=leaking -scheduler=none -o foo.ll ...` | Uses LLVM backend; requires 64-bit target spec or `wasm64` target. |
 
