@@ -24,6 +24,11 @@ pub fn translate_point(p: &mut Point, dx: i32, dy: i32) {
 }
 
 #[inline(never)]
+pub fn add_in_place(dst: &mut i32, delta: i32) {
+    *dst += delta;
+}
+
+#[inline(never)]
 pub fn rect_area(r: &Rect) -> i32 {
     r.width * r.height
 }
@@ -47,6 +52,10 @@ pub extern "C" fn main() -> i32 {
     translate_point(&mut r.origin, 5, -3);
     let area = rect_area(&r);
 
+    // Address-taken scalar local variable passed by &mut to another function
+    let mut bonus: i32 = 10;
+    add_in_place(&mut bonus, 15);
+
     let mut arr = [1, 2, 3, 4, 5, 6, 7, 8];
     arr[0] = r.origin.x;
     arr[7] = r.origin.y;
@@ -55,8 +64,9 @@ pub extern "C" fn main() -> i32 {
     trace_i32("origin_x", r.origin.x);
     trace_i32("origin_y", r.origin.y);
     trace_i32("area", area);
+    trace_i32("bonus", bonus);
     trace_i32("arr_sum", total);
     trace_mem("in_frame");
 
-    area + total
+    area + total + bonus
 }
