@@ -1,6 +1,9 @@
+#include "optrich/minify.hpp"
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -391,6 +394,87 @@ static void testUnifiedHostFuncsAndMemStats() {
     EXPECT_EQ(out.str(), expected);
 }
 
+static void testCollisionSafeMinification() {
+    // 1. Collision safety when a module already exports "a" and "main"
+    {
+        const char* libWat = R"(
+          (module
+            (func (export "a") (result i32) (i32.const 10))
+            (func (export "very_long_mangled_rust_symbol_name_1") (result i32) (i32.const 32)))
+        )";
+        const char* mainWat = R"(
+          (module
+            (import "long_library_module" "a" (func $f1 (result i32)))
+            (import "long_library_module" "very_long_mangled_rust_symbol_name_1" (func $f2 (result i32)))
+            (func (export "main") (result i32)
+              (i32.add (call $f1) (call $f2))))
+        )";
+
+        std::vector<std::pair<std::string, WatModule>> graph;
+        graph.emplace_back("long_library_module", parseWatModule(libWat));
+        graph.emplace_back("main", parseWatModule(mainWat));
+
+        MinifyOptions opts;
+        opts.entryModule = "main";
+        opts.preserveExports = {"main", "a"};
+        auto map = minifyWatGraph(graph, opts);
+
+        EXPECT_EQ(map.moduleNames.at("main"), "main");
+        EXPECT_TRUE(map.moduleNames.at("long_library_module") != "long_library_module");
+        // Verify minified wasm graph links and executes identically
+        Runtime rt;
+        std::vector<std::pair<std::string, CompiledModule>> compiled;
+        for (const auto& [name, wm] : graph) {
+            auto wasm = encodeWatModuleToWasm(wm);
+            compiled.emplace_back(name, compileWasmBinary(wasm));
+        }
+        rt.instantiateGraph(std::move(compiled));
+        EXPECT_EQ(rt.invoke("main", "main")[0].val.i32, 42);
+    }
+
+    // 2. Real-world size reduction & execution parity on 16_reactive_signals
+    {
+        auto readWat = [](const char* path) {
+            std::ifstream in(path);
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            return ss.str();
+        };
+
+        std::vector<std::pair<std::string, WatModule>> origGraph;
+        origGraph.emplace_back("signals", parseWatModule(readWat("examples/llvm_rust/16_reactive_signals/signals.wat")));
+        origGraph.emplace_back("pricing", parseWatModule(readWat("examples/llvm_rust/16_reactive_signals/pricing.wat")));
+        origGraph.emplace_back("main",    parseWatModule(readWat("examples/llvm_rust/16_reactive_signals/main.wat")));
+
+        size_t origBytes = 0;
+        for (const auto& [_, wm] : origGraph) {
+            origBytes += encodeWatModuleToWasm(wm).size();
+        }
+
+        MinifyOptions opts;
+        opts.entryModule = "main";
+        auto map = minifyWatGraph(origGraph, opts);
+
+        size_t minBytes = 0;
+        std::vector<std::pair<std::string, CompiledModule>> minCompiled;
+        for (const auto& [name, wm] : origGraph) {
+            auto wasm = encodeWatModuleToWasm(wm);
+            minBytes += wasm.size();
+            minCompiled.emplace_back(name, compileWasmBinary(wasm));
+        }
+        EXPECT_TRUE(minBytes < origBytes);
+
+        std::ostringstream out;
+        Runtime rt;
+        rt.registerHostFuncs(out);
+        rt.instantiateGraph(std::move(minCompiled));
+        auto res = rt.invoke("main", "main");
+        EXPECT_EQ(res[0].val.i32, 100);
+        EXPECT_TRUE(out.str().find("effect_runs: 3\n") != std::string::npos);
+        EXPECT_TRUE(out.str().find("step2.bonus: 60\n") != std::string::npos);
+    }
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
@@ -398,6 +482,7 @@ int main() {
     RUN_TEST(testLinkerNegativeChecks);
     RUN_TEST(testImportGraphAndResolver);
     RUN_TEST(testUnifiedHostFuncsAndMemStats);
+    RUN_TEST(testCollisionSafeMinification);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

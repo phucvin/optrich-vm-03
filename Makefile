@@ -3,7 +3,7 @@ CXXFLAGS    := -std=c++20 -O3 -Wall -Wextra -Wpedantic -Iinclude
 DEBUG_FLAGS := -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Wpedantic -Iinclude
 
 BUILD_DIR := build
-CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/wasm_binary.cpp src/vm.cpp src/runtime.cpp
+CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/wasm_binary.cpp src/minify.cpp src/vm.cpp src/runtime.cpp
 CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))

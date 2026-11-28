@@ -28,10 +28,7 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
 * **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths and loop-invariant handle/bounds hoisting) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.
 
-### 5. Host Interop & Binary Minification
-* **Collision-safe minification of module and function names:** Shorten module names and long mangled function names (such as Rust v0 symbols in `.wat`/`.wasm` import/export tables) to compact IDs for smaller artifacts, using a deterministic whole-graph rename table or collision-free short hash while preserving public entrypoints and host import names.
-
-### 6. Tooling, Examples & Cleanup
+### 5. Tooling & Cleanup
 * **LLVM bitcode (`.bc`) input support:** Support reading LLVM bitcode (`.bc`) instead of or alongside textual `.ll` for faster IR ingestion, smaller intermediate artifacts, and reduced sensitivity to `.ll` text-format churn.
 * **Clean up legacy `.guessed.wat` files:** Now that `llvm2wat` compiles all 15 Rust examples directly from `.ll` to `.wat` and `.wasm`, evaluate removing the hand-lowered `.guessed.wat` files (and simplifying `test_llvm_rust_golden` / `bench_llvm2wat`) to reduce repo bloat.
 

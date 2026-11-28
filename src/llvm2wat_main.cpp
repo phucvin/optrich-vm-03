@@ -1,11 +1,19 @@
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
+#include "optrich/minify.hpp"
 #include "optrich/types.hpp"
+#include "optrich/wasm_binary.hpp"
 
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -22,7 +30,9 @@ std::string readFileText(const std::string& path) {
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " <input.ll> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
-              << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n";
+              << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n"
+              << "       " << prog
+              << " --minify-dir <in_dir> -o <out_dir> [--entry <mod>] [--preserve-export <name>]...\n";
 }
 
 } // namespace
@@ -35,8 +45,11 @@ int main(int argc, char** argv) {
 
     std::string inputPath;
     std::string outputPath;
+    std::string minifyDir;
     bool emitWasm = false;
     optrich::Llvm2WatOptions opts;
+    optrich::MinifyOptions minifyOpts;
+    minifyOpts.entryModule = "main";
 
     try {
         for (int i = 1; i < argc; ++i) {
@@ -45,6 +58,12 @@ int main(int argc, char** argv) {
                 outputPath = argv[++i];
             } else if (arg == "--emit-wasm" || arg == "-b") {
                 emitWasm = true;
+            } else if (arg == "--minify-dir" && i + 1 < argc) {
+                minifyDir = argv[++i];
+            } else if (arg == "--entry" && i + 1 < argc) {
+                minifyOpts.entryModule = argv[++i];
+            } else if (arg == "--preserve-export" && i + 1 < argc) {
+                minifyOpts.preserveExports.insert(argv[++i]);
             } else if (arg == "--import" && i + 1 < argc) {
                 std::string spec = argv[++i];
                 size_t eq = spec.find('=');
@@ -74,6 +93,42 @@ int main(int argc, char** argv) {
             } else {
                 throw std::runtime_error("unexpected argument: " + arg);
             }
+        }
+
+        if (!minifyDir.empty()) {
+            if (outputPath.empty()) {
+                throw std::runtime_error("--minify-dir requires -o <out_dir>");
+            }
+            fs::create_directories(outputPath);
+            optrich::registerDirectoryLlvmExports(minifyDir, opts.importMap, minifyOpts.entryModule);
+
+            std::vector<fs::path> llFiles;
+            for (const auto& entry : fs::directory_iterator(minifyDir)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".ll") {
+                    llFiles.push_back(entry.path());
+                }
+            }
+            std::sort(llFiles.begin(), llFiles.end());
+
+            std::vector<std::pair<std::string, optrich::WatModule>> graph;
+            for (const auto& p : llFiles) {
+                std::string stem = p.stem().string();
+                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                graph.emplace_back(stem, optrich::parseWatModule(wat));
+            }
+
+            optrich::minifyWatGraph(graph, minifyOpts);
+            for (const auto& [modName, watMod] : graph) {
+                std::vector<uint8_t> wasm = optrich::encodeWatModuleToWasm(watMod);
+                fs::path outFile = fs::path(outputPath) / (modName + ".wasm");
+                std::ofstream out(outFile, std::ios::binary);
+                if (!out) {
+                    throw std::runtime_error("cannot open output file: " + outFile.string());
+                }
+                out.write(reinterpret_cast<const char*>(wasm.data()),
+                          static_cast<std::streamsize>(wasm.size()));
+            }
+            return 0;
         }
 
         if (inputPath.empty()) {
