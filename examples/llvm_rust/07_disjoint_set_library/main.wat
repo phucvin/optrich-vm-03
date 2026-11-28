@@ -66,8 +66,9 @@
       (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 112)))
       (br_if $__blk_2 (i64.eqz (local.get $v__9.i.i.i.i.i)))
       ;; bb6.i.i.i.i.i
-      (local.set $v__16.i.i.i.i.i_0 (mem.read_handle (local.get $__frame) (i32.const 124)))
-      (local.set $v__16.i.i.i.i.i_1 (mem.read_i32 (local.get $__frame) (i32.const 120)))
+      (mem.read_ptr (local.get $__frame) (i32.const 120))
+      (local.set $v__16.i.i.i.i.i_1)
+      (local.set $v__16.i.i.i.i.i_0)
       (if (i32.eqz (mem.is_null (local.get $v__16.i.i.i.i.i_0))) (then (mem.free (local.get $v__16.i.i.i.i.i_0))))
     )
     (block $__blk_4
@@ -75,8 +76,9 @@
       (local.set $v__9.i.i.i.i1.i (mem.read_i64 (local.get $__frame) (i32.const 136)))
       (br_if $__blk_4 (i64.eqz (local.get $v__9.i.i.i.i1.i)))
       ;; bb6.i.i.i.i2.i
-      (local.set $v__16.i.i.i.i4.i_0 (mem.read_handle (local.get $__frame) (i32.const 148)))
-      (local.set $v__16.i.i.i.i4.i_1 (mem.read_i32 (local.get $__frame) (i32.const 144)))
+      (mem.read_ptr (local.get $__frame) (i32.const 144))
+      (local.set $v__16.i.i.i.i4.i_1)
+      (local.set $v__16.i.i.i.i4.i_0)
       (if (i32.eqz (mem.is_null (local.get $v__16.i.i.i.i4.i_0))) (then (mem.free (local.get $v__16.i.i.i.i4.i_0))))
     )
     ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs8oTPWyqvHBb_3dsu3DsuECsapUEd6f1toS_4main.exit

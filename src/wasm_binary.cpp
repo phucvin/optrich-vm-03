@@ -531,6 +531,7 @@ public:
             {"mem.read_f64",     OptrichSubOp::MemReadF64},
             {"mem.read_handle",  OptrichSubOp::MemReadHandle},
             {"mem.read_func",    OptrichSubOp::MemReadFunc},
+            {"mem.read_ptr",     OptrichSubOp::MemReadPtr},
             {"mem.write_u8",     OptrichSubOp::MemWriteU8},
             {"mem.write_u16",    OptrichSubOp::MemWriteU16},
             {"mem.write_i32",    OptrichSubOp::MemWriteI32},
@@ -539,6 +540,7 @@ public:
             {"mem.write_f64",    OptrichSubOp::MemWriteF64},
             {"mem.write_handle", OptrichSubOp::MemWriteHandle},
             {"mem.write_func",   OptrichSubOp::MemWriteFunc},
+            {"mem.write_ptr",    OptrichSubOp::MemWritePtr},
             {"mem.copy",         OptrichSubOp::MemCopy},
             {"mem.fill",         OptrichSubOp::MemFill},
             {"mem.cmp",          OptrichSubOp::MemCmp},
@@ -1510,25 +1512,35 @@ private:
                 break;
             }
 
-            case OptrichSubOp::MemReadU8:     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadU8);     pushType(ValType::I32); break;
-            case OptrichSubOp::MemReadI8:     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI8);     pushType(ValType::I32); break;
-            case OptrichSubOp::MemReadU16:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadU16);    pushType(ValType::I32); break;
-            case OptrichSubOp::MemReadI16:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI16);    pushType(ValType::I32); break;
-            case OptrichSubOp::MemReadI32:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI32);    pushType(ValType::I32); break;
-            case OptrichSubOp::MemReadI64:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI64);    pushType(ValType::I64); break;
-            case OptrichSubOp::MemReadF32:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadF32);    pushType(ValType::F32); break;
-            case OptrichSubOp::MemReadF64:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadF64);    pushType(ValType::F64); break;
-            case OptrichSubOp::MemReadHandle: popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadHandle); pushType(ValType::Handle); break;
-            case OptrichSubOp::MemReadFunc:   popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadFunc);   pushType(ValType::FuncRef); break;
+            case OptrichSubOp::MemReadU8:     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadU8);  pushType(ValType::I32); break;
+            case OptrichSubOp::MemReadI8:     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI8);  pushType(ValType::I32); break;
+            case OptrichSubOp::MemReadU16:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadU16); pushType(ValType::I32); break;
+            case OptrichSubOp::MemReadI16:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI16); pushType(ValType::I32); break;
+            case OptrichSubOp::MemReadI32:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI32); pushType(ValType::I32); break;
+            case OptrichSubOp::MemReadI64:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI64); pushType(ValType::I64); break;
+            case OptrichSubOp::MemReadF32:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI32); pushType(ValType::F32); break;
+            case OptrichSubOp::MemReadF64:    popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI64); pushType(ValType::F64); break;
+            case OptrichSubOp::MemReadHandle: popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI32); pushType(ValType::Handle); break;
+            case OptrichSubOp::MemReadFunc:   popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemReadI32); pushType(ValType::FuncRef); break;
+            case OptrichSubOp::MemReadPtr:
+                popExpect(ValType::I32); popExpect(ValType::Handle);
+                emit(Op::MemReadPtr);
+                pushType(ValType::Handle); pushType(ValType::I32);
+                break;
 
             case OptrichSubOp::MemWriteU8:     popExpect(ValType::I32);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteU8); break;
             case OptrichSubOp::MemWriteU16:    popExpect(ValType::I32);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteU16); break;
             case OptrichSubOp::MemWriteI32:    popExpect(ValType::I32);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI32); break;
             case OptrichSubOp::MemWriteI64:    popExpect(ValType::I64);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI64); break;
-            case OptrichSubOp::MemWriteF32:    popExpect(ValType::F32);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteF32); break;
-            case OptrichSubOp::MemWriteF64:    popExpect(ValType::F64);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteF64); break;
-            case OptrichSubOp::MemWriteHandle: popExpect(ValType::Handle);  popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteHandle); break;
-            case OptrichSubOp::MemWriteFunc:   popExpect(ValType::FuncRef); popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteFunc); break;
+            case OptrichSubOp::MemWriteF32:    popExpect(ValType::F32);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI32); break;
+            case OptrichSubOp::MemWriteF64:    popExpect(ValType::F64);     popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI64); break;
+            case OptrichSubOp::MemWriteHandle: popExpect(ValType::Handle);  popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI32); break;
+            case OptrichSubOp::MemWriteFunc:   popExpect(ValType::FuncRef); popExpect(ValType::I32); popExpect(ValType::Handle); emit(Op::MemWriteI32); break;
+            case OptrichSubOp::MemWritePtr:
+                popExpect(ValType::I32); popExpect(ValType::Handle);
+                popExpect(ValType::I32); popExpect(ValType::Handle);
+                emit(Op::MemWritePtr);
+                break;
 
             case OptrichSubOp::MemCopy:
                 popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Handle);

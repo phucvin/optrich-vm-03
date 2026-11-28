@@ -106,6 +106,31 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
     return *this;
 }
 
+void MemoryStore::trapReadAccess(HandleId id, uint32_t off, uint32_t len) const {
+    if (id == kNullHandle || id >= blocks_.size()) {
+        trapInvalidHandle(id);
+    }
+    const Block& blk = blocks_[id];
+    if (blk.data == nullptr) {
+        trapFreedHandle(id);
+    }
+    trapOutOfBounds(id, off, len, blk.size);
+}
+
+void MemoryStore::trapWriteAccess(HandleId id, uint32_t off, uint32_t len) const {
+    if (id == kNullHandle || id >= blocks_.size()) {
+        trapInvalidHandle(id);
+    }
+    const Block& blk = blocks_[id];
+    if (blk.data == nullptr) {
+        trapFreedHandle(id);
+    }
+    if (blockFlags_[id] & kFlagReadOnly) {
+        trapReadOnlyHandle(id);
+    }
+    trapOutOfBounds(id, off, len, blk.size);
+}
+
 void MemoryStore::trapInvalidHandle(HandleId id) {
     if (id == kNullHandle) {
         throw TrapError("memory trap: null handle dereference");

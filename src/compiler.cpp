@@ -940,19 +940,35 @@ private:
         if (op == "mem.read_i16")    { memRead(Op::MemReadI16, ValType::I32); return; }
         if (op == "mem.read_i32")    { memRead(Op::MemReadI32, ValType::I32); return; }
         if (op == "mem.read_i64")    { memRead(Op::MemReadI64, ValType::I64); return; }
-        if (op == "mem.read_f32")    { memRead(Op::MemReadF32, ValType::F32); return; }
-        if (op == "mem.read_f64")    { memRead(Op::MemReadF64, ValType::F64); return; }
-        if (op == "mem.read_handle") { memRead(Op::MemReadHandle, ValType::Handle); return; }
-        if (op == "mem.read_func")   { memRead(Op::MemReadFunc, ValType::FuncRef); return; }
+        if (op == "mem.read_f32")    { memRead(Op::MemReadI32, ValType::F32); return; }
+        if (op == "mem.read_f64")    { memRead(Op::MemReadI64, ValType::F64); return; }
+        if (op == "mem.read_handle") { memRead(Op::MemReadI32, ValType::Handle); return; }
+        if (op == "mem.read_func")   { memRead(Op::MemReadI32, ValType::FuncRef); return; }
+        if (op == "mem.read_ptr") {
+            popExpect(ValType::I32, line);
+            popExpect(ValType::Handle, line);
+            emit(Op::MemReadPtr);
+            pushType(ValType::Handle);
+            pushType(ValType::I32);
+            return;
+        }
 
         if (op == "mem.write_u8")     { memWrite(Op::MemWriteU8, ValType::I32); return; }
         if (op == "mem.write_u16")    { memWrite(Op::MemWriteU16, ValType::I32); return; }
         if (op == "mem.write_i32")    { memWrite(Op::MemWriteI32, ValType::I32); return; }
         if (op == "mem.write_i64")    { memWrite(Op::MemWriteI64, ValType::I64); return; }
-        if (op == "mem.write_f32")    { memWrite(Op::MemWriteF32, ValType::F32); return; }
-        if (op == "mem.write_f64")    { memWrite(Op::MemWriteF64, ValType::F64); return; }
-        if (op == "mem.write_handle") { memWrite(Op::MemWriteHandle, ValType::Handle); return; }
-        if (op == "mem.write_func")   { memWrite(Op::MemWriteFunc, ValType::FuncRef); return; }
+        if (op == "mem.write_f32")    { memWrite(Op::MemWriteI32, ValType::F32); return; }
+        if (op == "mem.write_f64")    { memWrite(Op::MemWriteI64, ValType::F64); return; }
+        if (op == "mem.write_handle") { memWrite(Op::MemWriteI32, ValType::Handle); return; }
+        if (op == "mem.write_func")   { memWrite(Op::MemWriteI32, ValType::FuncRef); return; }
+        if (op == "mem.write_ptr") {
+            popExpect(ValType::I32, line);
+            popExpect(ValType::Handle, line);
+            popExpect(ValType::I32, line);
+            popExpect(ValType::Handle, line);
+            emit(Op::MemWritePtr);
+            return;
+        }
 
         // ---- Numeric Ops Table ----
         struct OpSpec {
@@ -1383,7 +1399,68 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
             }
         }
 
-        // Pattern 2 (3 ops): LocalGet(a) + LocalGet(b) + {I32Add | I32LtS | I32GtS | MemReadI32 | MemReadI64 | MemReadU8}
+        // Pattern 1e (4 ops): LocalGet(h) + I32Const(imm) + LocalGet(val) + MemWrite{I32,I64,U8}
+        if (i + 4 <= n && noInnerTarget(i, 4) &&
+            out_.code[i].op == Op::LocalGet &&
+            out_.code[i + 1].op == Op::I32Const &&
+            out_.code[i + 2].op == Op::LocalGet &&
+            out_.code[i].b <= 0xFFu &&
+            out_.code[i + 2].b <= 0xFFu) {
+            Op op3 = out_.code[i + 3].op;
+            Op fusedOp = Op::Count_;
+            if (op3 == Op::MemWriteI32) fusedOp = Op::LocalMemWriteI32Imm;
+            else if (op3 == Op::MemWriteI64) fusedOp = Op::LocalMemWriteI64Imm;
+            else if (op3 == Op::MemWriteU8) fusedOp = Op::LocalMemWriteU8Imm;
+            if (fusedOp != Op::Count_) {
+                uint16_t packed = static_cast<uint16_t>((out_.code[i].b << 8) | out_.code[i + 2].b);
+                fused.push_back(Instr{fusedOp, packed, out_.code[i + 1].b});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+        }
+
+        // Pattern 1f (4 ops): LocalGet(h) + LocalGet(off) + MemRead{I32,U8} + LocalSet(dst)
+        if (i + 4 <= n && noInnerTarget(i, 4) &&
+            out_.code[i].op == Op::LocalGet &&
+            out_.code[i + 1].op == Op::LocalGet &&
+            out_.code[i + 3].op == Op::LocalSet &&
+            out_.code[i].b <= 0xFFu &&
+            out_.code[i + 1].b <= 0xFFu) {
+            Op op2 = out_.code[i + 2].op;
+            Op fusedOp = Op::Count_;
+            if (op2 == Op::MemReadI32) fusedOp = Op::LocalMemReadI32ToLocal;
+            else if (op2 == Op::MemReadU8) fusedOp = Op::LocalMemReadU8ToLocal;
+            if (fusedOp != Op::Count_) {
+                uint16_t packed = static_cast<uint16_t>((out_.code[i].b << 8) | out_.code[i + 1].b);
+                fused.push_back(Instr{fusedOp, packed, out_.code[i + 3].b});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+        }
+
+        // Pattern 1g (4 ops): LocalGet(h) + I32Const(imm) + MemRead{I32,I64} + LocalSet(dst)
+        if (i + 4 <= n && noInnerTarget(i, 4) &&
+            out_.code[i].op == Op::LocalGet &&
+            out_.code[i + 1].op == Op::I32Const &&
+            out_.code[i + 3].op == Op::LocalSet &&
+            out_.code[i].b <= 0xFFu &&
+            out_.code[i + 3].b <= 0xFFu) {
+            Op op2 = out_.code[i + 2].op;
+            Op fusedOp = Op::Count_;
+            if (op2 == Op::MemReadI32) fusedOp = Op::LocalMemReadI32ImmToLocal;
+            else if (op2 == Op::MemReadI64) fusedOp = Op::LocalMemReadI64ImmToLocal;
+            if (fusedOp != Op::Count_) {
+                uint16_t packed = static_cast<uint16_t>((out_.code[i].b << 8) | out_.code[i + 3].b);
+                fused.push_back(Instr{fusedOp, packed, out_.code[i + 1].b});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+        }
+
+        // Pattern 2 (3 ops): LocalGet(a) + LocalGet(b) + {I32Add | I32LtS | I32GtS | MemReadI32 | MemReadI64 | MemReadU8 | MemReadPtr}
         if (i + 3 <= n && noInnerTarget(i, 3) &&
             out_.code[i].op == Op::LocalGet &&
             out_.code[i + 1].op == Op::LocalGet &&
@@ -1396,6 +1473,7 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
             else if (op2 == Op::MemReadI32) fusedOp = Op::LocalMemReadI32;
             else if (op2 == Op::MemReadI64) fusedOp = Op::LocalMemReadI64;
             else if (op2 == Op::MemReadU8) fusedOp = Op::LocalMemReadU8;
+            else if (op2 == Op::MemReadPtr) fusedOp = Op::LocalMemReadPtr;
             if (fusedOp != Op::Count_) {
                 fused.push_back(Instr{fusedOp, static_cast<uint16_t>(out_.code[i].b), out_.code[i + 1].b});
                 remap[i + 1] = remap[i + 2] = newPc;
@@ -1404,14 +1482,14 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
             }
         }
 
-        // Pattern 3 (3 ops): LocalGet(a) + I32Const(k) + {I32Add | I32Sub | I32LtS | MemReadI32 | MemReadI64 | MemReadHandle}
+        // Pattern 3 (3 ops): LocalGet(a) + I32Const(k) + {I32Add | I32Sub | I32LtS | MemReadI32 | MemReadI64 | MemReadPtr}
         if (i + 3 <= n && noInnerTarget(i, 3) &&
             out_.code[i].op == Op::LocalGet &&
             out_.code[i + 1].op == Op::I32Const &&
             out_.code[i].b <= UINT16_MAX) {
             Op op2 = out_.code[i + 2].op;
             if (op2 == Op::I32Add || op2 == Op::I32Sub || op2 == Op::I32LtS ||
-                op2 == Op::MemReadI32 || op2 == Op::MemReadI64 || op2 == Op::MemReadHandle) {
+                op2 == Op::MemReadI32 || op2 == Op::MemReadI64 || op2 == Op::MemReadPtr) {
                 Op fusedOp = Op::LocalGetConstAddI32;
                 uint32_t imm = out_.code[i + 1].b;
                 if (op2 == Op::I32Sub) {
@@ -1423,8 +1501,8 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
                     fusedOp = Op::LocalMemReadI32Imm;
                 } else if (op2 == Op::MemReadI64) {
                     fusedOp = Op::LocalMemReadI64Imm;
-                } else if (op2 == Op::MemReadHandle) {
-                    fusedOp = Op::LocalMemReadHandleImm;
+                } else if (op2 == Op::MemReadPtr) {
+                    fusedOp = Op::LocalMemReadPtrImm;
                 }
                 fused.push_back(Instr{fusedOp, static_cast<uint16_t>(out_.code[i].b), imm});
                 remap[i + 1] = remap[i + 2] = newPc;

@@ -24,8 +24,9 @@
       (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
       (call $fn__RNvCscVMzD7eSnM3_5graph12sample_graph (local.get $__frame) (i32.const 24))
       (call $fn__RNvCs0nHRjbYMiH9_3bfs7run_bfs (local.get $__frame) (i32.const 0) (local.get $__frame) (i32.const 24) (i64.const 0))
-      (local.set $v__25_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-      (local.set $v__25_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+      (mem.read_ptr (local.get $__frame) (i32.const 8))
+      (local.set $v__25_1)
+      (local.set $v__25_0)
       (local.set $v__24 (mem.read_i64 (local.get $__frame) (i32.const 16)))
       (br_if $__blk_8 (i64.eqz (local.get $v__24)))
       (block $__blk_7

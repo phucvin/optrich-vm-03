@@ -386,7 +386,6 @@ public:
         // Zero-extend W0 -> X0, W1 -> X1
         movW(X0, X0);
         movW(X1, X1);
-        size_t fNull = pos(); cbzWRel(X0, 0);
         ldrW(X2, X19, offsetof(JitContext, blocksLen));
         cmpW(X0, X2);
         size_t fIdOob = pos(); bCondRel(kCondHS, 0);
@@ -394,8 +393,7 @@ public:
         addX(X3, X3, X0, 4); // &blocks[h] (sizeof(Block) == 16)
         ldpX(X4, X5, X3, 0); // X4 = data, W5 = size (X5 low 32 bits)
         movW(X5, X5);        // zero-extend size to 64-bit X5
-        size_t fFreed = pos(); cbzXRel(X4, 0);
-        addXImm(X6, X1, width); // 64-bit off + width (cannot overflow 32-bit)
+        addXImm(X6, X1, width); // 64-bit off + width; catches null (size==0), freed (size==0), and OOB
         cmpX(X6, X5);
         size_t fOob = pos(); bCondRel(kCondHI, 0);
 
@@ -412,9 +410,7 @@ public:
         size_t fDone = pos(); bRel(0);
 
         // Slow-path trap
-        patchHere(fNull);
         patchHere(fIdOob);
-        patchHere(fFreed);
         patchHere(fOob);
         movW(X2, X1); // off -> arg2 (w2)
         movW(X1, X0); // h   -> arg1 (w1)
@@ -430,7 +426,6 @@ public:
     void emitInlineMemWrite(uint32_t width) {
         movW(X0, X0);
         movW(X1, X1);
-        size_t fNull = pos(); cbzWRel(X0, 0);
         ldrW(X3, X19, offsetof(JitContext, blocksLen));
         cmpW(X0, X3);
         size_t fIdOob = pos(); bCondRel(kCondHS, 0);
@@ -438,11 +433,10 @@ public:
         addX(X3, X3, X0, 4);
         ldpX(X4, X5, X3, 0); // X4 = data, W5 = size
         movW(X5, X5);
-        size_t fFreed = pos(); cbzXRel(X4, 0);
         ldrX(X6, X19, offsetof(JitContext, blockFlagsPtr));
         ldrbReg(X6, X6, X0);
         size_t fRo = pos(); tbnzWRel(X6, MemoryStore::kReadOnlyFlagBit, 0);
-        addXImm(X6, X1, width);
+        addXImm(X6, X1, width); // catches null (size==0), freed (size==0), and OOB
         cmpX(X6, X5);
         size_t fOob = pos(); bCondRel(kCondHI, 0);
 
@@ -454,9 +448,7 @@ public:
         size_t fDone = pos(); bRel(0);
 
         // Slow-path trap
-        patchHere(fNull);
         patchHere(fIdOob);
-        patchHere(fFreed);
         patchHere(fRo);
         patchHere(fOob);
         movW(X2, X1);
@@ -1153,22 +1145,34 @@ bool compileFuncA64(const CompiledModule& mod,
             case Op::MemReadI8:     e.popX(X1); e.popX(X0); e.emitInlineMemRead(1, true);  e.pushX(X0); break;
             case Op::MemReadU16:    e.popX(X1); e.popX(X0); e.emitInlineMemRead(2, false); e.pushX(X0); break;
             case Op::MemReadI16:    e.popX(X1); e.popX(X0); e.emitInlineMemRead(2, true);  e.pushX(X0); break;
-            case Op::MemReadI32:
-            case Op::MemReadF32:
-            case Op::MemReadHandle:
-            case Op::MemReadFunc:   e.popX(X1); e.popX(X0); e.emitInlineMemRead(4, false); e.pushX(X0); break;
-            case Op::MemReadI64:
-            case Op::MemReadF64:    e.popX(X1); e.popX(X0); e.emitInlineMemRead(8, false); e.pushX(X0); break;
+            case Op::MemReadI32:    e.popX(X1); e.popX(X0); e.emitInlineMemRead(4, false); e.pushX(X0); break;
+            case Op::MemReadI64:    e.popX(X1); e.popX(X0); e.emitInlineMemRead(8, false); e.pushX(X0); break;
+            case Op::MemReadPtr:
+                e.popX(X1); e.popX(X0);
+                e.emitInlineMemRead(8, false);
+                e.movImm32(X9, 32);
+                e.lsrX(X1, X0, X9);
+                e.movW(X0, X0);
+                e.pushX(X1);
+                e.pushX(X0);
+                break;
 
             // ---- Inline fast-path typed stores ----
             case Op::MemWriteU8:    e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(1); break;
             case Op::MemWriteU16:   e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(2); break;
-            case Op::MemWriteI32:
-            case Op::MemWriteF32:
-            case Op::MemWriteHandle:
-            case Op::MemWriteFunc:  e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(4); break;
-            case Op::MemWriteI64:
-            case Op::MemWriteF64:   e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(8); break;
+            case Op::MemWriteI32:   e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(4); break;
+            case Op::MemWriteI64:   e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(8); break;
+            case Op::MemWritePtr:
+                e.popX(X3); // voff
+                e.popX(X2); // vh
+                e.popX(X1); // off
+                e.popX(X0); // h
+                e.movImm32(X9, 32);
+                e.lslX(X2, X2, X9);
+                e.movW(X3, X3);
+                e.orrX(X2, X2, X3);
+                e.emitInlineMemWrite(8);
+                break;
 
             // ---- Bulk memory ops ----
             case Op::MemCopy:
@@ -1273,23 +1277,79 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.emitInlineMemRead(8, false);
                 e.pushX(X0);
                 break;
-            case Op::LocalMemReadHandleImm:
-                e.loadLocal(X0, ins.a);
-                e.movImm32(X1, ins.b);
-                e.emitInlineMemRead(4, false);
-                e.pushX(X0);
-                break;
             case Op::LocalMemReadU8:
                 e.loadLocal(X0, ins.a);
                 e.loadLocal(X1, ins.b);
                 e.emitInlineMemRead(1, false);
                 e.pushX(X0);
                 break;
+            case Op::LocalMemReadPtr:
+                e.loadLocal(X0, ins.a);
+                e.loadLocal(X1, ins.b);
+                e.emitInlineMemRead(8, false);
+                e.movImm32(X9, 32);
+                e.lsrX(X1, X0, X9);
+                e.movW(X0, X0);
+                e.pushX(X1);
+                e.pushX(X0);
+                break;
+            case Op::LocalMemReadPtrImm:
+                e.loadLocal(X0, ins.a);
+                e.movImm32(X1, ins.b);
+                e.emitInlineMemRead(8, false);
+                e.movImm32(X9, 32);
+                e.lsrX(X1, X0, X9);
+                e.movW(X0, X0);
+                e.pushX(X1);
+                e.pushX(X0);
+                break;
+            case Op::LocalMemReadI32ToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.emitInlineMemRead(4, false);
+                e.storeLocal(X0, ins.b);
+                break;
+            case Op::LocalMemReadI32ImmToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.emitInlineMemRead(4, false);
+                e.storeLocal(X0, ins.a & 0xFFu);
+                break;
+            case Op::LocalMemReadI64ImmToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.emitInlineMemRead(8, false);
+                e.storeLocal(X0, ins.a & 0xFFu);
+                break;
+            case Op::LocalMemReadU8ToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.emitInlineMemRead(1, false);
+                e.storeLocal(X0, ins.b);
+                break;
             case Op::LocalMemWriteI32:
                 e.loadLocal(X0, ins.a);
                 e.loadLocal(X1, ins.b >> 16);
                 e.loadLocal(X2, ins.b & 0xFFFFu);
                 e.emitInlineMemWrite(4);
+                break;
+            case Op::LocalMemWriteI32Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(4);
+                break;
+            case Op::LocalMemWriteI64Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(8);
+                break;
+            case Op::LocalMemWriteU8Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(1);
                 break;
             case Op::JumpIfLocalGeSmallC: {
                 int32_t imm = static_cast<int32_t>(static_cast<int8_t>(ins.a & 0xFFu));

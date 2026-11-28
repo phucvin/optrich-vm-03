@@ -21,12 +21,8 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
 
 ### 4. Performance / Post-Phase 4
-* **Reduce `mem.read_*` / `mem.write_*` interpreter overhead** (see [`docs/memory-access-performance.md`](memory-access-performance.md); **recommended next steps: #1, #2, and `mem.read_ptr`/`mem.write_ptr`**):
-  * *(Next)* Collapse the 5 hot-path checks in `MemoryStore::readPod`/`writePod` down to 2 (`id >= blockCount` + single 64-bit `uint64_t(off) + sizeof(T) > blk.size`) with a single cold `trapAccess` helper that disambiguates null/UAF/OOB.
-  * *(Next)* Cache `blocks_.data()` and `blocks_.size()` in local registers inside `execute()` / `executeGuest()`, refreshing only on `MemAlloc`, `MemFrameAlloc`, and host calls.
-  * *(Next)* Add `mem.read_ptr` / `mem.write_ptr` for 8-byte `(handle, i32)` pointers so `llvm2wat` pointer loads/stores use 1 lookup, 1 8-byte bounds check, and 1 dispatch instead of 2 memory ops + `i32.add`.
-  * Consider unifying `mem.read_handle` / `mem.write_handle` (as well as `mem.read/write_func`, `f32`, and `f64`) to internal bytecode `Op::MemReadI32` / `Op::MemWriteI32` (and `I64`) in `src/compiler.cpp` since they are identical at runtime—shrinking the VM loop I-cache and sharing peephole superinstructions while keeping WAT/`.wasm` statically typed.
-  * Expand peephole superinstructions in `src/compiler.cpp` for immediate-offset writes (`LocalMemWrite*Imm`), load-to-local (`LocalMemRead* + LocalSet`), and GEP offset-folded loads/stores.
+* **Remaining `mem.read_*` / `mem.write_*` interpreter optimizations** (see [`docs/memory-access-performance.md`](memory-access-performance.md); check collapsing, `blocks_` register caching, `mem.read_ptr`/`mem.write_ptr`, typed-mem bytecode unification, and immediate write/load-to-local superinstructions are implemented):
+  * Add GEP offset-folded loads/stores (`LocalGet(h) + LocalGet(base) + I32Const(imm) + I32Add + MemRead*`).
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
 * **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
 

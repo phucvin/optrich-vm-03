@@ -100,14 +100,16 @@ enum class Op : uint16_t {
     MemData,        // b = dataSegmentIdx -> handle
 
     // Typed loads: (h: handle, off: i32) -> T
+    // Note: mem.read_{f32,handle,func} lower to MemReadI32; mem.read_f64 lowers to MemReadI64.
     MemReadU8, MemReadI8, MemReadU16, MemReadI16,
-    MemReadI32, MemReadI64, MemReadF32, MemReadF64,
-    MemReadHandle, MemReadFunc,
+    MemReadI32, MemReadI64,
+    MemReadPtr,     // (h: handle, off: i32) -> (handle, i32)
 
     // Typed stores: (h: handle, off: i32, val: T) -> ()
+    // Note: mem.write_{f32,handle,func} lower to MemWriteI32; mem.write_f64 lowers to MemWriteI64.
     MemWriteU8, MemWriteU16,
-    MemWriteI32, MemWriteI64, MemWriteF32, MemWriteF64,
-    MemWriteHandle, MemWriteFunc,
+    MemWriteI32, MemWriteI64,
+    MemWritePtr,    // (h: handle, off: i32, vh: handle, voff: i32) -> ()
 
     // Bulk memory ops
     MemCopy,        // (dst, dst_off, src, src_off, len) -> ()
@@ -127,9 +129,17 @@ enum class Op : uint16_t {
     LocalMemReadI32Imm,   // push(mem.readI32(locals[a].handle, b))
     LocalMemReadI64,      // push(mem.readI64(locals[a].handle, locals[b].u32))
     LocalMemReadI64Imm,   // push(mem.readI64(locals[a].handle, b))
-    LocalMemReadHandleImm,// push(mem.readHandle(locals[a].handle, b))
     LocalMemReadU8,       // push(mem.readU8(locals[a].handle, locals[b].u32))
+    LocalMemReadPtr,      // push(mem.readPtr(locals[a].handle, locals[b].u32)) -> (vh, voff)
+    LocalMemReadPtrImm,   // push(mem.readPtr(locals[a].handle, b)) -> (vh, voff)
+    LocalMemReadI32ToLocal,    // locals[b].i32 = mem.readI32(locals[a>>8].handle, locals[a&0xFF].u32)
+    LocalMemReadI32ImmToLocal, // locals[a&0xFF].i32 = mem.readI32(locals[a>>8].handle, b)
+    LocalMemReadI64ImmToLocal, // locals[a&0xFF].i64 = mem.readI64(locals[a>>8].handle, b)
+    LocalMemReadU8ToLocal,     // locals[b].u32 = mem.readU8(locals[a>>8].handle, locals[a&0xFF].u32)
     LocalMemWriteI32,     // mem.writeI32(locals[a].handle, locals[b>>16].u32, locals[b&0xFFFF].i32)
+    LocalMemWriteI32Imm,  // mem.writeI32(locals[a>>8].handle, b, locals[a&0xFF].i32)
+    LocalMemWriteI64Imm,  // mem.writeI64(locals[a>>8].handle, b, locals[a&0xFF].i64)
+    LocalMemWriteU8Imm,   // mem.writeU8(locals[a>>8].handle, b, (uint8_t)locals[a&0xFF].u32)
     JumpIfLocalGeSmallC,  // if (locals[a>>8].i32 >= (int8_t)(a&0xFF)) pc = b
     JumpIfLocalGeLocalS,  // if (locals[a>>8].i32 >= locals[a&0xFF].i32) pc = b
     JumpIfLocalGeLocalU,  // if (locals[a>>8].u32 >= locals[a&0xFF].u32) pc = b

@@ -28,8 +28,9 @@
       (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
       (br_if $__blk_2 (i64.eqz (local.get $v__9.i.i.i.i.i)))
       ;; bb6.i.i.i.i.i
-      (local.set $v__16.i.i.i.i.i_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-      (local.set $v__16.i.i.i.i.i_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+      (mem.read_ptr (local.get $__frame) (i32.const 8))
+      (local.set $v__16.i.i.i.i.i_1)
+      (local.set $v__16.i.i.i.i.i_0)
       (if (i32.eqz (mem.is_null (local.get $v__16.i.i.i.i.i_0))) (then (mem.free (local.get $v__16.i.i.i.i.i_0))))
     )
     ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9sYXfMSAqJo_5arena5ArenaECsapUEd6f1toS_4main.exit

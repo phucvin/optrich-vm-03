@@ -101,13 +101,43 @@ public:
     size_t      tableSize() const noexcept           { return blocks_.size(); }
     uint32_t    frameArenaUsed() const noexcept      { return frameArenaTop_; }
 
-    // Low-level table accessors for the baseline JIT inline bounds-check fast path.
+    // Low-level table accessors for the VM hot loop and baseline JIT inline bounds-check fast path.
     const Block*   blocksData() const noexcept     { return blocks_.data(); }
     uint32_t       blocksCount() const noexcept    { return static_cast<uint32_t>(blocks_.size()); }
     const uint8_t* blockFlagsData() const noexcept { return blockFlags_.data(); }
     static constexpr uint8_t kReadOnlyFlagBit = 2; // bit index of kFlagReadOnly
 
-    // Fast inline checked accessors for the VM hot loop
+    // Fast cached-table typed loads/stores for the VM hot loop (2 hot-path branches for reads,
+    // 2 + read-only flag for writes; single cold trap helper preserves exact trap messages).
+    template <typename T>
+    T readPodFast(const Block* blocks, uint32_t blockCount, HandleId id, uint32_t off) const {
+        if (id >= blockCount) [[unlikely]] {
+            trapInvalidHandle(id);
+        }
+        const Block& blk = blocks[id];
+        if (static_cast<uint64_t>(off) + sizeof(T) > blk.size) [[unlikely]] {
+            trapReadAccess(id, off, static_cast<uint32_t>(sizeof(T)));
+        }
+        T out;
+        std::memcpy(&out, blk.data + off, sizeof(T));
+        return out;
+    }
+
+    template <typename T>
+    void writePodFast(const Block* blocks, const uint8_t* blockFlags, uint32_t blockCount,
+                      HandleId id, uint32_t off, T val) const {
+        if (id >= blockCount) [[unlikely]] {
+            trapInvalidHandle(id);
+        }
+        const Block& blk = blocks[id];
+        if (static_cast<uint64_t>(off) + sizeof(T) > blk.size ||
+            (blockFlags[id] & kFlagReadOnly) != 0) [[unlikely]] {
+            trapWriteAccess(id, off, static_cast<uint32_t>(sizeof(T)));
+        }
+        std::memcpy(blk.data + off, &val, sizeof(T));
+    }
+
+    // Fast inline checked accessors (used by zero-length bulk ops and JIT slow-path traps)
     const Block& checkedBlock(HandleId id) const {
         if (id == kNullHandle || id >= blocks_.size()) [[unlikely]] {
             trapInvalidHandle(id);
@@ -151,18 +181,16 @@ private:
 
     template <typename T>
     T readPod(HandleId id, uint32_t off) const {
-        const uint8_t* ptr = checkedReadPtr(id, off, static_cast<uint32_t>(sizeof(T)));
-        T out;
-        std::memcpy(&out, ptr, sizeof(T));
-        return out;
+        return readPodFast<T>(blocks_.data(), static_cast<uint32_t>(blocks_.size()), id, off);
     }
 
     template <typename T>
     void writePod(HandleId id, uint32_t off, T val) {
-        uint8_t* ptr = checkedWritePtr(id, off, static_cast<uint32_t>(sizeof(T)));
-        std::memcpy(ptr, &val, sizeof(T));
+        writePodFast<T>(blocks_.data(), blockFlags_.data(), static_cast<uint32_t>(blocks_.size()), id, off, val);
     }
 
+    [[noreturn]] void trapReadAccess(HandleId id, uint32_t off, uint32_t len) const;
+    [[noreturn]] void trapWriteAccess(HandleId id, uint32_t off, uint32_t len) const;
     [[noreturn]] static void trapInvalidHandle(HandleId id);
     [[noreturn]] static void trapFreedHandle(HandleId id);
     [[noreturn]] static void trapOutOfBounds(HandleId id, uint32_t off, uint32_t len, uint32_t size);

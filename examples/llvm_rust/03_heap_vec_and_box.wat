@@ -11,8 +11,9 @@
     (local $v_0_1 i32)
     (block $__blk_2
       ;; start
-      (local.set $v_0_0 (mem.read_handle (local.get $v__1_0) (i32.add (local.get $v__1_1) (i32.const 4))))
-      (local.set $v_0_1 (mem.read_i32 (local.get $v__1_0) (local.get $v__1_1)))
+      (mem.read_ptr (local.get $v__1_0) (local.get $v__1_1))
+      (local.set $v_0_1)
+      (local.set $v_0_0)
       (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
       ;; bb2.i
       (call $fn__RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEBD_ (local.get $v_0_0) (local.get $v_0_1))
@@ -46,8 +47,9 @@
         ;; bb2
         (local.set $v__4 (mem.read_i32 (local.get $v_cur.sroa.0.05_0) (i32.add (local.get $v_cur.sroa.0.05_1) (i32.const 8))))
         (local.set $v_2 (i32.add (local.get $v__4) (local.get $v_total.sroa.0.04)))
-        (local.set $v_3_0 (mem.read_handle (local.get $v_cur.sroa.0.05_0) (i32.add (local.get $v_cur.sroa.0.05_1) (i32.const 4))))
-        (local.set $v_3_1 (mem.read_i32 (local.get $v_cur.sroa.0.05_0) (local.get $v_cur.sroa.0.05_1)))
+        (mem.read_ptr (local.get $v_cur.sroa.0.05_0) (local.get $v_cur.sroa.0.05_1))
+        (local.set $v_3_1)
+        (local.set $v_3_0)
         (if (i32.and (mem.eq (local.get $v_3_0) (handle.null)) (i32.eq (local.get $v_3_1) (i32.const 0)))
           (then
             (local.set $v_total.sroa.0.0.lcssa (local.get $v_2))
@@ -115,8 +117,9 @@
           ;; bb15
           (local.set $v__33 (i64.shl (local.get $v__32) (i64.const 2)))
           (local.set $__t0 (i32.add (local.get $v_self_1) (i32.const 8)))
-          (local.set $v__39_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $__t0) (i32.const 4))))
-          (local.set $v__39_1 (mem.read_i32 (local.get $v_self_0) (local.get $__t0)))
+          (mem.read_ptr (local.get $v_self_0) (local.get $__t0))
+          (local.set $v__39_1)
+          (local.set $v__39_0)
           (if (mem.is_null (local.get $v__39_0))
             (then (local.set $v_raw_ptr.i.i_0 (mem.alloc (i32.wrap_i64 (local.get $v__19.0)))))
             (else (local.set $v_raw_ptr.i.i_0 (mem.realloc (local.get $v__39_0) (i32.wrap_i64 (local.get $v__19.0))))))
@@ -137,8 +140,7 @@
         (local.set $v_6_1 (i32.add (local.get $v__0_1) (i32.const 16)))
         (br_if $__blk_7 (i32.and (mem.eq (local.get $v__0.sroa.0.0.i.i.pn_0) (handle.null)) (i32.eq (local.get $v__0.sroa.0.0.i.i.pn_1) (i32.const 0))))
         ;; bb24
-        (mem.write_i32 (local.get $v__0_0) (local.get $v_5_1) (local.get $v__0.sroa.0.0.i.i.pn_1))
-        (mem.write_handle (local.get $v__0_0) (i32.add (local.get $v_5_1) (i32.const 4)) (local.get $v__0.sroa.0.0.i.i.pn_0))
+        (mem.write_ptr (local.get $v__0_0) (local.get $v_5_1) (local.get $v__0.sroa.0.0.i.i.pn_0) (local.get $v__0.sroa.0.0.i.i.pn_1))
         (mem.write_i64 (local.get $v__0_0) (local.get $v_6_1) (local.get $v__19.0))
         (local.set $v_.sink (i64.const 0))
         (br $__blk_8)
@@ -188,11 +190,11 @@
         (local.set $v__35 (mem.read_i64 (local.get $__frame) (i32.const 0)))
         (br_if $__blk_2 (i32.and (i32.wrap_i64 (local.get $v__35)) (i32.const 1)))
         ;; bb19
-        (local.set $v__36.0_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-        (local.set $v__36.0_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+        (mem.read_ptr (local.get $__frame) (i32.const 8))
+        (local.set $v__36.0_1)
+        (local.set $v__36.0_0)
         (local.set $__t4 (i32.add (local.get $v_self_1) (i32.const 8)))
-        (mem.write_i32 (local.get $v_self_0) (local.get $__t4) (local.get $v__36.0_1))
-        (mem.write_handle (local.get $v_self_0) (i32.add (local.get $__t4) (i32.const 4)) (local.get $v__36.0_0))
+        (mem.write_ptr (local.get $v_self_0) (local.get $__t4) (local.get $v__36.0_0) (local.get $v__36.0_1))
         (mem.write_i64 (local.get $v_self_0) (local.get $v_self_1) (local.get $v_cap1))
         (local.set $v__0.sroa.5.0 (i64.const 0))
         (local.set $v__0.sroa.0.0 (i64.const -1))
@@ -259,30 +261,26 @@
       (local.set $v_0_1 (i32.const 0))
       (br_if $__blk_15 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
       ;; _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit
-      (mem.write_i32 (local.get $v_0_0) (local.get $v_0_1) (i32.const 0))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 4)) (handle.null))
+      (mem.write_ptr (local.get $v_0_0) (local.get $v_0_1) (handle.null) (i32.const 0))
       (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 8)) (i32.const 10))
       (local.set $v_3_0 (mem.alloc (i32.const 16)))
       (local.set $v_3_1 (i32.const 0))
       (br_if $__blk_15 (i32.and (mem.eq (local.get $v_3_0) (handle.null)) (i32.eq (local.get $v_3_1) (i32.const 0))))
       ;; _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.1
-      (mem.write_i32 (local.get $v_3_0) (local.get $v_3_1) (local.get $v_0_1))
-      (mem.write_handle (local.get $v_3_0) (i32.add (local.get $v_3_1) (i32.const 4)) (local.get $v_0_0))
+      (mem.write_ptr (local.get $v_3_0) (local.get $v_3_1) (local.get $v_0_0) (local.get $v_0_1))
       (mem.write_i32 (local.get $v_3_0) (i32.add (local.get $v_3_1) (i32.const 8)) (i32.const 20))
       (local.set $v_6_0 (mem.alloc (i32.const 16)))
       (local.set $v_6_1 (i32.const 0))
       (br_if $__blk_15 (i32.and (mem.eq (local.get $v_6_0) (handle.null)) (i32.eq (local.get $v_6_1) (i32.const 0))))
       ;; _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.2
-      (mem.write_i32 (local.get $v_6_0) (local.get $v_6_1) (local.get $v_3_1))
-      (mem.write_handle (local.get $v_6_0) (i32.add (local.get $v_6_1) (i32.const 4)) (local.get $v_3_0))
+      (mem.write_ptr (local.get $v_6_0) (local.get $v_6_1) (local.get $v_3_0) (local.get $v_3_1))
       (mem.write_i32 (local.get $v_6_0) (i32.add (local.get $v_6_1) (i32.const 8)) (i32.const 30))
       (local.set $v_9_0 (mem.alloc (i32.const 16)))
       (local.set $v_9_1 (i32.const 0))
       (br_if $__blk_15 (i32.and (mem.eq (local.get $v_9_0) (handle.null)) (i32.eq (local.get $v_9_1) (i32.const 0))))
       (block $__blk_14
         ;; _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.3
-        (mem.write_i32 (local.get $v_9_0) (local.get $v_9_1) (local.get $v_6_1))
-        (mem.write_handle (local.get $v_9_0) (i32.add (local.get $v_9_1) (i32.const 4)) (local.get $v_6_0))
+        (mem.write_ptr (local.get $v_9_0) (local.get $v_9_1) (local.get $v_6_0) (local.get $v_6_1))
         (mem.write_i32 (local.get $v_9_0) (i32.add (local.get $v_9_1) (i32.const 8)) (i32.const 40))
         (local.set $v_list_sum (call $fn__RNvCs36aIja6ntoS_19_03_heap_vec_and_box8sum_list (local.get $v_9_0) (local.get $v_9_1)))
         (local.set $v_12_0 (mem.alloc (i32.const 8)))
@@ -291,15 +289,15 @@
         (block $__blk_7
           ;; bb24.2
           (mem.write_i64 (local.get $__frame) (i32.const 0) (i64.const 2))
-          (mem.write_i32 (local.get $__frame) (i32.const 8) (local.get $v_12_1))
-          (mem.write_handle (local.get $__frame) (i32.const 12) (local.get $v_12_0))
+          (mem.write_ptr (local.get $__frame) (i32.const 8) (local.get $v_12_0) (local.get $v_12_1))
           (mem.write_i32 (local.get $v_12_0) (local.get $v_12_1) (i32.const 5))
           (mem.write_i32 (local.get $v_12_0) (i32.add (local.get $v_12_1) (i32.const 4)) (i32.const 10))
           (mem.write_i64 (local.get $__frame) (i32.const 16) (i64.const 2))
           (call $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box (local.get $__frame) (i32.const 0))
           (local.set $v__78.3.pre (mem.read_i64 (local.get $__frame) (i32.const 0)))
-          (local.set $v__79.2.pre_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-          (local.set $v__79.2.pre_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+          (mem.read_ptr (local.get $__frame) (i32.const 8))
+          (local.set $v__79.2.pre_1)
+          (local.set $v__79.2.pre_0)
           (mem.write_i32 (local.get $v__79.2.pre_0) (i32.add (local.get $v__79.2.pre_1) (i32.const 8)) (i32.const 15))
           (mem.write_i64 (local.get $__frame) (i32.const 16) (i64.const 3))
           (if (i32.eqz (i64.eq (local.get $v__78.3.pre) (i64.const 3))) (then
@@ -310,8 +308,9 @@
           ))
           ;; bb21.3
           (call $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box (local.get $__frame) (i32.const 0))
-          (local.set $v__79.3.pre_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-          (local.set $v__79.3.pre_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+          (mem.read_ptr (local.get $__frame) (i32.const 8))
+          (local.set $v__79.3.pre_1)
+          (local.set $v__79.3.pre_0)
           (local.set $v__78.4.pre (mem.read_i64 (local.get $__frame) (i32.const 0)))
           (local.set $v__78.4 (local.get $v__78.4.pre))
           (local.set $v__79.3_0 (local.get $v__79.3.pre_0))
@@ -332,8 +331,9 @@
         )
         (block $__blk_11
           ;; bb24.4
-          (local.set $v__79.4_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-          (local.set $v__79.4_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+          (mem.read_ptr (local.get $__frame) (i32.const 8))
+          (local.set $v__79.4_1)
+          (local.set $v__79.4_0)
           (mem.write_i32 (local.get $v__79.4_0) (i32.add (local.get $v__79.4_1) (i32.const 16)) (i32.const 25))
           (mem.write_i64 (local.get $__frame) (i32.const 16) (i64.const 5))
           (if (i32.eqz (i64.eq (local.get $v__78.5) (i64.const 5))) (then
@@ -343,8 +343,9 @@
           ))
           ;; bb21.5
           (call $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box (local.get $__frame) (i32.const 0))
-          (local.set $v__79.5.pre_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-          (local.set $v__79.5.pre_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+          (mem.read_ptr (local.get $__frame) (i32.const 8))
+          (local.set $v__79.5.pre_1)
+          (local.set $v__79.5.pre_0)
           (local.set $v__83_0 (local.get $v__79.5.pre_0))
           (local.set $v__83_1 (local.get $v__79.5.pre_1))
         )

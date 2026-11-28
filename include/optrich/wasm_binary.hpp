@@ -59,6 +59,7 @@ enum class OptrichSubOp : uint8_t {
     MemReadF64    = 0x27,
     MemReadHandle = 0x28,
     MemReadFunc   = 0x29,
+    MemReadPtr    = 0x2A,
 
     MemWriteU8     = 0x30,
     MemWriteU16    = 0x31,
@@ -68,6 +69,7 @@ enum class OptrichSubOp : uint8_t {
     MemWriteF64    = 0x35,
     MemWriteHandle = 0x36,
     MemWriteFunc   = 0x37,
+    MemWritePtr    = 0x38,
 
     MemCopy       = 0x40,
     MemFill       = 0x41,

@@ -648,8 +648,7 @@
         (mem.write_i32 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 8)) (local.get $v_200))
         (mem.write_i32 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 12)) (local.get $v_201))
         (local.set $__t12 (i32.add (local.get $v_206_1) (i32.const 16)))
-        (mem.write_i32 (local.get $v_2_0) (local.get $__t12) (local.get $v_202_1))
-        (mem.write_handle (local.get $v_2_0) (i32.add (local.get $__t12) (i32.const 4)) (local.get $v_202_0))
+        (mem.write_ptr (local.get $v_2_0) (local.get $__t12) (local.get $v_202_0) (local.get $v_202_1))
         (mem.write_i64 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 24)) (local.get $v_203))
         (if (select (i64.lt_u (local.get $v_205) (local.get $v_3)) (i32.const 0) (i64.lt_u (local.get $v_204) (local.get $v_1)))
           (then

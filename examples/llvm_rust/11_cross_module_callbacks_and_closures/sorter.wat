@@ -26,8 +26,9 @@
         (br_if $__blk_7 (i32.eqz (i64.gt_u (local.get $v_arr.1) (i64.const 1))))
         ;; bb2.lr.ph
         (local.set $__t0 (i32.add (local.get $v_cmp.1_1) (i32.const 32)))
-        (local.set $v_2_0 (mem.read_handle (local.get $v_cmp.1_0) (i32.add (local.get $__t0) (i32.const 4))))
-        (local.set $v_2_1 (mem.read_i32 (local.get $v_cmp.1_0) (local.get $__t0)))
+        (mem.read_ptr (local.get $v_cmp.1_0) (local.get $__t0))
+        (local.set $v_2_1)
+        (local.set $v_2_0)
         (local.set $v_i.sroa.0.020 (i64.const 1))
         (loop $__loop_2
           ;; bb2

@@ -883,12 +883,14 @@ private:
                 body << ind << "(local.set " << dstLocals[slotIdx++] << " (mem.read_f64 "
                      << hExpr << " " << addr(byteDelta) << "))\n";
                 return;
-            case LlvmType::Kind::Ptr:
-                body << ind << "(local.set " << dstLocals[slotIdx++] << " (mem.read_handle "
-                     << hExpr << " " << addr(byteDelta + 4) << "))\n";
-                body << ind << "(local.set " << dstLocals[slotIdx++] << " (mem.read_i32 "
-                     << hExpr << " " << addr(byteDelta) << "))\n";
+            case LlvmType::Kind::Ptr: {
+                const std::string& dstH = dstLocals[slotIdx++];
+                const std::string& dstOff = dstLocals[slotIdx++];
+                body << ind << "(mem.read_ptr " << hExpr << " " << addr(byteDelta) << ")\n";
+                body << ind << "(local.set " << dstOff << ")\n";
+                body << ind << "(local.set " << dstH << ")\n";
                 return;
+            }
             case LlvmType::Kind::Array: {
                 uint32_t esz = mod_.typeSize(*t.elem);
                 for (uint64_t i = 0; i < t.arrayLen; ++i) {
@@ -946,8 +948,8 @@ private:
             case LlvmType::Kind::Ptr: {
                 const std::string& vh = valExprs[slotIdx++];
                 const std::string& voff = valExprs[slotIdx++];
-                body << ind << "(mem.write_i32 " << hExpr << " " << addr(byteDelta) << " " << voff << ")\n";
-                body << ind << "(mem.write_handle " << hExpr << " " << addr(byteDelta + 4) << " " << vh << ")\n";
+                body << ind << "(mem.write_ptr " << hExpr << " " << addr(byteDelta) << " "
+                     << vh << " " << voff << ")\n";
                 return;
             }
             case LlvmType::Kind::Array: {

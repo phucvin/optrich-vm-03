@@ -1,5 +1,6 @@
 #include "optrich/compiler.hpp"
 #include "optrich/vm.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -509,6 +510,71 @@ static void testStaticTypeValidatorNegative() {
     )");
 }
 
+static void testMemReadWritePtr() {
+    const char* wat = R"(
+    (module
+      (func (export "roundtrip") (result i32)
+        (local $box handle)
+        (local $target handle)
+        (local $rh handle)
+        (local $roff i32)
+        (local $raw_off i32)
+        (local $raw_h handle)
+        (local $val i32)
+
+        (local.set $box (mem.alloc (i32.const 16)))
+        (local.set $target (mem.alloc (i32.const 16)))
+        (mem.write_i32 (local.get $target) (i32.const 8) (i32.const 4242))
+
+        ;; Write 8-byte pointer (target, 8) at box+4
+        (mem.write_ptr (local.get $box) (i32.const 4) (local.get $target) (i32.const 8))
+
+        ;; Verify layout parity: +0 is offset:i32, +4 is handle:u32
+        (local.set $raw_off (mem.read_i32 (local.get $box) (i32.const 4)))
+        (local.set $raw_h   (mem.read_handle (local.get $box) (i32.const 8)))
+        (if (i32.ne (local.get $raw_off) (i32.const 8)) (then (unreachable)))
+        (if (i32.eqz (mem.eq (local.get $raw_h) (local.get $target))) (then (unreachable)))
+
+        ;; Read back with mem.read_ptr (fuses to LocalMemReadPtrImm when peephole enabled)
+        (mem.read_ptr (local.get $box) (i32.const 4))
+        (local.set $roff)
+        (local.set $rh)
+        (local.set $val (mem.read_i32 (local.get $rh) (local.get $roff)))
+
+        (mem.free (local.get $target))
+        (mem.free (local.get $box))
+        (local.get $val))
+
+      (func (export "oob_read") (result i32)
+        (local $h handle)
+        (local.set $h (mem.alloc (i32.const 8)))
+        (mem.read_ptr (local.get $h) (i32.const 4))
+        (drop)
+        (drop)
+        (i32.const 0))
+
+      (func (export "oob_write")
+        (local $h handle)
+        (local.set $h (mem.alloc (i32.const 8)))
+        (mem.write_ptr (local.get $h) (i32.const 4) (local.get $h) (i32.const 0)))
+    )
+    )";
+
+    auto verify = [](const CompiledModule& mod) {
+        MemoryStore mem;
+        ModuleInstance inst(mem, mod);
+        EXPECT_EQ(inst.invoke("roundtrip")[0].val.i32, 4242);
+        EXPECT_EQ(mem.liveBlockCount(), 0u);
+        EXPECT_TRAP(inst.invoke("oob_read"));
+        EXPECT_TRAP(inst.invoke("oob_write"));
+    };
+
+    verify(compileWat(wat, CompileOptions{true}));
+    verify(compileWat(wat, CompileOptions{false}));
+    std::vector<uint8_t> wasm = encodeWatToWasm(wat);
+    verify(compileWasmBinary(wasm, CompileOptions{true}));
+}
+
 int main() {
     RUN_TEST(testArithmeticAndNumericTypes);
     RUN_TEST(testControlFlowRecursionAndMultiValue);
@@ -518,6 +584,7 @@ int main() {
     RUN_TEST(testHostImports);
     RUN_TEST(testPeepholeSuperinstructions);
     RUN_TEST(testStaticTypeValidatorNegative);
+    RUN_TEST(testMemReadWritePtr);
 
     std::cout << "[Phase 2] All " << gPassed << " WAT/Compiler/VM tests passed!\n";
     return 0;
