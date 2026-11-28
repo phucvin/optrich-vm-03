@@ -22,6 +22,7 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native `(handle, i32)` LLVM IR lowering).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the LLVM IR backend (Phase 4).
 * [TODO & Deferred Work](docs/todo.md) — Deferred / later items (`i128`, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
+* [FAQ](docs/faq.md) — Frequently asked questions (e.g., why `trace_mem_stats` baseline `live_blocks` is non-zero).
 * [Examples](examples/README.md) — Runnable `.wat`, `.ll`, and multi-language examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test
