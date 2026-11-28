@@ -5,11 +5,14 @@
 #include "optrich/wasm_binary.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <utility>
 #include <vector>
 
@@ -27,15 +30,101 @@ std::string readFileText(const std::string& path) {
     return ss.str();
 }
 
+fs::path findBinaryenBridgeScript(const char* argv0) {
+    std::error_code ec;
+    fs::path exePath = fs::read_symlink("/proc/self/exe", ec);
+    if (ec || exePath.empty()) {
+        exePath = fs::weakly_canonical(fs::path(argv0), ec);
+    }
+    std::vector<fs::path> candidates;
+    if (!exePath.empty()) {
+        fs::path exeDir = exePath.parent_path();
+        candidates.push_back(exeDir / ".." / "scripts" / "opt_wat_binaryen.py");
+        candidates.push_back(exeDir / "scripts" / "opt_wat_binaryen.py");
+    }
+    candidates.push_back(fs::path("scripts") / "opt_wat_binaryen.py");
+    for (const auto& c : candidates) {
+        if (fs::is_regular_file(c, ec)) {
+            return fs::weakly_canonical(c, ec);
+        }
+    }
+    throw std::runtime_error("cannot locate scripts/opt_wat_binaryen.py for --binaryen");
+}
+
+std::string optimizeWatWithBinaryen(const std::string& wat,
+                                    const fs::path& scriptPath,
+                                    const std::string& optLevel) {
+    std::string inTmpl  = "/tmp/optrich_bin_in_XXXXXX";
+    std::string outTmpl = "/tmp/optrich_bin_out_XXXXXX";
+    int inFd = ::mkstemp(inTmpl.data());
+    if (inFd < 0) {
+        throw std::runtime_error("mkstemp failed for binaryen input");
+    }
+    int outFd = ::mkstemp(outTmpl.data());
+    if (outFd < 0) {
+        ::close(inFd);
+        ::unlink(inTmpl.c_str());
+        throw std::runtime_error("mkstemp failed for binaryen output");
+    }
+    ::close(inFd);
+    ::close(outFd);
+
+    struct Cleanup {
+        std::string a, b;
+        ~Cleanup() {
+            ::unlink(a.c_str());
+            ::unlink(b.c_str());
+        }
+    } cleanup{inTmpl, outTmpl};
+
+    {
+        std::ofstream out(inTmpl, std::ios::binary);
+        if (!out) {
+            throw std::runtime_error("cannot write temp WAT file: " + inTmpl);
+        }
+        out.write(wat.data(), static_cast<std::streamsize>(wat.size()));
+    }
+
+    pid_t pid = ::fork();
+    if (pid < 0) {
+        throw std::runtime_error("fork failed while invoking binaryen bridge");
+    }
+    if (pid == 0) {
+        std::string scriptStr = scriptPath.string();
+        std::string optArg = "--opt-level=" + optLevel;
+        std::vector<char*> argv;
+        argv.push_back(const_cast<char*>("python3"));
+        argv.push_back(const_cast<char*>(scriptStr.c_str()));
+        argv.push_back(const_cast<char*>(inTmpl.c_str()));
+        argv.push_back(const_cast<char*>(outTmpl.c_str()));
+        argv.push_back(const_cast<char*>(optArg.c_str()));
+        argv.push_back(nullptr);
+        ::execvp("python3", argv.data());
+        _exit(127);
+    }
+
+    int status = 0;
+    if (::waitpid(pid, &status, 0) < 0) {
+        throw std::runtime_error("waitpid failed for binaryen bridge");
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        throw std::runtime_error("binaryen optimization bridge failed (exit " +
+                                 std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1) + ")");
+    }
+
+    return readFileText(outTmpl);
+}
+
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " <input.ll|input.bc> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
+              << " [--binaryen [--binaryen-opt <level>]]"
               << " [--shorten-symbols [--max-sym-len <N>] [--hash-len <N>]]"
               << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll|dep.bc>]...\n"
               << "       " << prog
-              << " --minify-dir <in_dir> -o <out_dir> [--entry <mod>] [--preserve-export <name>]...\n"
+              << " --minify-dir <in_dir> -o <out_dir> [--binaryen] [--entry <mod>] [--preserve-export <name>]...\n"
               << "       " << prog
-              << " --shorten-dir <in_dir> -o <out_dir> [--entry <mod>] [--max-sym-len <N>] [--hash-len <N>] [--preserve-export <name>]...\n";
+              << " --shorten-dir <in_dir> -o <out_dir> [--binaryen] [--entry <mod>] [--max-sym-len <N>] [--hash-len <N>] [--preserve-export <name>]...\n";
 }
 
 } // namespace
@@ -52,6 +141,8 @@ int main(int argc, char** argv) {
     std::string shortenDir;
     bool emitWasm = false;
     bool shortenSymbols = false;
+    bool useBinaryen = false;
+    std::string binaryenOptLevel = "-O3";
     optrich::Llvm2WatOptions opts;
     optrich::MinifyOptions minifyOpts;
     minifyOpts.entryModule = "main";
@@ -65,6 +156,11 @@ int main(int argc, char** argv) {
                 outputPath = argv[++i];
             } else if (arg == "--emit-wasm" || arg == "-b") {
                 emitWasm = true;
+            } else if (arg == "--binaryen") {
+                useBinaryen = true;
+            } else if (arg == "--binaryen-opt" && i + 1 < argc) {
+                useBinaryen = true;
+                binaryenOptLevel = argv[++i];
             } else if (arg == "--minify-dir" && i + 1 < argc) {
                 minifyDir = argv[++i];
             } else if (arg == "--shorten-dir" && i + 1 < argc) {
@@ -120,6 +216,15 @@ int main(int argc, char** argv) {
             }
         }
 
+        fs::path binaryenScript;
+        if (useBinaryen) {
+            binaryenScript = findBinaryenBridgeScript(argv[0]);
+        }
+        auto maybeOptimize = [&](std::string wat) -> std::string {
+            if (!useBinaryen) return wat;
+            return optimizeWatWithBinaryen(wat, binaryenScript, binaryenOptLevel);
+        };
+
         if (!minifyDir.empty()) {
             if (outputPath.empty()) {
                 throw std::runtime_error("--minify-dir requires -o <out_dir>");
@@ -140,7 +245,7 @@ int main(int argc, char** argv) {
             std::vector<std::pair<std::string, optrich::WatModule>> graph;
             for (const auto& p : llFiles) {
                 std::string stem = p.stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                std::string wat = maybeOptimize(optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts));
                 graph.emplace_back(stem, optrich::parseWatModule(wat));
             }
 
@@ -177,7 +282,7 @@ int main(int argc, char** argv) {
 
             for (const auto& p : llFiles) {
                 std::string stem = p.stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                std::string wat = maybeOptimize(optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts));
                 auto watMod = optrich::parseWatModule(wat);
                 optrich::shortenWatModule(watMod, stem, shortenOpts);
 
@@ -212,11 +317,13 @@ int main(int argc, char** argv) {
 
         if (emitWasm) {
             std::vector<uint8_t> wasm;
-            if (shortenSymbols) {
+            if (shortenSymbols || useBinaryen) {
                 std::string stem = fs::path(inputPath).stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+                std::string wat = maybeOptimize(optrich::compileLlvmIrTextToWat(ir, opts));
                 auto watMod = optrich::parseWatModule(wat);
-                optrich::shortenWatModule(watMod, stem, shortenOpts);
+                if (shortenSymbols) {
+                    optrich::shortenWatModule(watMod, stem, shortenOpts);
+                }
                 wasm = optrich::encodeWatModuleToWasm(watMod);
             } else {
                 wasm = optrich::compileLlvmIrTextToWasm(ir, opts);
@@ -233,7 +340,7 @@ int main(int argc, char** argv) {
                           static_cast<std::streamsize>(wasm.size()));
             }
         } else {
-            std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+            std::string wat = maybeOptimize(optrich::compileLlvmIrTextToWat(ir, opts));
             if (outputPath.empty()) {
                 std::cout << wat;
             } else {
