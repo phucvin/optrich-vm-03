@@ -12,6 +12,10 @@
 #include <string>
 #include <unordered_set>
 
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
 namespace optrich {
 
 // ---------------------------------------------------------------------------
@@ -1426,7 +1430,153 @@ private:
 
 } // namespace
 
+bool isLlvmBitcode(const uint8_t* data, size_t size) noexcept {
+    if (!data || size < 4) return false;
+    // Raw LLVM bitcode stream: 'B', 'C', 0xC0, 0xDE
+    if (data[0] == 0x42 && data[1] == 0x43 && data[2] == 0xC0 && data[3] == 0xDE) {
+        return true;
+    }
+    // LLVM bitcode wrapper: 0x0B17C0DE (little-endian: DE C0 17 0B)
+    if (data[0] == 0xDE && data[1] == 0xC0 && data[2] == 0x17 && data[3] == 0x0B) {
+        return true;
+    }
+    return false;
+}
+
+bool isLlvmBitcode(std::string_view data) noexcept {
+    return isLlvmBitcode(reinterpret_cast<const uint8_t*>(data.data()), data.size());
+}
+
+namespace {
+
+struct ExecResult {
+    bool spawned = false;
+    int  exitCode = -1;
+    std::string out;
+    std::string err;
+};
+
+ExecResult runSubprocessCapture(const std::vector<std::string>& argv) {
+    ExecResult res;
+    int outPipe[2] = {-1, -1};
+    int errPipe[2] = {-1, -1};
+    if (::pipe(outPipe) != 0) return res;
+    if (::pipe(errPipe) != 0) {
+        ::close(outPipe[0]);
+        ::close(outPipe[1]);
+        return res;
+    }
+
+    pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(outPipe[0]); ::close(outPipe[1]);
+        ::close(errPipe[0]); ::close(errPipe[1]);
+        return res;
+    }
+    if (pid == 0) {
+        ::dup2(outPipe[1], STDOUT_FILENO);
+        ::dup2(errPipe[1], STDERR_FILENO);
+        ::close(outPipe[0]); ::close(outPipe[1]);
+        ::close(errPipe[0]); ::close(errPipe[1]);
+
+        std::vector<char*> cargv;
+        cargv.reserve(argv.size() + 1);
+        for (const auto& s : argv) cargv.push_back(const_cast<char*>(s.c_str()));
+        cargv.push_back(nullptr);
+        ::execvp(cargv[0], cargv.data());
+        ::_exit(127);
+    }
+
+    ::close(outPipe[1]);
+    ::close(errPipe[1]);
+
+    // Read both pipes (drain stdout then stderr; stderr is small for disassemblers)
+    char buf[4096];
+    ssize_t n;
+    while ((n = ::read(outPipe[0], buf, sizeof(buf))) > 0) {
+        res.out.append(buf, static_cast<size_t>(n));
+    }
+    while ((n = ::read(errPipe[0], buf, sizeof(buf))) > 0) {
+        res.err.append(buf, static_cast<size_t>(n));
+    }
+    ::close(outPipe[0]);
+    ::close(errPipe[0]);
+
+    int status = 0;
+    ::waitpid(pid, &status, 0);
+    if (WIFEXITED(status)) {
+        res.exitCode = WEXITSTATUS(status);
+        res.spawned  = (res.exitCode != 127);
+    }
+    return res;
+}
+
+} // namespace
+
+std::string disassembleLlvmBitcode(std::string_view bitcode) {
+    if (!isLlvmBitcode(bitcode)) {
+        throw CompileError("LLVM bitcode: invalid magic header");
+    }
+
+    // Write bitcode to a private temporary file with .bc suffix
+    std::string tmpl = "/tmp/optrich_bc_XXXXXX.bc";
+    int fd = ::mkstemps(tmpl.data(), 3);
+    if (fd < 0) {
+        throw CompileError("LLVM bitcode: failed to create temporary file");
+    }
+    struct TempFileGuard {
+        std::string path;
+        ~TempFileGuard() { if (!path.empty()) ::unlink(path.c_str()); }
+    } guard{tmpl};
+
+    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(bitcode.data());
+    size_t remaining = bitcode.size();
+    while (remaining > 0) {
+        ssize_t w = ::write(fd, ptr, remaining);
+        if (w <= 0) {
+            ::close(fd);
+            throw CompileError("LLVM bitcode: failed to write temporary file");
+        }
+        ptr += w;
+        remaining -= static_cast<size_t>(w);
+    }
+    ::close(fd);
+
+    std::vector<std::vector<std::string>> candidates;
+    if (const char* envTool = std::getenv("OPTRICH_LLVM_DIS"); envTool && envTool[0] != '\0') {
+        candidates.push_back({envTool, tmpl, "-o", "-"});
+    }
+    candidates.push_back({"llvm-dis", tmpl, "-o", "-"});
+    candidates.push_back({
+        "clang", "--target=wasm64-unknown-unknown", "-x", "ir",
+        "-S", "-emit-llvm", "-O0", "-Wno-override-module", tmpl, "-o", "-"
+    });
+
+    std::string lastErr;
+    for (const auto& cmd : candidates) {
+        ExecResult r = runSubprocessCapture(cmd);
+        if (!r.spawned) continue;
+        if (r.exitCode == 0 && !r.out.empty()) {
+            return r.out;
+        }
+        lastErr = r.err.empty() ? ("exit code " + std::to_string(r.exitCode)) : r.err;
+        break; // Tool existed and rejected the bitcode as malformed
+    }
+
+    if (lastErr.empty()) {
+        throw CompileError("LLVM bitcode: no disassembler found (install llvm-dis or clang, or set OPTRICH_LLVM_DIS)");
+    }
+    throw CompileError("LLVM bitcode decode failed: " + lastErr);
+}
+
 LlvmModule parseLlvmIr(std::string_view src) {
+    if (isLlvmBitcode(src)) {
+        std::string irText = disassembleLlvmBitcode(src);
+        LlvmLexer lexer(irText);
+        auto toks = lexer.tokenize();
+        LlvmParser parser(std::move(toks));
+        return parser.parse();
+    }
     LlvmLexer lexer(src);
     auto toks = lexer.tokenize();
     LlvmParser parser(std::move(toks));

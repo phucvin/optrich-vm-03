@@ -337,6 +337,91 @@ static void runSuiteRoot(const fs::path& root) {
     }
 }
 
+static void testLlvmBitcodeSupport() {
+    // 1. Magic detection
+    const uint8_t rawMagic[4]  = {0x42, 0x43, 0xC0, 0xDE};
+    const uint8_t wrapMagic[4] = {0xDE, 0xC0, 0x17, 0x0B};
+    const uint8_t wasmMagic[4] = {0x00, 0x61, 0x73, 0x6D};
+    if (!isLlvmBitcode(rawMagic, 4) || !isLlvmBitcode(wrapMagic, 4) ||
+        isLlvmBitcode(wasmMagic, 4) || isLlvmBitcode("define i32 @f()")) {
+        std::cerr << "FAIL llvm2wat bitcode magic detection\n";
+        ++g_failures;
+        return;
+    }
+
+    // 2. Malformed bitcode throws CompileError cleanly
+    {
+        std::string badBc(reinterpret_cast<const char*>(rawMagic), 4);
+        badBc.append("\xFF\xFF\xFF\xFF", 4);
+        bool caught = false;
+        try {
+            (void)parseLlvmIr(badBc);
+        } catch (const CompileError&) {
+            caught = true;
+        }
+        if (!caught) {
+            std::cerr << "FAIL llvm2wat malformed bitcode did not throw CompileError\n";
+            ++g_failures;
+            return;
+        }
+    }
+
+    // 3. End-to-end C -> .bc -> compileLlvmIrTextToModule + Rust main.ll interop
+    fs::path bcPath = fs::temp_directory_path() / "optrich_test_scale.bc";
+    std::string cmd =
+        "clang --target=wasm64-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize "
+        "-c -emit-llvm examples/llvm_multilang/01_rust_c_slice_interop/scale.c -o " +
+        bcPath.string() + " >/dev/null 2>&1";
+    int rc = std::system(cmd.c_str());
+    if (rc != 0) {
+        std::cerr << "FAIL llvm2wat bitcode test: clang -c -emit-llvm failed (rc=" << rc << ")\n";
+        ++g_failures;
+        return;
+    }
+
+    std::ifstream in(bcPath, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    std::string bcBytes = ss.str();
+    fs::remove(bcPath);
+
+    if (!isLlvmBitcode(bcBytes)) {
+        std::cerr << "FAIL llvm2wat bitcode test: clang output did not have bitcode magic\n";
+        ++g_failures;
+        return;
+    }
+
+    Llvm2WatOptions opts;
+    LlvmModule scaleMod = parseLlvmIr(bcBytes);
+    registerModuleExports(scaleMod, "scale", opts.importMap);
+    CompiledModule scaleCompiled = compileLlvmToModule(scaleMod, opts);
+
+    std::string mainIr = readText("examples/llvm_multilang/01_rust_c_slice_interop/main.ll");
+    CompiledModule mainCompiled = compileLlvmIrTextToModule(mainIr, opts);
+
+    std::ostringstream out;
+    Runtime rt;
+    rt.registerHostFuncs(out);
+    rt.instantiate("scale", std::move(scaleCompiled));
+    auto& mainInst = rt.instantiate("__main__", std::move(mainCompiled));
+    auto res = mainInst.invoke("main");
+    out << "return:";
+    for (const auto& tv : res) {
+        out << " ";
+        formatTypedValue(out, tv);
+    }
+    out << "\n";
+
+    std::string expected = readText("examples/llvm_multilang/01_rust_c_slice_interop/expected.txt");
+    if (normalizeGolden(out.str()) != normalizeGolden(expected)) {
+        std::cerr << "FAIL llvm2wat bitcode interop:\n--- expected ---\n" << expected
+                  << "--- actual ---\n" << out.str();
+        ++g_failures;
+        return;
+    }
+    std::cout << "PASS llvm2wat bitcode (.bc) magic, error handling, and Rust+C interop\n";
+}
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--regen") {
@@ -352,5 +437,8 @@ int main(int argc, char** argv) {
 
     runSuiteRoot("examples/llvm_rust");
     runSuiteRoot("examples/llvm_multilang");
+    if (!g_emitWasmOnly) {
+        testLlvmBitcodeSupport();
+    }
     return g_failures == 0 ? 0 : 1;
 }

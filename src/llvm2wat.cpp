@@ -40,7 +40,9 @@ void registerDirectoryLlvmExports(const std::string& dirPath,
 
     std::vector<fs::path> llFiles;
     for (const auto& entry : fs::directory_iterator(dir)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".ll") {
+        if (!entry.is_regular_file()) continue;
+        auto ext = entry.path().extension();
+        if (ext == ".ll" || ext == ".bc") {
             llFiles.push_back(entry.path());
         }
     }

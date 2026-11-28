@@ -34,7 +34,7 @@ static CompiledModule compileAuto(const fs::path& path,
         std::vector<uint8_t> bytes(raw.begin(), raw.end());
         return compileWasmBinary(bytes);
     }
-    if (path.extension() == ".ll") {
+    if (path.extension() == ".ll" || path.extension() == ".bc" || isLlvmBitcode(raw)) {
         LlvmModule mod = parseLlvmIr(raw);
         if (!name.empty() && name != "__main__") {
             registerModuleExports(mod, name, llvmOpts.importMap);
@@ -119,12 +119,14 @@ int main(int argc, char** argv) {
     // Preferred extension order: match entrypoint extension first, then fall back.
     std::vector<std::string> exts;
     std::string mainExt = mainPath.extension().string();
-    if (mainExt == ".ll") {
-        exts = {".ll", ".wasm", ".wat"};
+    if (mainExt == ".bc") {
+        exts = {".bc", ".ll", ".wasm", ".wat"};
+    } else if (mainExt == ".ll") {
+        exts = {".ll", ".bc", ".wasm", ".wat"};
     } else if (mainExt == ".wat") {
-        exts = {".wat", ".wasm", ".ll"};
+        exts = {".wat", ".wasm", ".ll", ".bc"};
     } else {
-        exts = {".wasm", ".wat", ".ll"};
+        exts = {".wasm", ".wat", ".ll", ".bc"};
     }
 
     try {
@@ -146,7 +148,7 @@ int main(int argc, char** argv) {
                 for (const auto& ext : exts) {
                     fs::path candidate = dir / (std::string(depName) + ext);
                     if (fs::is_regular_file(candidate)) {
-                        if (ext == ".ll") ensureLlvmExportsIndexed();
+                        if (ext == ".ll" || ext == ".bc") ensureLlvmExportsIndexed();
                         return compileAuto(candidate, std::string(depName), llvmOpts);
                     }
                 }
@@ -157,11 +159,11 @@ int main(int argc, char** argv) {
 
         for (const auto& [name, path] : linkedMods) {
             fs::path p(path);
-            if (p.extension() == ".ll") ensureLlvmExportsIndexed();
+            if (p.extension() == ".ll" || p.extension() == ".bc") ensureLlvmExportsIndexed();
             rt.instantiateWithResolver(name, compileAuto(p, name, llvmOpts), resolveModule);
         }
 
-        if (mainExt == ".ll") ensureLlvmExportsIndexed();
+        if (mainExt == ".ll" || mainExt == ".bc") ensureLlvmExportsIndexed();
         LinkedInstance& mainInst = rt.instantiateWithResolver(
             "__main__", compileAuto(mainPath, "__main__", llvmOpts), resolveModule);
         const CompiledModule& mod = mainInst.module();

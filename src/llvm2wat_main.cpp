@@ -18,7 +18,7 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string readFileText(const std::string& path) {
-    std::ifstream in(path);
+    std::ifstream in(path, std::ios::binary);
     if (!in) {
         throw std::runtime_error("cannot open input file: " + path);
     }
@@ -29,8 +29,8 @@ std::string readFileText(const std::string& path) {
 
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
-              << " <input.ll> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
-              << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n"
+              << " <input.ll|input.bc> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
+              << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll|dep.bc>]...\n"
               << "       " << prog
               << " --minify-dir <in_dir> -o <out_dir> [--entry <mod>] [--preserve-export <name>]...\n";
 }
@@ -104,7 +104,9 @@ int main(int argc, char** argv) {
 
             std::vector<fs::path> llFiles;
             for (const auto& entry : fs::directory_iterator(minifyDir)) {
-                if (entry.is_regular_file() && entry.path().extension() == ".ll") {
+                if (!entry.is_regular_file()) continue;
+                auto ext = entry.path().extension();
+                if (ext == ".ll" || ext == ".bc") {
                     llFiles.push_back(entry.path());
                 }
             }
