@@ -30,9 +30,12 @@ std::string readFileText(const std::string& path) {
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " <input.ll|input.bc> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
+              << " [--shorten-symbols [--max-sym-len <N>] [--hash-len <N>]]"
               << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll|dep.bc>]...\n"
               << "       " << prog
-              << " --minify-dir <in_dir> -o <out_dir> [--entry <mod>] [--preserve-export <name>]...\n";
+              << " --minify-dir <in_dir> -o <out_dir> [--entry <mod>] [--preserve-export <name>]...\n"
+              << "       " << prog
+              << " --shorten-dir <in_dir> -o <out_dir> [--entry <mod>] [--max-sym-len <N>] [--hash-len <N>] [--preserve-export <name>]...\n";
 }
 
 } // namespace
@@ -46,10 +49,14 @@ int main(int argc, char** argv) {
     std::string inputPath;
     std::string outputPath;
     std::string minifyDir;
+    std::string shortenDir;
     bool emitWasm = false;
+    bool shortenSymbols = false;
     optrich::Llvm2WatOptions opts;
     optrich::MinifyOptions minifyOpts;
     minifyOpts.entryModule = "main";
+    optrich::ShortenOptions shortenOpts;
+    shortenOpts.entryModule = "main";
 
     try {
         for (int i = 1; i < argc; ++i) {
@@ -60,10 +67,28 @@ int main(int argc, char** argv) {
                 emitWasm = true;
             } else if (arg == "--minify-dir" && i + 1 < argc) {
                 minifyDir = argv[++i];
+            } else if (arg == "--shorten-dir" && i + 1 < argc) {
+                shortenDir = argv[++i];
+            } else if (arg == "--shorten-symbols") {
+                shortenSymbols = true;
+                opts.shortenMangledSymbols = true;
+            } else if (arg == "--no-shorten-symbols") {
+                opts.shortenMangledSymbols = false;
+            } else if (arg == "--max-sym-len" && i + 1 < argc) {
+                uint32_t v = static_cast<uint32_t>(std::stoul(argv[++i]));
+                shortenOpts.maxLen = v;
+                opts.maxSymbolLen = v;
+            } else if (arg == "--hash-len" && i + 1 < argc) {
+                uint32_t v = static_cast<uint32_t>(std::stoul(argv[++i]));
+                shortenOpts.hashLen = v;
+                opts.symbolHashLen = v;
             } else if (arg == "--entry" && i + 1 < argc) {
                 minifyOpts.entryModule = argv[++i];
+                shortenOpts.entryModule = minifyOpts.entryModule;
             } else if (arg == "--preserve-export" && i + 1 < argc) {
-                minifyOpts.preserveExports.insert(argv[++i]);
+                std::string sym = argv[++i];
+                minifyOpts.preserveExports.insert(sym);
+                shortenOpts.preserveExports.insert(sym);
             } else if (arg == "--import" && i + 1 < argc) {
                 std::string spec = argv[++i];
                 size_t eq = spec.find('=');
@@ -133,6 +158,48 @@ int main(int argc, char** argv) {
             return 0;
         }
 
+        if (!shortenDir.empty()) {
+            if (outputPath.empty()) {
+                throw std::runtime_error("--shorten-dir requires -o <out_dir>");
+            }
+            fs::create_directories(outputPath);
+            optrich::registerDirectoryLlvmExports(shortenDir, opts.importMap, shortenOpts.entryModule);
+
+            std::vector<fs::path> llFiles;
+            for (const auto& entry : fs::directory_iterator(shortenDir)) {
+                if (!entry.is_regular_file()) continue;
+                auto ext = entry.path().extension();
+                if (ext == ".ll" || ext == ".bc") {
+                    llFiles.push_back(entry.path());
+                }
+            }
+            std::sort(llFiles.begin(), llFiles.end());
+
+            for (const auto& p : llFiles) {
+                std::string stem = p.stem().string();
+                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                auto watMod = optrich::parseWatModule(wat);
+                optrich::shortenWatModule(watMod, stem, shortenOpts);
+
+                std::string outModName = stem;
+                if (shortenOpts.shortenModuleNames &&
+                    stem != shortenOpts.entryModule &&
+                    shortenOpts.preserveModules.count(stem) == 0) {
+                    outModName = optrich::shortenIdentifier(stem, shortenOpts.maxLen, shortenOpts.hashLen);
+                }
+
+                std::vector<uint8_t> wasm = optrich::encodeWatModuleToWasm(watMod);
+                fs::path outFile = fs::path(outputPath) / (outModName + ".wasm");
+                std::ofstream out(outFile, std::ios::binary);
+                if (!out) {
+                    throw std::runtime_error("cannot open output file: " + outFile.string());
+                }
+                out.write(reinterpret_cast<const char*>(wasm.data()),
+                          static_cast<std::streamsize>(wasm.size()));
+            }
+            return 0;
+        }
+
         if (inputPath.empty()) {
             printUsage(argv[0]);
             return 1;
@@ -144,7 +211,16 @@ int main(int argc, char** argv) {
         }
 
         if (emitWasm) {
-            std::vector<uint8_t> wasm = optrich::compileLlvmIrTextToWasm(ir, opts);
+            std::vector<uint8_t> wasm;
+            if (shortenSymbols) {
+                std::string stem = fs::path(inputPath).stem().string();
+                std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+                auto watMod = optrich::parseWatModule(wat);
+                optrich::shortenWatModule(watMod, stem, shortenOpts);
+                wasm = optrich::encodeWatModuleToWasm(watMod);
+            } else {
+                wasm = optrich::compileLlvmIrTextToWasm(ir, opts);
+            }
             if (outputPath.empty()) {
                 std::cout.write(reinterpret_cast<const char*>(wasm.data()),
                                 static_cast<std::streamsize>(wasm.size()));

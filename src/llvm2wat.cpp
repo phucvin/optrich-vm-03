@@ -1,5 +1,6 @@
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
+#include "optrich/minify.hpp"
 #include "optrich/types.hpp"
 #include "optrich/wasm_binary.hpp"
 
@@ -76,7 +77,6 @@ std::string sanitizeId(std::string_view s) {
     return out;
 }
 
-std::string watFuncId(std::string_view name) { return "$fn_" + sanitizeId(name); }
 std::string watDataId(std::string_view name) { return "$g_" + sanitizeId(name); }
 
 bool parseI32Const(std::string_view expr, int32_t& out) {
@@ -344,6 +344,9 @@ public:
                 if (it != opts_.importMap.end()) impMod = it->second;
             }
             std::string impField = fn.importName.empty() ? fn.name : fn.importName;
+            if (impMod != "host") {
+                impField = formatSymbol(impField);
+            }
 
             out << "  (import \"" << impMod << "\" \"" << impField << "\" (func " << watFuncId(fn.name);
             WatSig sig = lowerFuncSig(fn);
@@ -397,7 +400,7 @@ public:
             if (al.isInternal) continue;
             std::string target = resolveAlias(al.name);
             if (definedFuncSet_.count(target)) {
-                out << "  (export \"" << al.name << "\" (func " << watFuncId(target) << "))\n";
+                out << "  (export \"" << registerExport(al.name) << "\" (func " << watFuncId(target) << "))\n";
             }
         }
 
@@ -2513,7 +2516,7 @@ private:
         std::ostringstream out;
         out << "  (func " << watFuncId(fn.name);
         if (!fn.isInternal) {
-            out << " (export \"" << fn.name << "\")";
+            out << " (export \"" << registerExport(fn.name) << "\")";
         }
         for (const auto& [pname, ptype] : paramDecls) {
             out << " (param " << pname << " " << ptype << ")";
@@ -2536,8 +2539,33 @@ private:
         return out.str();
     }
 
+    std::string formatSymbol(std::string_view name) const {
+        if (opts_.shortenMangledSymbols && isMangledSymbol(name)) {
+            return shortenIdentifier(name, opts_.maxSymbolLen, opts_.symbolHashLen);
+        }
+        return std::string(name);
+    }
+
+    std::string watFuncId(std::string_view name) const {
+        if (opts_.shortenMangledSymbols && isMangledSymbol(name)) {
+            return "$fn_" + shortenIdentifier(name, opts_.maxSymbolLen, opts_.symbolHashLen);
+        }
+        return "$fn_" + sanitizeId(name);
+    }
+
+    std::string registerExport(std::string_view origName) {
+        std::string exp = formatSymbol(origName);
+        auto [it, inserted] = emittedExports_.emplace(exp, std::string(origName));
+        if (!inserted && it->second != origName) {
+            throw CompileError("export symbol shortening collision: '" + it->second + "' and '" +
+                               std::string(origName) + "' both map to '" + exp + "'");
+        }
+        return exp;
+    }
+
     const LlvmModule& mod_;
     const Llvm2WatOptions& opts_;
+    std::unordered_map<std::string, std::string> emittedExports_;
     std::unordered_set<std::string> globalSet_;
     std::unordered_map<std::string, std::string> aliasMap_;
     std::unordered_set<std::string> definedFuncSet_;

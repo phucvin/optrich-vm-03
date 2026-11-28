@@ -1,7 +1,7 @@
 (module
-  (import "host" "trace_handle" (func $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi12trace_handle (param handle i32 i32 handle i32)))
+  (import "host" "trace_handle" (func $fn_trac~1Bt (param handle i32 i32 handle i32)))
   (data $g_alloc_b138ffaee967cd0757c65f41f2b206d9 "checksum_buf")
-  (func $fn__RNvCs9e2qVDeCgZ8_8checksum10hash_slice (export "_RNvCs9e2qVDeCgZ8_8checksum10hash_slice") (param $v_buf.0_0 handle) (param $v_buf.0_1 i32) (param $v_buf.1 i64) (result i32)
+  (func $fn_hash~Osa (export "hash~Osa") (param $v_buf.0_0 handle) (param $v_buf.0_1 i32) (param $v_buf.1 i64) (result i32)
     (local $v_1 i64)
     (local $v_2 i64)
     (local $v_xtraiter i64)
@@ -37,7 +37,7 @@
     (local $v_h.sroa.0.0.lcssa i32)
     (block $__blk_7
       ;; start
-      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi12trace_handle (mem.data $g_alloc_b138ffaee967cd0757c65f41f2b206d9) (i32.const 0) (i32.const 12) (local.get $v_buf.0_0) (local.get $v_buf.0_1))
+      (call $fn_trac~1Bt (mem.data $g_alloc_b138ffaee967cd0757c65f41f2b206d9) (i32.const 0) (i32.const 12) (local.get $v_buf.0_0) (local.get $v_buf.0_1))
       (if (i64.eqz (local.get $v_buf.1)) (then
         (local.set $v_h.sroa.0.0.lcssa (i32.const 17))
         (br $__blk_7)

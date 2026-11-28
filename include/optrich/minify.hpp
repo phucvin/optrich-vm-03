@@ -44,4 +44,41 @@ MinifyMap minifyWatGraph(std::vector<std::pair<std::string, WatModule>>& modules
 MinifyMap minifyCompiledGraph(std::vector<std::pair<std::string, CompiledModule>>& modules,
                               const MinifyOptions& opts = {});
 
+// Stateless symbol/module shortening for dynamic runtime composition.
+// Exporter and importer independently compute "<leaf>~<hash>" (<= maxLen chars)
+// with zero build-time coordination.
+struct ShortenOptions {
+    std::unordered_set<std::string> preserveModules = {"host"};
+    std::unordered_set<std::string> preserveExports = {"main"};
+    std::string entryModule;
+    uint32_t maxLen = 8;
+    uint32_t hashLen = 3;
+    bool mangledOnly = true;
+    bool shortenModuleNames = true;
+    bool shortenSymbolNames = true;
+};
+
+// Returns true for Rust v0 (_R...) and Itanium C++ / Rust legacy (_Z...) mangled symbols.
+bool isMangledSymbol(std::string_view name);
+
+// Extract a human-readable leaf identifier from Rust v0 (_R...), Itanium/legacy (_Z...),
+// or plain symbol names.
+std::string extractSymbolLeaf(std::string_view name);
+
+// Statelessly shorten a single identifier to <= maxLen chars as "<leaf>~<base62_hash>".
+// Identifiers already <= maxLen (and without '~') are returned unchanged.
+std::string shortenIdentifier(std::string_view name, uint32_t maxLen = 8, uint32_t hashLen = 3);
+
+// Statelessly shorten exports and non-preserved imports of a single WatModule in place.
+// Throws CompileError if two exports within the module collide after shortening.
+void shortenWatModule(WatModule& mod,
+                      const std::string& modName = "",
+                      const ShortenOptions& opts = {});
+
+// Statelessly shorten a single CompiledModule in place.
+// Throws CompileError if two exports within the module collide after shortening.
+void shortenCompiledModule(CompiledModule& mod,
+                           const std::string& modName = "",
+                           const ShortenOptions& opts = {});
+
 } // namespace optrich

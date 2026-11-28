@@ -474,6 +474,66 @@ static void testCollisionSafeMinification() {
         EXPECT_TRUE(out.str().find("effect_runs: 3\n") != std::string::npos);
         EXPECT_TRUE(out.str().find("step2.bonus: 60\n") != std::string::npos);
     }
+
+    // 3. Stateless leaf+hash shortening (default maxLen=8, hashLen=3, mangledOnly=true)
+    {
+        EXPECT_TRUE(isMangledSymbol("_RNvCs9fI7AFi5XNT_7signals10exit_scope"));
+        EXPECT_TRUE(isMangledSymbol("_ZN4math11compute_sumEii"));
+        EXPECT_TRUE(!isMangledSymbol("compute_sum_values"));
+
+        EXPECT_EQ(extractSymbolLeaf("_RNvCs9fI7AFi5XNT_7signals10exit_scope"), "exit_scope");
+        EXPECT_EQ(extractSymbolLeaf("_RNvMCshRt2DG9pIpg_7pricingNtB2_12PricingModel3new"), "new");
+        EXPECT_EQ(extractSymbolLeaf("_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs9fI7AFi5XNT_7signals"), "grow_one");
+
+        std::string s1 = shortenIdentifier("_RNvCs9fI7AFi5XNT_7signals15alloc_memo_slot");
+        std::string s2 = shortenIdentifier("_RNvCs9fI7AFi5XNT_7signals12alloc_signal");
+        EXPECT_TRUE(s1.size() <= 8);
+        EXPECT_TRUE(s2.size() <= 8);
+        EXPECT_TRUE(s1.starts_with("allo~"));
+        EXPECT_TRUE(s2.starts_with("allo~"));
+        EXPECT_TRUE(s1 != s2);
+        EXPECT_EQ(shortenIdentifier("signals"), "signals");
+
+        // Shorten two modules independently (zero shared state):
+        // mangled symbols are shortened, plain C/no_mangle exports are preserved.
+        const char* depWatSrc = R"(
+          (module
+            (func (export "_RNvCs9fI7AFi5XNT_7signals15alloc_memo_slot") (result i32) (i32.const 30))
+            (func (export "plain_unmangled_helper") (result i32) (i32.const 12)))
+        )";
+        const char* appWatSrc = R"(
+          (module
+            (import "signals" "_RNvCs9fI7AFi5XNT_7signals15alloc_memo_slot" (func $f1 (result i32)))
+            (import "signals" "plain_unmangled_helper" (func $f2 (result i32)))
+            (func (export "main") (result i32)
+              (i32.add (call $f1) (call $f2))))
+        )";
+
+        ShortenOptions sopts; // defaults: maxLen=8, hashLen=3, mangledOnly=true
+        sopts.entryModule = "main";
+
+        auto depWat = parseWatModule(depWatSrc);
+        auto appWat = parseWatModule(appWatSrc);
+        size_t origBytes = encodeWatModuleToWasm(depWat).size() + encodeWatModuleToWasm(appWat).size();
+
+        shortenWatModule(depWat, "signals", sopts);
+        shortenWatModule(appWat, "main", sopts);
+
+        auto depWasm = encodeWatModuleToWasm(depWat);
+        auto appWasm = encodeWatModuleToWasm(appWat);
+        EXPECT_TRUE(depWasm.size() + appWasm.size() < origBytes);
+
+        // Plain export preserved; mangled export shortened to <= 8 chars
+        EXPECT_EQ(depWat.exports[0].name, s1);
+        EXPECT_EQ(depWat.exports[1].name, "plain_unmangled_helper");
+
+        Runtime rt;
+        std::vector<std::pair<std::string, CompiledModule>> compiled;
+        compiled.emplace_back("signals", compileWasmBinary(depWasm));
+        compiled.emplace_back("main",    compileWasmBinary(appWasm));
+        rt.instantiateGraph(std::move(compiled));
+        EXPECT_EQ(rt.invoke("main", "main")[0].val.i32, 42);
+    }
 }
 
 static void testVmPrimitives() {

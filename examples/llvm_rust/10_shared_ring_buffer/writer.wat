@@ -1,6 +1,6 @@
 (module
-  (import "ringbuf" "_RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf9push_byte" (func $fn__RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf9push_byte (param handle i32 i32) (result i32)))
-  (func $fn__RNvCs9ggYC0E16uY_6writer9write_msg (export "_RNvCs9ggYC0E16uY_6writer9write_msg") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_msg.0_0 handle) (param $v_msg.0_1 i32) (param $v_msg.1 i64) (result i64)
+  (import "ringbuf" "push~fEB" (func $fn_push~fEB (param handle i32 i32) (result i32)))
+  (func $fn_writ~veY (export "writ~veY") (param $v_rb_0 handle) (param $v_rb_1 i32) (param $v_msg.0_0 handle) (param $v_msg.0_1 i32) (param $v_msg.1 i64) (result i64)
     (local $v__12_1 i32)
     (local $v_written.sroa.0.04 i64)
     (local $v_iter.sroa.0.03_0 handle)
@@ -27,7 +27,7 @@
       (loop $__loop_1
         ;; bb7
         (local.set $v_b (mem.read_u8 (local.get $v_iter.sroa.0.03_0) (local.get $v_iter.sroa.0.03_1)))
-        (local.set $v__6 (call $fn__RNvMCsfCXiBfIqRCE_7ringbufNtB2_7RingBuf9push_byte (local.get $v_rb_0) (local.get $v_rb_1) (local.get $v_b)))
+        (local.set $v__6 (call $fn_push~fEB (local.get $v_rb_0) (local.get $v_rb_1) (local.get $v_b)))
         (if (i32.eqz (local.get $v__6)) (then
           (local.set $v_written.sroa.0.0.lcssa (local.get $v_written.sroa.0.04))
           (br $__blk_3)

@@ -1,10 +1,10 @@
 (module
-  (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components (export "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
+  (func $fn_comp~4EC (export "comp~4EC") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
     (local $v__0 i32)
     (local.set $v__0 (mem.read_i32 (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 48))))
     (return (local.get $v__0))
   )
-  (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch (export "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_edges.0_0 handle) (param $v_edges.0_1 i32) (param $v_edges.1 i64) (result i64)
+  (func $fn_unio~23G (export "unio~23G") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_edges.0_0 handle) (param $v_edges.0_1 i32) (param $v_edges.1 i64) (result i64)
     (local $v__14_1 i32)
     (local $v_merged.sroa.0.04 i64)
     (local $v_iter.sroa.0.03_0 handle)
@@ -35,7 +35,7 @@
         (local.set $v__27_1 (i32.add (local.get $v_iter.sroa.0.03_1) (i32.const 16)))
         (local.set $v_u (mem.read_i64 (local.get $v_iter.sroa.0.03_0) (local.get $v_iter.sroa.0.03_1)))
         (local.set $v_v (mem.read_i64 (local.get $v_iter.sroa.0.03_0) (i32.add (local.get $v_iter.sroa.0.03_1) (i32.const 8))))
-        (local.set $v__7 (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu5union (local.get $v_self_0) (local.get $v_self_1) (local.get $v_u) (local.get $v_v)))
+        (local.set $v__7 (call $fn_unio~QYJ (local.get $v_self_0) (local.get $v_self_1) (local.get $v_u) (local.get $v_v)))
         (local.set $v_spec.select (i64.add (local.get $v_merged.sroa.0.04) (i64.extend_i32_u (i32.and (local.get $v__7) (i32.const 1)))))
         (if (i32.and (mem.eq (local.get $v__27_0) (local.get $v_edges.0_0)) (i32.eq (local.get $v__27_1) (local.get $v__14_1)))
           (then
@@ -52,7 +52,7 @@
     ;; bb5
     (return (local.get $v_merged.sroa.0.0.lcssa))
   )
-  (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new (export "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new") (param $v__0_0 handle) (param $v__0_1 i32) (param $v_n i64)
+  (func $fn_new~QAU (export "new~QAU") (param $v__0_0 handle) (param $v__0_1 i32) (param $v_n i64)
     (local $v__24.0.i i64)
     (local $v_0 i32)
     (local $v_1_0 handle)
@@ -147,7 +147,7 @@
                 (br $__blk_7)
               ))
               ;; bb8
-              (call $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs8oTPWyqvHBb_3dsu (local.get $__frame) (i32.const 24))
+              (call $fn_grow~dOf (local.get $__frame) (i32.const 24))
               (local.set $v__29.pre (mem.read_i64 (local.get $__frame) (i32.const 24)))
               (mem.read_ptr (local.get $__frame) (i32.const 32))
               (local.set $v__30.pre_1)
@@ -214,7 +214,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (export "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_0 i64) (result i64)
+  (func $fn_find~Efe (export "find~Efe") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_0 i64) (result i64)
     (local $v__25 i64)
     (local $v__26_0 handle)
     (local $v__26_1 i32)
@@ -287,7 +287,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu5union (export "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu5union") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_a i64) (param $v_b i64) (result i32)
+  (func $fn_unio~QYJ (export "unio~QYJ") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_a i64) (param $v_b i64) (result i32)
     (local $v_ra i64)
     (local $v_rb i64)
     (local $v__6 i32)
@@ -318,8 +318,8 @@
         (block $__blk_15
           (block $__blk_14
             ;; start
-            (local.set $v_ra (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (local.get $v_self_0) (local.get $v_self_1) (local.get $v_a)))
-            (local.set $v_rb (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (local.get $v_self_0) (local.get $v_self_1) (local.get $v_b)))
+            (local.set $v_ra (call $fn_find~Efe (local.get $v_self_0) (local.get $v_self_1) (local.get $v_a)))
+            (local.set $v_rb (call $fn_find~Efe (local.get $v_self_0) (local.get $v_self_1) (local.get $v_b)))
             (local.set $v__6 (i64.ne (local.get $v_ra) (local.get $v_rb)))
             (br_if $__blk_14 (i32.eqz (local.get $v__6)))
             ;; bb4
@@ -405,7 +405,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs8oTPWyqvHBb_3dsu (export "_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs8oTPWyqvHBb_3dsu") (param $v_self_0 handle) (param $v_self_1 i32)
+  (func $fn_grow~dOf (export "grow~dOf") (param $v_self_0 handle) (param $v_self_1 i32)
     (local $v__5 i64)
     (local $v_0 i64)
     (local $v__35.i i64)
@@ -424,7 +424,7 @@
       (local.set $__t0 (i64.shl (local.get $v__5) (i64.const 1)))
       (local.set $__t1 (i64.const 4))
       (local.set $v_0 (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
-      (call $fn__RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs8oTPWyqvHBb_3dsu (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0))
+      (call $fn_fini~SAA (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0))
       (local.set $v__35.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
       (br_if $__blk_2 (i32.and (i32.wrap_i64 (local.get $v__35.i)) (i32.const 1)))
       ;; bb3
@@ -443,7 +443,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs8oTPWyqvHBb_3dsu (param $v__0_0 handle) (param $v__0_1 i32) (param $v_self_0 handle) (param $v_self_1 i32) (param $v_cap i64)
+  (func $fn_fini~SAA (param $v__0_0 handle) (param $v__0_1 i32) (param $v_self_0 handle) (param $v_self_1 i32) (param $v_cap i64)
     (local $v__19.0 i64)
     (local $v_1_0 handle)
     (local $v_1_1 i32)

@@ -1,5 +1,5 @@
 (module
-  (func $fn__RNvCs0nHRjbYMiH9_3bfs7run_bfs (export "_RNvCs0nHRjbYMiH9_3bfs7run_bfs") (param $v_dist_0 handle) (param $v_dist_1 i32) (param $v_g_0 handle) (param $v_g_1 i32) (param $v_src i64)
+  (func $fn_run~cqI (export "run~cqI") (param $v_dist_0 handle) (param $v_dist_1 i32) (param $v_g_0 handle) (param $v_g_1 i32) (param $v_src i64)
     (local $v_n i64)
     (local $v__24.0.i.i i64)
     (local $v_2_0 handle)
@@ -251,7 +251,7 @@
                                 (br $__blk_22)
                               ))
                               ;; bb32
-                              (call $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCs0nHRjbYMiH9_3bfs (local.get $__frame) (i32.const 0))
+                              (call $fn_grow~oJy (local.get $__frame) (i32.const 0))
                               (mem.read_ptr (local.get $__frame) (i32.const 8))
                               (local.set $v__110.pre_1)
                               (local.set $v__110.pre_0)
@@ -348,7 +348,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCs0nHRjbYMiH9_3bfs (export "_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecjE8grow_oneCs0nHRjbYMiH9_3bfs") (param $v_self_0 handle) (param $v_self_1 i32)
+  (func $fn_grow~oJy (export "grow~oJy") (param $v_self_0 handle) (param $v_self_1 i32)
     (local $v__5 i64)
     (local $v_0 i64)
     (local $v__35.i i64)
@@ -367,7 +367,7 @@
       (local.set $__t0 (i64.shl (local.get $v__5) (i64.const 1)))
       (local.set $__t1 (i64.const 4))
       (local.set $v_0 (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
-      (call $fn__RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs0nHRjbYMiH9_3bfs (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0) (i64.const 8) (i64.const 8))
+      (call $fn_fini~X0i (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0) (i64.const 8) (i64.const 8))
       (local.set $v__35.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
       (br_if $__blk_2 (i32.and (i32.wrap_i64 (local.get $v__35.i)) (i32.const 1)))
       ;; bb3
@@ -386,7 +386,7 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs0nHRjbYMiH9_3bfs (param $v__0_0 handle) (param $v__0_1 i32) (param $v_self_0 handle) (param $v_self_1 i32) (param $v_cap i64) (param $v_elem_layout.0 i64) (param $v_elem_layout.1 i64)
+  (func $fn_fini~X0i (param $v__0_0 handle) (param $v__0_1 i32) (param $v_self_0 handle) (param $v_self_1 i32) (param $v_cap i64) (param $v_elem_layout.0 i64) (param $v_elem_layout.1 i64)
     (local $v_0_0 i64)
     (local $v_0_1 i32)
     (local $v__13.i.i_0 handle)
