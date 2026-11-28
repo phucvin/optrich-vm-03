@@ -5,10 +5,14 @@ DEBUG_FLAGS := -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Wpe
 BUILD_DIR := build
 CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/vm.cpp src/runtime.cpp
 CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
+LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp
+LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
-.PHONY: all test test-phase1 test-phase2 test-phase3 test-llvm-rust examples bench test-asan clean
+.PHONY: all llvm2wat test test-phase1 test-phase2 test-phase3 test-llvm-rust test-llvm2wat examples bench test-asan clean
 
-all: $(BUILD_DIR)/optrich
+all: $(BUILD_DIR)/optrich $(BUILD_DIR)/llvm2wat
+
+llvm2wat: $(BUILD_DIR)/llvm2wat
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -17,6 +21,12 @@ $(BUILD_DIR)/%.o: src/%.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/optrich: src/main.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/llvm2wat: src/llvm2wat_main.cpp $(LLVM_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/test_llvm2wat: tests/test_llvm2wat.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/test_memory_store: tests/test_memory_store.cpp $(BUILD_DIR)/memory_store.o | $(BUILD_DIR)
@@ -46,7 +56,10 @@ test-phase3: $(BUILD_DIR)/test_runtime
 test-llvm-rust: $(BUILD_DIR)/test_llvm_rust_golden
 	./$(BUILD_DIR)/test_llvm_rust_golden
 
-test: test-phase1 test-phase2 test-phase3 test-llvm-rust examples
+test-llvm2wat: $(BUILD_DIR)/test_llvm2wat
+	./$(BUILD_DIR)/test_llvm2wat
+
+test: test-phase1 test-phase2 test-phase3 test-llvm-rust test-llvm2wat examples
 
 examples: $(BUILD_DIR)/optrich
 	@echo "=== Verifying single-module examples against .expected.txt ==="

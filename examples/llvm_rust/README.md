@@ -1,6 +1,9 @@
-# Rust → LLVM IR → Optrich WAT Golden Examples (Milestone 4.2)
+# Rust → LLVM IR → Optrich WAT Golden Examples (Milestones 4.2–4.5)
 
-This directory contains **15 real, idiomatic Rust examples** compiled with `rustc --emit=llvm-ir` (`.ll`), hand-lowered to `.guessed.wat` following [`docs/llvm-ir-backend.md`](../../docs/llvm-ir-backend.md), and verified on `optrich-vm-03` via `make test-llvm-rust`.
+This directory contains **15 real, idiomatic Rust examples** compiled with `rustc --emit=llvm-ir` (`.ll`), along with:
+* **`.guessed.wat`** — hand-lowered design-validation WAT (Milestone 4.2), verified via `make test-llvm-rust`.
+* **`.wat`** — real compiler-generated WAT emitted by `./build/llvm2wat` from the `.ll` files (Milestones 4.3–4.5), verified via `make test-llvm2wat`.
+* **`.expected.txt`** — step-level golden trace + return value.
 
 ## Conventions
 * Normal, safe, idiomatic Rust (`Vec<T>`, `Box<T>`, `&[T]`, `&mut [T]`, `&dyn Trait`, `pub struct`, `impl`, automatic `Drop`) — **no `extern "C"` / raw-pointer FFI boilerplate** between Rust modules and **no per-module `#[global_allocator]`**.
@@ -8,10 +11,11 @@ This directory contains **15 real, idiomatic Rust examples** compiled with `rust
 * Library modules compile with `--crate-type=rlib --emit=link,llvm-ir`; downstream modules link against them with `-L . --extern <dep>=lib<dep>.rlib --emit=llvm-ir`.
 * `llvm2wat` lowers `__rustc::__rust_alloc` / `__rust_alloc_zeroed` / `__rust_realloc` / `__rust_dealloc` directly to `mem.alloc` / `mem.realloc` / `mem.free`, and `core::panicking::*` / `alloc::raw_vec::handle_error` to `unreachable`.
 
-## Running the Golden Suite
+## Running the Golden Suites
 
 ```bash
-make test-llvm-rust
+make test-llvm-rust   # runs hand-lowered .guessed.wat against .expected.txt
+make test-llvm2wat    # compiles all 15 .ll examples via llvm2wat and verifies .expected.txt
 ```
 
 ## Regenerating Real LLVM IR (`.ll`)

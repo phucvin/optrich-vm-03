@@ -324,7 +324,7 @@ There are two viable implementation strategies for Step 1 (IR Reader):
 | **Option A: LLVM C API (`llvm-c/Core.h`, `IRReader.h`, `Target.h`)** *(Recommended)* | Official parser for both `.ll` and `.bc`; exact `LLVMOffsetOfElement` / `LLVMABISizeOfType` from `DataLayout`; immune to `.ll` syntax/attribute churn; can optionally invoke `mem2reg`/`sroa` passes. | Requires `llvm-dev` headers/libs installed on the build machine (e.g., `libllvm19` + `llvm-19-dev`). |
 | **Option B: Self-Contained `.ll` Text Parser in C++** | Zero external LLVM library dependency; keeps `Makefile` build purely C++20. | Must track LLVM `.ll` grammar, constant expressions, attributes, metadata, and re-implement `DataLayout` struct/alignment calculations. |
 
-**Recommendation:** Use **Option A (LLVM C API)** for the `llvm2wat` tool (kept as a separate optional build target `make llvm2wat` so the core `optrich` VM binary stays 100% dependency-free!).
+**Decision (Implemented):** We went with **Option B (Self-Contained C++20 `.ll` Parser + 64-bit `DataLayout`)** in `src/llvm_parser.cpp` and `src/llvm2wat.cpp`. Because modern `rustc` (`1.100.0`) emits LLVM 23 IR while host distros often ship older `libllvm19`, a self-contained C++20 parser avoids LLVM version-skew breakage, keeps the entire `optrich-vm-03` build 100% dependency-free, and cleanly ignores unknown optimizer metadata/attributes.
 
 ---
 
@@ -421,22 +421,22 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
   4. Rust `&dyn Trait` vtables emit `<{ [24 x i8], ptr }>` with the first trait method at byte offset `+24` (`06_fn_pointers_and_dyn_trait.ll`, `12_cross_module_dyn_trait_plugins/*.ll`), lowered cleanly via `(data ...)` + `(start $__optrich_init)` relocation patching and cross-module `call_ref`.
   5. Multi-module shared-memory patterns (`07`–`14`)—including the **Disjoint Set library (`07`)**, zero-copy slice pipelines (`08`), zero-copy KV sub-slices (`09`), shared ring buffer (`10`), cross-module `call_ref` comparator (`11`), `&dyn Trait` plugins (`12`), shared bump-arena AST (`13`), and CSR graph BFS ownership transfer (`14`)—compose with zero copying and zero leaked blocks.
 
-### Milestone 4.3 — `llvm2wat` Skeleton, Scalars & Control Flow
-* Set up `llvm2wat` build target (LLVM C API) and CLI (`llvm2wat input.ll -o output.wat`).
-* Implement type lowering (`i1`/`i8`/`i16`/`i32`/`i64`/`f32`/`f64`, flattened aggregates), arithmetic/comparison/conversion instructions, direct function calls, PHI elimination, and Stage A CFG dispatcher (`loop` + `br_table`).
-* Validate against `01_scalars_cfg_and_phi.ll` → `.expected.txt`.
+### Milestone 4.3 — `llvm2wat` Skeleton, Scalars & Control Flow *(Complete)*
+* Implemented self-contained C++20 `.ll` lexer/parser (`include/optrich/llvm_ir.hpp`, `src/llvm_parser.cpp`), `llvm2wat` compiler (`src/llvm2wat.cpp`), and standalone CLI (`build/llvm2wat`, `src/llvm2wat_main.cpp`).
+* Implemented type lowering (`i1`/`i8`/`i16`/`i32`/`i64`/`f32`/`f64`, flattened aggregates), arithmetic/comparison/conversion instructions, direct function calls, PHI elimination (parallel edge copies with cycle-breaking temps), and Stage A CFG dispatcher (`loop` + `br_table`).
+* Verified against `01_scalars_cfg_and_phi.ll` → `.expected.txt`.
 
-### Milestone 4.4 — Native `(handle, i32)` Memory, Structs & Globals
-* Implement `alloca` entry-block frame packing (`mem.alloc` on entry, `mem.free` before every `ret`) + dynamic `alloca` tracking.
-* Implement `getelementptr` (constant & dynamic indices), typed `load`/`store` (including 8-byte little-endian `[off, handle]` pointers), `ptrtoint`/`inttoptr`, and pointer `icmp`.
-* Implement `(data ...)` globals + `(start $__optrich_init)` relocation patching for pointer-bearing globals/vtables.
-* Lower `llvm.memcpy`/`memmove`/`memset`, `malloc`/`calloc`/`realloc`/`free`, and `memcmp`.
-* Validate against `02`–`05` `.ll` → `.expected.txt`.
+### Milestone 4.4 — Native `(handle, i32)` Memory, Structs & Globals *(Complete)*
+* Implemented 64-bit little-endian `DataLayout` size/alignment/field-offset computation, static entry-block `alloca` frame packing (`mem.alloc` on entry, `mem.free` before every `ret`), and dynamic `alloca` fallback.
+* Implemented `getelementptr` (constant & dynamic indices), typed `load`/`store` (including 8-byte little-endian `[off, handle]` pointers and flattened aggregates), `ptrtoint`/`inttoptr`, and pointer `icmp`.
+* Implemented dead-global elimination, deterministic `(data ...)` emission, and `(start $__optrich_init)` relocation patching for pointer-bearing globals/vtables.
+* Lowered `llvm.memcpy`/`memmove`/`memset`, Rust allocator shims (`___rust_alloc`/`_zeroed`/`_realloc`/`_dealloc`) + C `malloc`/`calloc`/`realloc`/`free`/`memcmp`, panic/OOM helpers (`unreachable`), and `host::trace_*` wrappers.
+* Verified against `02`–`05` `.ll` → `.expected.txt` (with 0 leaked blocks).
 
-### Milestone 4.5 — Indirect Calls, Vtables & Full 15-Example Rust Suite
-* Lower function pointer values to `(handle.null, funcref.to_i32 (ref.func $fn))` and indirect `call`s to `funcref.from_i32` + `call_ref`.
-* Map LLVM external declarations (`declare`) to Optrich `(import "<mod>" "<name>" ...)` and external `define`s to `(export ...)`.
-* Compile all **15 Rust `.ll` examples** through `llvm2wat` and verify exact parity with every `.expected.txt` (including all 8 multi-module shared-memory composition examples).
+### Milestone 4.5 — Indirect Calls, Vtables & Full 15-Example Rust Suite *(Complete)*
+* Lowered function pointer values to `(handle.null, funcref.to_i32 (ref.func $fn))` and indirect `call`s to `funcref.from_i32` + `call_ref` with deduplicated `(type ...)` signatures.
+* Mapped LLVM external declarations (`declare`) to Optrich `(import "<mod>" "<name>" ...)` (with automatic cross-module export→import resolution via `--link-ll` / `registerModuleExports`) and external `define`s to `(export ...)`.
+* Added `tests/test_llvm2wat.cpp` (`make test-llvm2wat`), compiling all **15 Rust `.ll` examples** (single-module `01`–`06`, multi-module `07`–`14`, and all 4 negative traps in `15`) directly through `llvm2wat` and verifying parity with every `.expected.txt`.
 
 ### Milestone 4.6 — Additional Frontends (C, C++, Zig, TinyGo)
 * Validate end-to-end native `(handle, i32)` builds from `clang -emit-llvm`, `clang++ -fno-exceptions -emit-llvm`, `zig -femit-llvm-ir`, and *(stretch)* TinyGo (`-gc=leaking -scheduler=none`), including **Rust ↔ C zero-copy slice interop** (§6).
