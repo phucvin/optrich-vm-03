@@ -48,6 +48,13 @@ public:
     uint32_t byteLen(HandleId id) const;
     bool     isLive(HandleId id) const noexcept;
 
+    // Host-owned zero-copy external buffers (never freed by guest or MemoryStore destructor)
+    HandleId attachExternal(uint8_t* data, uint32_t size, bool readOnly = false);
+    HandleId attachExternalReadOnly(const uint8_t* data, uint32_t size);
+    void     detachExternal(HandleId id);
+    bool     isExternal(HandleId id) const noexcept;
+    bool     isReadOnly(HandleId id) const noexcept;
+
     // Raw byte access (for host & static data initialization)
     void readBytes(HandleId id, uint32_t off, void* dst, uint32_t len) const;
     void writeBytes(HandleId id, uint32_t off, const void* src, uint32_t len);
@@ -122,6 +129,9 @@ public:
         if (blk.data == nullptr) [[unlikely]] {
             trapFreedHandle(id);
         }
+        if (blockFlags_[id] & kFlagReadOnly) [[unlikely]] {
+            trapReadOnlyHandle(id);
+        }
         if (off > blk.size || len > blk.size - off) [[unlikely]] {
             trapOutOfBounds(id, off, len, blk.size);
         }
@@ -129,6 +139,10 @@ public:
     }
 
 private:
+    static constexpr uint8_t kFlagFrame    = 1u << 0;
+    static constexpr uint8_t kFlagExternal = 1u << 1;
+    static constexpr uint8_t kFlagReadOnly = 1u << 2;
+
     template <typename T>
     T readPod(HandleId id, uint32_t off) const {
         const uint8_t* ptr = checkedReadPtr(id, off, static_cast<uint32_t>(sizeof(T)));
@@ -146,6 +160,7 @@ private:
     [[noreturn]] static void trapInvalidHandle(HandleId id);
     [[noreturn]] static void trapFreedHandle(HandleId id);
     [[noreturn]] static void trapOutOfBounds(HandleId id, uint32_t off, uint32_t len, uint32_t size);
+    [[noreturn]] static void trapReadOnlyHandle(HandleId id);
 
     static constexpr uint32_t kSmallBlockMax       = 256u;
     static constexpr size_t   kSmallPoolLimit      = 64u;
@@ -161,7 +176,7 @@ private:
     void releaseFrameEntry(HandleId id);
 
     std::vector<Block>         blocks_;
-    std::vector<uint8_t>       blockIsFrame_;
+    std::vector<uint8_t>       blockFlags_;
     std::vector<HandleId>      freeList_;
     std::vector<uint8_t*>      smallPool_;
     std::unique_ptr<uint8_t[]> frameArena_;

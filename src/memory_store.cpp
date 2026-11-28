@@ -11,12 +11,12 @@ MemoryStore::MemoryStore(uint32_t maxBlockSize)
     : maxBlockSize_(maxBlockSize) {
     // Index 0 is the reserved null sentinel.
     blocks_.push_back(Block{nullptr, 0});
-    blockIsFrame_.push_back(0);
+    blockFlags_.push_back(0);
 }
 
 MemoryStore::~MemoryStore() {
     for (size_t i = 0; i < blocks_.size(); ++i) {
-        if (!blockIsFrame_[i]) {
+        if ((blockFlags_[i] & (kFlagFrame | kFlagExternal)) == 0) {
             std::free(blocks_[i].data);
         }
         blocks_[i].data = nullptr;
@@ -30,7 +30,7 @@ MemoryStore::~MemoryStore() {
 
 MemoryStore::MemoryStore(MemoryStore&& other) noexcept
     : blocks_(std::move(other.blocks_)),
-      blockIsFrame_(std::move(other.blockIsFrame_)),
+      blockFlags_(std::move(other.blockFlags_)),
       freeList_(std::move(other.freeList_)),
       smallPool_(std::move(other.smallPool_)),
       frameArena_(std::move(other.frameArena_)),
@@ -46,8 +46,8 @@ MemoryStore::MemoryStore(MemoryStore&& other) noexcept
       peakLiveBytes_(other.peakLiveBytes_) {
     other.blocks_.clear();
     other.blocks_.push_back(Block{nullptr, 0});
-    other.blockIsFrame_.clear();
-    other.blockIsFrame_.push_back(0);
+    other.blockFlags_.clear();
+    other.blockFlags_.push_back(0);
     other.freeList_.clear();
     other.smallPool_.clear();
     other.frameArenaTop_ = 0;
@@ -64,7 +64,7 @@ MemoryStore::MemoryStore(MemoryStore&& other) noexcept
 MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
     if (this != &other) {
         for (size_t i = 0; i < blocks_.size(); ++i) {
-            if (!blockIsFrame_[i]) {
+            if ((blockFlags_[i] & (kFlagFrame | kFlagExternal)) == 0) {
                 std::free(blocks_[i].data);
             }
         }
@@ -72,7 +72,7 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
             std::free(p);
         }
         blocks_              = std::move(other.blocks_);
-        blockIsFrame_        = std::move(other.blockIsFrame_);
+        blockFlags_          = std::move(other.blockFlags_);
         freeList_            = std::move(other.freeList_);
         smallPool_           = std::move(other.smallPool_);
         frameArena_          = std::move(other.frameArena_);
@@ -89,8 +89,8 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
 
         other.blocks_.clear();
         other.blocks_.push_back(Block{nullptr, 0});
-        other.blockIsFrame_.clear();
-        other.blockIsFrame_.push_back(0);
+        other.blockFlags_.clear();
+        other.blockFlags_.push_back(0);
         other.freeList_.clear();
         other.smallPool_.clear();
         other.frameArenaTop_ = 0;
@@ -123,6 +123,10 @@ void MemoryStore::trapOutOfBounds(HandleId id, uint32_t off, uint32_t len, uint3
                     ", size=" + std::to_string(size) + ")");
 }
 
+void MemoryStore::trapReadOnlyHandle(HandleId id) {
+    throw TrapError("memory trap: write to read-only handle " + std::to_string(id));
+}
+
 HandleId MemoryStore::alloc(uint32_t size) {
     if (size > maxBlockSize_) {
         throw TrapError("memory trap: allocation size " + std::to_string(size) +
@@ -152,7 +156,7 @@ HandleId MemoryStore::alloc(uint32_t size) {
         id = freeList_.back();
         freeList_.pop_back();
         blocks_[id] = Block{ptr, size};
-        blockIsFrame_[id] = 0;
+        blockFlags_[id] = 0;
     } else {
         if (blocks_.size() >= static_cast<size_t>(UINT32_MAX)) {
             std::free(ptr);
@@ -160,7 +164,7 @@ HandleId MemoryStore::alloc(uint32_t size) {
         }
         id = static_cast<HandleId>(blocks_.size());
         blocks_.push_back(Block{ptr, size});
-        blockIsFrame_.push_back(0);
+        blockFlags_.push_back(0);
     }
 
     ++liveBlocks_;
@@ -195,7 +199,7 @@ HandleId MemoryStore::allocFrame(uint32_t size) {
             id = freeList_.back();
             freeList_.pop_back();
             blocks_[id] = Block{ptr, size};
-            blockIsFrame_[id] = 1;
+            blockFlags_[id] = kFlagFrame;
         } else {
             if (blocks_.size() >= static_cast<size_t>(UINT32_MAX)) {
                 frameArenaTop_ = prevTop;
@@ -203,7 +207,7 @@ HandleId MemoryStore::allocFrame(uint32_t size) {
             }
             id = static_cast<HandleId>(blocks_.size());
             blocks_.push_back(Block{ptr, size});
-            blockIsFrame_.push_back(1);
+            blockFlags_.push_back(kFlagFrame);
         }
 
         frameStack_.push_back(FrameEntry{id, prevTop, false});
@@ -251,10 +255,13 @@ void MemoryStore::free(HandleId id) {
     if (blk.data == nullptr) {
         throw TrapError("memory trap: double-free on handle " + std::to_string(id));
     }
+    if (blockFlags_[id] & kFlagExternal) {
+        throw TrapError("memory trap: cannot free host-owned external handle " + std::to_string(id));
+    }
 
-    if (blockIsFrame_[id]) {
+    if (blockFlags_[id] & kFlagFrame) {
         releaseFrameEntry(id);
-        blockIsFrame_[id] = 0;
+        blockFlags_[id] = 0;
     } else if (blk.size <= kSmallBlockMax && smallPool_.size() < kSmallPoolLimit) {
         smallPool_.push_back(blk.data);
     } else {
@@ -276,6 +283,9 @@ HandleId MemoryStore::realloc(HandleId id, uint32_t newSize) {
     if (blk.data == nullptr) {
         trapFreedHandle(id);
     }
+    if (blockFlags_[id] & kFlagExternal) {
+        throw TrapError("memory trap: cannot realloc host-owned external handle " + std::to_string(id));
+    }
     if (newSize > maxBlockSize_) {
         throw TrapError("memory trap: realloc size " + std::to_string(newSize) +
                         " exceeds max block size " + std::to_string(maxBlockSize_));
@@ -283,7 +293,7 @@ HandleId MemoryStore::realloc(HandleId id, uint32_t newSize) {
 
     const uint32_t oldSize = blk.size;
     uint8_t* newPtr = blk.data;
-    if (blockIsFrame_[id]) {
+    if (blockFlags_[id] & kFlagFrame) {
         // Promote arena-backed frame block to a heap/pool buffer
         const size_t allocBytes = newSize <= kSmallBlockMax ? kSmallBlockMax : static_cast<size_t>(newSize);
         newPtr = static_cast<uint8_t*>(std::calloc(allocBytes, 1));
@@ -296,7 +306,7 @@ HandleId MemoryStore::realloc(HandleId id, uint32_t newSize) {
             std::memcpy(newPtr, blk.data, copyBytes);
         }
         releaseFrameEntry(id);
-        blockIsFrame_[id] = 0;
+        blockFlags_[id] = 0;
     } else if (oldSize <= kSmallBlockMax && newSize <= kSmallBlockMax) {
         // Backing buffer is already kSmallBlockMax bytes; resize in place!
         if (newSize > oldSize) {
@@ -332,6 +342,75 @@ uint32_t MemoryStore::byteLen(HandleId id) const {
 
 bool MemoryStore::isLive(HandleId id) const noexcept {
     return id > kNullHandle && id < blocks_.size() && blocks_[id].data != nullptr;
+}
+
+HandleId MemoryStore::attachExternal(uint8_t* data, uint32_t size, bool readOnly) {
+    if (size > maxBlockSize_) {
+        throw TrapError("memory trap: external buffer size " + std::to_string(size) +
+                        " exceeds max block size " + std::to_string(maxBlockSize_));
+    }
+    if (size > 0 && data == nullptr) {
+        throw TrapError("memory trap: null pointer for non-empty external buffer");
+    }
+    static uint8_t kEmptyExternalSentinel = 0;
+    uint8_t* ptr = (data != nullptr) ? data : &kEmptyExternalSentinel;
+    const uint8_t flags = static_cast<uint8_t>(kFlagExternal | (readOnly ? kFlagReadOnly : 0));
+
+    HandleId id = kNullHandle;
+    if (!freeList_.empty()) {
+        id = freeList_.back();
+        freeList_.pop_back();
+        blocks_[id] = Block{ptr, size};
+        blockFlags_[id] = flags;
+    } else {
+        if (blocks_.size() >= static_cast<size_t>(UINT32_MAX)) {
+            throw TrapError("memory trap: handle table exhausted");
+        }
+        id = static_cast<HandleId>(blocks_.size());
+        blocks_.push_back(Block{ptr, size});
+        blockFlags_.push_back(flags);
+    }
+
+    ++liveBlocks_;
+    liveBytes_ += size;
+    ++totalAllocs_;
+    totalBytesAllocated_ += size;
+    if (liveBlocks_ > peakLiveBlocks_) peakLiveBlocks_ = liveBlocks_;
+    if (liveBytes_ > peakLiveBytes_) peakLiveBytes_ = liveBytes_;
+    return id;
+}
+
+HandleId MemoryStore::attachExternalReadOnly(const uint8_t* data, uint32_t size) {
+    return attachExternal(const_cast<uint8_t*>(data), size, true);
+}
+
+void MemoryStore::detachExternal(HandleId id) {
+    if (id == kNullHandle || id >= blocks_.size()) {
+        trapInvalidHandle(id);
+    }
+    Block& blk = blocks_[id];
+    if (blk.data == nullptr) {
+        throw TrapError("memory trap: external handle " + std::to_string(id) + " already detached");
+    }
+    if ((blockFlags_[id] & kFlagExternal) == 0) {
+        throw TrapError("memory trap: handle " + std::to_string(id) + " is not an external buffer");
+    }
+
+    liveBytes_ -= blk.size;
+    --liveBlocks_;
+    ++totalFrees_;
+    blk.data = nullptr;
+    blk.size = 0;
+    blockFlags_[id] = 0;
+    freeList_.push_back(id);
+}
+
+bool MemoryStore::isExternal(HandleId id) const noexcept {
+    return isLive(id) && (blockFlags_[id] & kFlagExternal) != 0;
+}
+
+bool MemoryStore::isReadOnly(HandleId id) const noexcept {
+    return isLive(id) && (blockFlags_[id] & kFlagReadOnly) != 0;
 }
 
 void MemoryStore::readBytes(HandleId id, uint32_t off, void* dst, uint32_t len) const {

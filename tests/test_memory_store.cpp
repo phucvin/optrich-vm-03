@@ -432,6 +432,80 @@ static void testCumulativeMemoryStats() {
     EXPECT_EQ(st.totalBytesAllocated, 340u);
 }
 
+static void testExternalSharedBuffersAndRevocation() {
+    std::vector<uint8_t> hostRw = {10, 20, 30, 40, 50, 60, 70, 80};
+    const std::vector<uint8_t> hostRo = {1, 2, 3, 4};
+
+    {
+        MemoryStore mem;
+        HandleId rw = mem.attachExternal(hostRw.data(), static_cast<uint32_t>(hostRw.size()), false);
+        HandleId ro = mem.attachExternalReadOnly(hostRo.data(), static_cast<uint32_t>(hostRo.size()));
+
+        EXPECT_TRUE(mem.isLive(rw));
+        EXPECT_TRUE(mem.isExternal(rw));
+        EXPECT_TRUE(!mem.isReadOnly(rw));
+        EXPECT_TRUE(mem.isExternal(ro));
+        EXPECT_TRUE(mem.isReadOnly(ro));
+        EXPECT_EQ(mem.byteLen(rw), 8u);
+        EXPECT_EQ(mem.byteLen(ro), 4u);
+
+        // Zero-copy read and write reflect directly in host buffer
+        EXPECT_EQ(mem.readU8(rw, 2), 30u);
+        mem.writeU8(rw, 2, 99);
+        EXPECT_EQ(hostRw[2], 99u);
+        hostRw[5] = 77;
+        EXPECT_EQ(mem.readU8(rw, 5), 77u);
+
+        // Read-only buffer allows reads and cmp, traps all writes
+        EXPECT_EQ(mem.readU8(ro, 3), 4u);
+        EXPECT_TRAP(mem.writeU8(ro, 0, 42));
+        EXPECT_TRAP(mem.writeI32(ro, 0, 42));
+        EXPECT_TRAP(mem.fill(ro, 0, 0, 4));
+        EXPECT_TRAP(mem.copy(ro, 0, rw, 0, 4));
+        // Reading FROM ro into rw succeeds
+        mem.copy(rw, 0, ro, 0, 4);
+        EXPECT_EQ(hostRw[0], 1u);
+        EXPECT_EQ(hostRw[3], 4u);
+
+        // Bounds checks still enforced
+        EXPECT_TRAP(mem.readU8(rw, 8));
+        EXPECT_TRAP(mem.readU8(ro, 4));
+
+        // Guest free / realloc must trap on host-owned buffers
+        EXPECT_TRAP(mem.free(rw));
+        EXPECT_TRAP(mem.free(ro));
+        EXPECT_TRAP(mem.realloc(rw, 16));
+        EXPECT_TRAP(mem.realloc(ro, 8));
+        EXPECT_TRUE(mem.isLive(rw));
+        EXPECT_TRUE(mem.isLive(ro));
+
+        // Detach revokes access cleanly without freeing host memory
+        mem.detachExternal(rw);
+        EXPECT_TRUE(!mem.isLive(rw));
+        EXPECT_TRUE(!mem.isExternal(rw));
+        EXPECT_TRAP(mem.readU8(rw, 0));
+        EXPECT_TRAP(mem.writeU8(rw, 0, 1));
+        EXPECT_TRAP(mem.detachExternal(rw));
+
+        // Detaching a regular heap handle must trap
+        HandleId heap = mem.alloc(16);
+        EXPECT_TRAP(mem.detachExternal(heap));
+        mem.free(heap);
+
+        // Zero-length external buffer with nullptr works
+        HandleId empty = mem.attachExternalReadOnly(nullptr, 0);
+        EXPECT_EQ(mem.byteLen(empty), 0u);
+        EXPECT_TRAP(mem.readU8(empty, 0));
+        mem.detachExternal(empty);
+
+        // Leave `ro` attached when MemoryStore destructs — must not std::free hostRo
+    }
+
+    // Host buffers remain valid and intact after MemoryStore destruction
+    EXPECT_EQ(hostRo[3], 4u);
+    EXPECT_EQ(hostRw[5], 77u);
+}
+
 int main() {
     RUN_TEST(testAllocZeroInitAndTypedRW);
     RUN_TEST(testZeroSizeAlloc);
@@ -442,6 +516,7 @@ int main() {
     RUN_TEST(testBulkCopyFillCmp);
     RUN_TEST(testFrameArenaLifoAndSafety);
     RUN_TEST(testCumulativeMemoryStats);
+    RUN_TEST(testExternalSharedBuffersAndRevocation);
 
     std::cout << "[Phase 1] All " << gPassed << " MemoryStore host-safety tests passed!\n";
     return 0;

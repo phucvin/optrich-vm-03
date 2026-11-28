@@ -1,0 +1,7 @@
+OPTRICH ZERO-COPY!
+host_view: OPTRICH ZERO-COPY!
+checksum: 1282
+ro_write_trap: memory trap: write to read-only handle 1
+guest_free_trap: memory trap: cannot free host-owned external handle 2
+after_detach_trap: memory trap: use-after-free on handle 1
+host_intact: OPTRICH ZERO-COPY!

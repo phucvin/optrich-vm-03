@@ -20,7 +20,9 @@ wasm: $(BUILD_DIR)/test_llvm2wat
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/%.o: src/%.cpp | $(BUILD_DIR)
+HEADERS := $(wildcard include/optrich/*.hpp)
+
+$(BUILD_DIR)/%.o: src/%.cpp $(HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/optrich: src/main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
@@ -50,6 +52,9 @@ $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 $(BUILD_DIR)/bench_llvm2wat: benchmarks/bench_llvm2wat.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
+$(BUILD_DIR)/example_shared_buffer: examples/11_host_shared_buffer/host_demo.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
 test-phase1: $(BUILD_DIR)/test_memory_store
 	./$(BUILD_DIR)/test_memory_store
 
@@ -73,7 +78,7 @@ regen-wat: $(BUILD_DIR)/test_llvm2wat
 
 test: test-phase1 test-phase2 test-phase3 test-llvm-rust test-llvm2wat examples
 
-examples: $(BUILD_DIR)/optrich
+examples: $(BUILD_DIR)/optrich $(BUILD_DIR)/example_shared_buffer
 	@echo "=== Verifying single-module examples against .expected.txt ==="
 	@for f in examples/*.wat; do \
 		exp="$${f%.wat}.expected.txt"; \
@@ -102,6 +107,8 @@ examples: $(BUILD_DIR)/optrich
 		./$(BUILD_DIR)/optrich "$$main" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
 		echo "PASS $$dir"; \
 	done
+	@./$(BUILD_DIR)/example_shared_buffer | diff -u examples/11_host_shared_buffer/expected.txt - || { echo "FAIL examples/11_host_shared_buffer"; exit 1; }
+	@echo "PASS examples/11_host_shared_buffer"
 
 bench: $(BUILD_DIR)/bench_vm
 	./$(BUILD_DIR)/bench_vm

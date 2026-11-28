@@ -21,10 +21,14 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
 
 ### 4. Performance / Post-Phase 4
-* **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.
+* **Reduce `mem.read_*` / `mem.write_*` interpreter overhead** (see [`docs/memory-access-performance.md`](memory-access-performance.md)):
+  * Collapse the 5 hot-path checks in `MemoryStore::readPod`/`writePod` down to 2 (`id >= blockCount` + single 64-bit `uint64_t(off) + sizeof(T) > blk.size`) with a single cold `trapAccess` helper that disambiguates null/UAF/OOB.
+  * Cache `blocks_.data()` and `blocks_.size()` in local registers inside `execute()` / `executeGuest()`, refreshing only on `MemAlloc`, `MemFrameAlloc`, and host calls.
+  * Expand peephole superinstructions in `src/compiler.cpp` for immediate-offset writes (`LocalMemWrite*Imm`), load-to-local (`LocalMemRead* + LocalSet`), and GEP offset-folded loads/stores.
+  * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
+* **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths and loop-invariant handle/bounds hoisting) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.
 
 ### 5. Host Interop & Binary Minification
-* **Access pre-existing host shared buffers (zero-copy):** Allow the host to expose an already-allocated host buffer (e.g., raw slice, `mmap`, or IPC shared memory) directly as a `MemoryStore` `handle` without copying, with full bounds checking, read-only/read-write control if needed, and safe revocation (preventing `mem.free`/`mem.realloc` from freeing host-owned memory and trapping after the host detaches the buffer).
 * **Collision-safe minification of module and function names:** Shorten module names and long mangled function names (such as Rust v0 symbols in `.wat`/`.wasm` import/export tables) to compact IDs for smaller artifacts, using a deterministic whole-graph rename table or collision-free short hash while preserving public entrypoints and host import names.
 
 ### 6. Tooling, Examples & Cleanup
