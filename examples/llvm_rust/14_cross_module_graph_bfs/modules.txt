@@ -1,2 +1,0 @@
-graph=graph.guessed.wat
-bfs=bfs.guessed.wat

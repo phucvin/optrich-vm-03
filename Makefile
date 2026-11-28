@@ -95,17 +95,11 @@ examples: $(BUILD_DIR)/optrich
 		esac; \
 	done
 	@echo "=== Verifying multi-module examples against expected.txt ==="
-	@for m in examples/*/modules.txt; do \
-		dir=$$(dirname "$$m"); \
+	@for main in examples/*/main.wat; do \
+		dir=$$(dirname "$$main"); \
 		exp="$$dir/expected.txt"; \
-		links=""; \
-		while IFS= read -r line; do \
-			[ -z "$$line" ] && continue; \
-			name="$${line%%=*}"; \
-			file="$${line#*=}"; \
-			links="$$links --link $$name=$$dir/$$file"; \
-		done < "$$m"; \
-		./$(BUILD_DIR)/optrich $$links "$$dir/main.wat" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
+		if [ ! -f "$$exp" ]; then continue; fi; \
+		./$(BUILD_DIR)/optrich "$$main" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
 		echo "PASS $$dir"; \
 	done
 

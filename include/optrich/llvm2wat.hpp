@@ -42,4 +42,10 @@ void registerModuleExports(const LlvmModule& mod,
                            const std::string& moduleName,
                            std::unordered_map<std::string, std::string>& importMap);
 
+// Scans all `*.ll` files in `dirPath` (in deterministic sorted order) and registers
+// their exported symbols into `importMap` under each file's stem name.
+void registerDirectoryLlvmExports(const std::string& dirPath,
+                                  std::unordered_map<std::string, std::string>& importMap,
+                                  std::string_view excludeStem = {});
+
 } // namespace optrich

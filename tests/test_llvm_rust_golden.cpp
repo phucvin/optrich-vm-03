@@ -209,9 +209,9 @@ static void runSingleGolden(const fs::path& watPath) {
 }
 
 static void runMultiGolden(const fs::path& dir) {
-    fs::path modListPath = dir / "modules.txt";
-    fs::path expPath = dir / "expected.txt";
-    if (!fs::exists(modListPath) || !fs::exists(expPath)) return;
+    fs::path mainPath = dir / "main.guessed.wat";
+    fs::path expPath  = dir / "expected.txt";
+    if (!fs::exists(mainPath) || !fs::exists(expPath)) return;
 
     std::string expected = readText(expPath);
     std::ostringstream out;
@@ -219,18 +219,11 @@ static void runMultiGolden(const fs::path& dir) {
     rt.registerDefaultHostFuncs(out);
     rt.registerTraceHostFuncs(out);
 
-    std::ifstream in(modListPath);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) throw std::runtime_error("bad modules.txt line: " + line);
-        std::string modName = line.substr(0, eq);
-        std::string modFile = line.substr(eq + 1);
-        rt.instantiateWat(modName, readText(dir / modFile));
-    }
+    auto resolver = [&](std::string_view modName) -> CompiledModule {
+        return compileWat(readText(dir / (std::string(modName) + ".guessed.wat")));
+    };
 
-    auto& mainInst = rt.instantiateWat("__main__", readText(dir / "main.guessed.wat"));
+    auto& mainInst = rt.instantiateWithResolver("__main__", compileWat(readText(mainPath)), resolver);
     auto res = mainInst.invoke("main");
     out << "return:";
     for (const auto& tv : res) {
@@ -267,7 +260,7 @@ int main() {
         if (fs::is_regular_file(p) && p.filename().string().ends_with(".guessed.wat")) {
             runSingleGolden(p);
         } else if (fs::is_directory(p)) {
-            if (fs::exists(p / "modules.txt")) {
+            if (fs::exists(p / "main.guessed.wat") && fs::exists(p / "expected.txt")) {
                 runMultiGolden(p);
             } else {
                 // Directory containing multiple .trap.guessed.wat sub-cases

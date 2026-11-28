@@ -1,2 +1,0 @@
-producer=producer.wat
-parser=parser.wat

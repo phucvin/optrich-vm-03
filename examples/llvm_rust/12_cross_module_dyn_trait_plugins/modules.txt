@@ -1,2 +1,0 @@
-plugin_add=plugin_add.guessed.wat
-plugin_mul=plugin_mul.guessed.wat

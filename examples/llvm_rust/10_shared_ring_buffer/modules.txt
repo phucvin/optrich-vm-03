@@ -1,3 +1,0 @@
-ringbuf=ringbuf.guessed.wat
-writer=writer.guessed.wat
-reader=reader.guessed.wat

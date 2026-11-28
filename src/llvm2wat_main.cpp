@@ -22,7 +22,7 @@ std::string readFileText(const std::string& path) {
 void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " <input.ll> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
-              << " [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n";
+              << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll>]...\n";
 }
 
 } // namespace
@@ -52,6 +52,8 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("bad --import spec (expected sym=mod): " + spec);
                 }
                 opts.importMap[spec.substr(0, eq)] = spec.substr(eq + 1);
+            } else if ((arg == "-L" || arg == "--link-dir") && i + 1 < argc) {
+                optrich::registerDirectoryLlvmExports(argv[++i], opts.importMap);
             } else if (arg == "--link-ll" && i + 1 < argc) {
                 std::string spec = argv[++i];
                 size_t eq = spec.find('=');

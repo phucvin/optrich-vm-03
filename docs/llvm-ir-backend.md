@@ -357,7 +357,6 @@ examples/llvm_rust/
   07_disjoint_set_library/              # Multi-module example directory
     dsu.rs / dsu.ll / dsu.guessed.wat
     main.rs / main.ll / main.guessed.wat
-    modules.txt                         # Link order & module names
     expected.txt                        # Golden trace + return value
 ```
 
@@ -372,16 +371,13 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
 | `trace_handle` | `(param handle i32 i32 handle i32)` *(label slice, h, off)* | `<label>: h=<id> off=<off> len=<block_len>` *(proves zero-copy same-handle sharing)* |
 | `trace_mem_stats` | `(param handle i32 i32)` *(label slice)* | `<label>: live_blocks=<N>` *(proves no leaked allocations after `Drop`/`free`)* |
 
-#### Role of `modules.txt`
+#### Automatic Multi-Module Resolution (No Manifest Needed)
 
-Multi-module example directories include a `modules.txt` manifest listing dependency modules in topological link/instantiation order (one `<module_name>=<file>` per line, loaded before `main`):
+Multi-module directories do **not** require a `modules.txt` manifest—dependencies are inferred directly from the modules themselves:
 
-* **Multi-language LLVM IR (`examples/llvm_multilang/`):** Because all `extern "C"` imports use explicit `#[link(wasm_import_module = "...")]` (Rust) or `__attribute__((import_module("...")))` (C/C++), `modules.txt` is **not** needed for import-module names—it defines the **runtime instantiation order** (`codec` → `parser` → `analytics` → `main`) for `Runtime::instantiate`.
-* **Idiomatic Rust crates (`examples/llvm_rust/07`–`14`):** Used for all three:
-  1. **Runtime instantiation order** (`test_llvm_rust_golden`, `test_llvm2wat`, `bench_llvm2wat`).
-  2. **Symbol-to-module mapping** (`registerModuleExports` in `llvm2wat`) for idiomatic Rust crate-to-crate calls (`dsu::Dsu::new(...)`) that don't use `extern "C"` / `wasm_import_module`.
-  3. **`rlib` build order** in `scripts/regen_ll.sh` (`make regen-ll`), compiling each dependency `.rs` into `lib<mod>.rlib` + `<mod>.ll` before downstream modules.
-* **Hand-written Phase 3 WAT (`examples/08`–`10`):** Passed as `--link <name>=<file>` arguments to `./build/optrich` by `make examples`.
+* **Runtime import-graph auto-loading (`Runtime::instantiateWithResolver` / `Runtime::instantiateGraph`):** Every `.wat` and `.wasm` module already declares its dependencies in `(import "<mod>" "<field>" ...)`. `optrich <dir>/main.{wat,wasm,ll}` automatically searches the entrypoint's directory (and any `-L <dir>` paths), recursively resolves imported modules by stem (`<mod>.wasm` / `<mod>.wat` / `<mod>.ll`), detects cycles, and instantiates them in topological post-order. Explicit `--link <name>=<file>` overrides remain supported.
+* **Two-pass LLVM IR export indexing (`registerDirectoryLlvmExports` / `llvm2wat -L <dir>`):** For idiomatic Rust crates (`examples/llvm_rust/07`–`14`) whose cross-crate calls don't carry `wasm-import-module` attributes, Pass 1 scans sibling `*.ll` files in any order to populate `importMap` (`symbol -> module_stem`), and Pass 2 lowers each `.ll` with exact `(import "<mod>" "<sym>" ...)` declarations. Multi-language LLVM IR (`examples/llvm_multilang/`) uses explicit `#[link(wasm_import_module = "...")]` / `__attribute__((import_module("...")))` attributes directly.
+* **Rust `rlib` build order (`scripts/regen_ll.sh`):** Topologically sorts sibling `*.rs` crates via their `extern crate <dep>;` declarations using `tsort` before invoking `rustc --emit=link,llvm-ir`.
 
 ### 8.3 The 15 Validation Examples
 

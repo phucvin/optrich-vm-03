@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <unordered_map>
@@ -26,6 +28,33 @@ void registerModuleExports(const LlvmModule& mod,
         if (!al.isInternal) {
             importMap[al.name] = moduleName;
         }
+    }
+}
+
+void registerDirectoryLlvmExports(const std::string& dirPath,
+                                  std::unordered_map<std::string, std::string>& importMap,
+                                  std::string_view excludeStem) {
+    namespace fs = std::filesystem;
+    fs::path dir(dirPath);
+    if (!fs::exists(dir) || !fs::is_directory(dir)) return;
+
+    std::vector<fs::path> llFiles;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".ll") {
+            llFiles.push_back(entry.path());
+        }
+    }
+    std::sort(llFiles.begin(), llFiles.end());
+
+    for (const auto& p : llFiles) {
+        std::string stem = p.stem().string();
+        if (!excludeStem.empty() && stem == excludeStem) continue;
+        std::ifstream in(p, std::ios::binary);
+        if (!in) continue;
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        LlvmModule mod = parseLlvmIr(ss.str());
+        registerModuleExports(mod, stem, importMap);
     }
 }
 

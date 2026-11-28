@@ -65,7 +65,6 @@ static void benchSingle(const char* label,
 static void benchMulti(const char* label,
                        const fs::path& dir,
                        int iters) {
-    fs::path modListPath = dir / "modules.txt";
     std::ostringstream sink;
     Runtime rtWat, rtGuess;
     rtWat.registerDefaultHostFuncs(sink);
@@ -73,23 +72,17 @@ static void benchMulti(const char* label,
     rtGuess.registerDefaultHostFuncs(sink);
     rtGuess.registerTraceHostFuncs(sink);
 
-    std::ifstream in(modListPath);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        std::string modName = line.substr(0, eq);
-        std::string guessedFile = line.substr(eq + 1);
-        std::string watFile = guessedFile;
-        const std::string suffix = ".guessed.wat";
-        if (watFile.ends_with(suffix)) {
-            watFile = watFile.substr(0, watFile.size() - suffix.size()) + ".wat";
-        }
-        rtGuess.instantiateWat(modName, readText(dir / guessedFile));
-        rtWat.instantiateWat(modName, readText(dir / watFile));
-    }
-    auto& iGuess = rtGuess.instantiateWat("__main__", readText(dir / "main.guessed.wat"));
-    auto& iWat = rtWat.instantiateWat("__main__", readText(dir / "main.wat"));
+    auto resolveGuess = [&](std::string_view modName) -> CompiledModule {
+        return compileWat(readText(dir / (std::string(modName) + ".guessed.wat")));
+    };
+    auto resolveWat = [&](std::string_view modName) -> CompiledModule {
+        return compileWat(readText(dir / (std::string(modName) + ".wat")));
+    };
+
+    auto& iGuess = rtGuess.instantiateWithResolver(
+        "__main__", compileWat(readText(dir / "main.guessed.wat")), resolveGuess);
+    auto& iWat = rtWat.instantiateWithResolver(
+        "__main__", compileWat(readText(dir / "main.wat")), resolveWat);
 
     double msWat = timeMs(iters, [&]() {
         sink.str("");

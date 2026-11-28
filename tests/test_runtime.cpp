@@ -300,11 +300,71 @@ static void testLinkerNegativeChecks() {
     EXPECT_TRAP(rt.invoke("caller", "bad_call_ref"));
 }
 
+static void testImportGraphAndResolver() {
+    const char* modC = R"(
+      (module
+        (func (export "base") (result i32) (i32.const 10)))
+    )";
+    const char* modB = R"(
+      (module
+        (import "c" "base" (func $base (result i32)))
+        (func (export "mid") (result i32) (i32.add (call $base) (i32.const 20))))
+    )";
+    const char* modA = R"(
+      (module
+        (import "b" "mid" (func $mid (result i32)))
+        (func (export "top") (result i32) (i32.add (call $mid) (i32.const 12))))
+    )";
+
+    // Reverse-order batch instantiation via instantiateGraph
+    {
+        Runtime rt;
+        std::vector<std::pair<std::string, CompiledModule>> batch;
+        batch.emplace_back("a", compileWat(modA));
+        batch.emplace_back("b", compileWat(modB));
+        batch.emplace_back("c", compileWat(modC));
+        rt.instantiateGraph(std::move(batch));
+        EXPECT_EQ(rt.invoke("a", "top")[0].val.i32, 42);
+    }
+
+    // On-demand instantiation via instantiateWithResolver
+    {
+        Runtime rt;
+        auto resolver = [&](std::string_view name) -> CompiledModule {
+            if (name == "b") return compileWat(modB);
+            if (name == "c") return compileWat(modC);
+            throw TrapError("unexpected module: " + std::string(name));
+        };
+        auto& inst = rt.instantiateWithResolver("a", compileWat(modA), resolver);
+        EXPECT_EQ(inst.invoke("top")[0].val.i32, 42);
+    }
+
+    // Cyclic dependency detection traps cleanly
+    {
+        const char* cyc1 = R"(
+          (module
+            (import "cyc2" "f" (func (result i32)))
+            (func (export "f") (result i32) (i32.const 1)))
+        )";
+        const char* cyc2 = R"(
+          (module
+            (import "cyc1" "f" (func (result i32)))
+            (func (export "f") (result i32) (i32.const 2)))
+        )";
+        Runtime rt;
+        std::vector<std::pair<std::string, CompiledModule>> batch;
+        batch.emplace_back("cyc1", compileWat(cyc1));
+        batch.emplace_back("cyc2", compileWat(cyc2));
+        EXPECT_TRAP(rt.instantiateGraph(std::move(batch)));
+    }
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
     RUN_TEST(testCrossModuleReallocAndHostFuncRef);
     RUN_TEST(testLinkerNegativeChecks);
+    RUN_TEST(testImportGraphAndResolver);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

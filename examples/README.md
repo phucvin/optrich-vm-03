@@ -31,18 +31,8 @@ make examples
 ./build/optrich examples/04_data_segments_and_slices.wat main
 ./build/optrich --mem-stats examples/05_funcref_callbacks.wat main
 
-# Multi-module Phase 3 examples
-./build/optrich \
-  --link producer=examples/08_multimodule_pipeline/producer.wat \
-  --link parser=examples/08_multimodule_pipeline/parser.wat \
-  examples/08_multimodule_pipeline/main.wat main
-
-./build/optrich --mem-stats \
-  --link math_ops=examples/09_cross_module_callbacks/math_ops.wat \
-  --link runner=examples/09_cross_module_callbacks/runner.wat \
-  examples/09_cross_module_callbacks/main.wat main
-
-./build/optrich --mem-stats \
-  --link vec=examples/10_c_abi_vec_realloc/vec.wat \
-  examples/10_c_abi_vec_realloc/main.wat main
+# Multi-module Phase 3 examples (sibling imports are auto-resolved)
+./build/optrich examples/08_multimodule_pipeline/main.wat main
+./build/optrich --mem-stats examples/09_cross_module_callbacks/main.wat main
+./build/optrich --mem-stats examples/10_c_abi_vec_realloc/main.wat main
 ```

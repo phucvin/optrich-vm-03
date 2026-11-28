@@ -66,28 +66,27 @@ for rs in examples/llvm_rust/[0-9][0-9]_*.rs; do
         --emit=llvm-ir "$rs" -o "$ll"
 done
 
-for modlist in examples/llvm_rust/*/modules.txt; do
-    dir="$(dirname "$modlist")"
+for main_rs in examples/llvm_rust/*/main.rs; do
+    dir="$(dirname "$main_rs")"
     dir_tmp="$TMP_DIR/$(basename "$dir")"
     mkdir -p "$dir_tmp"
     externs=(--extern "optrich_host=$TMP_DIR/liboptrich_host.rlib")
 
-    # Build any shared trait/API helper crates (e.g., filter_api.rs) not listed in modules.txt
-    for helper in "$dir"/*.rs; do
-        base="$(basename "$helper" .rs)"
+    # Topologically sort sibling *.rs crates (excluding main.rs) by `extern crate <dep>;`
+    edges=""
+    for rs in "$dir"/*.rs; do
+        base="$(basename "$rs" .rs)"
         [[ "$base" == "main" ]] && continue
-        if ! grep -q "^${base}=" "$modlist"; then
-            echo "  rustc (helper rlib) $helper"
-            "${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=rlib --crate-name="$base" \
-                -L "$TMP_DIR" -L "$dir_tmp" "${externs[@]}" \
-                "$helper" -o "$dir_tmp/lib${base}.rlib"
-            externs+=(--extern "$base=$dir_tmp/lib${base}.rlib")
-        fi
+        edges+="$base $base"$'\n'
+        while IFS= read -r dep; do
+            if [[ -n "$dep" && "$dep" != "main" && "$dep" != "$base" && -f "$dir/$dep.rs" ]]; then
+                edges+="$dep $base"$'\n'
+            fi
+        done < <(sed -n 's/^[[:space:]]*extern[[:space:]]\+crate[[:space:]]\+\([A-Za-z0-9_]\+\)[[:space:]]*;.*/\1/p' "$rs")
     done
 
-    while IFS= read -r line; do
-        [[ -z "$line" || "$line" == \#* ]] && continue
-        mod="${line%%=*}"
+    while IFS= read -r mod; do
+        [[ -z "$mod" ]] && continue
         rs="$dir/$mod.rs"
         ll="$dir/$mod.ll"
         echo "  rustc $rs -> $ll"
@@ -96,7 +95,7 @@ for modlist in examples/llvm_rust/*/modules.txt; do
             --emit=link,llvm-ir "$rs" --out-dir "$dir_tmp"
         mv "$dir_tmp/$mod.ll" "$ll"
         externs+=(--extern "$mod=$dir_tmp/lib${mod}.rlib")
-    done < "$modlist"
+    done < <(printf '%s' "$edges" | tsort)
 
     echo "  rustc $dir/main.rs -> $dir/main.ll"
     "${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=lib \

@@ -1,3 +1,0 @@
-codec=codec.ll
-parser=parser.ll
-analytics=analytics.ll

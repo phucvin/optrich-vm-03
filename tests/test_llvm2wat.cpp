@@ -1,6 +1,7 @@
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -163,62 +164,56 @@ static void runSingleLl(const fs::path& llPath) {
 }
 
 static void runMultiLl(const fs::path& dir) {
-    fs::path modListPath = dir / "modules.txt";
-    fs::path expPath = dir / "expected.txt";
-    if (!fs::exists(modListPath) || !fs::exists(expPath)) return;
+    fs::path mainLlPath = dir / "main.ll";
+    fs::path expPath    = dir / "expected.txt";
+    if (!fs::exists(mainLlPath) || !fs::exists(expPath)) return;
 
     std::string expected = readText(expPath);
-    std::ostringstream out;
-    Runtime rt;
-    rt.registerDefaultHostFuncs(out);
-    rt.registerTraceHostFuncs(out);
 
-    // Parse modules.txt (reuse module names and map <mod>.guessed.wat -> <mod>.ll)
-    struct ModEntry {
-        std::string name;
-        fs::path llPath;
-        LlvmModule mod;
-    };
-    std::vector<ModEntry> deps;
-    Llvm2WatOptions opts;
-
-    std::ifstream in(modListPath);
-    std::string line;
-    while (std::getline(in, line)) {
-        if (line.empty() || line[0] == '#') continue;
-        size_t eq = line.find('=');
-        if (eq == std::string::npos) throw std::runtime_error("bad modules.txt line: " + line);
-        std::string modName = line.substr(0, eq);
-        std::string watFile = line.substr(eq + 1);
-        std::string llFile = watFile;
-        const std::string suffix = ".guessed.wat";
-        if (llFile.ends_with(suffix)) {
-            llFile = llFile.substr(0, llFile.size() - suffix.size()) + ".ll";
+    // Pass 1: parse all sibling *.ll files in the directory and index their exported symbols.
+    std::vector<fs::path> llFiles;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        if (e.is_regular_file() && e.path().extension() == ".ll") {
+            llFiles.push_back(e.path());
         }
-        fs::path llPath = dir / llFile;
-        LlvmModule parsed = parseLlvmIr(readText(llPath));
-        registerModuleExports(parsed, modName, opts.importMap);
-        deps.push_back(ModEntry{modName, llPath, std::move(parsed)});
+    }
+    std::sort(llFiles.begin(), llFiles.end());
+
+    std::unordered_map<std::string, LlvmModule> parsedMods;
+    std::unordered_map<std::string, fs::path> modPaths;
+    Llvm2WatOptions opts;
+    for (const auto& p : llFiles) {
+        std::string stem = p.stem().string();
+        LlvmModule parsed = parseLlvmIr(readText(p));
+        if (stem != "main") {
+            registerModuleExports(parsed, stem, opts.importMap);
+        }
+        modPaths[stem] = p;
+        parsedMods.emplace(std::move(stem), std::move(parsed));
     }
 
-    // Verify both WAT text (and checked-in .wat snapshots) and Optrich Wasm binary pipelines
-    LlvmModule mainMod = parseLlvmIr(readText(dir / "main.ll"));
+    const LlvmModule& mainMod = parsedMods.at("main");
     if (g_emitWasmOnly) {
-        for (const auto& dep : deps) {
-            writeWasmFile(dep.llPath, compileLlvmToWasm(dep.mod, opts));
-        }
-        writeWasmFile(dir / "main.ll", compileLlvmToWasm(mainMod, opts));
+        std::ostringstream sink;
+        Runtime rt;
+        rt.registerDefaultHostFuncs(sink);
+        rt.registerTraceHostFuncs(sink);
+        auto resolver = [&](std::string_view depName) -> CompiledModule {
+            std::string key(depName);
+            auto bytes = compileLlvmToWasm(parsedMods.at(key), opts);
+            writeWasmFile(modPaths.at(key), bytes);
+            return compileWasmBinary(bytes);
+        };
+        auto mainBytes = compileLlvmToWasm(mainMod, opts);
+        writeWasmFile(mainLlPath, mainBytes);
+        rt.instantiateWithResolver("__main__", compileWasmBinary(mainBytes), resolver);
         return;
     }
-    std::vector<std::string> depWats;
-    depWats.reserve(deps.size());
-    for (const auto& dep : deps) {
-        std::string dw = compileLlvmToWat(dep.mod, opts);
-        checkOrRegenWatSnapshot(dep.llPath, dw);
-        depWats.push_back(std::move(dw));
-    }
+
+    // Pass 2: verify both WAT text (with checked-in .wat snapshots) and Optrich Wasm binary pipelines.
     std::string mainWat = compileLlvmToWat(mainMod, opts);
-    checkOrRegenWatSnapshot(dir / "main.ll", mainWat);
+    checkOrRegenWatSnapshot(mainLlPath, mainWat);
+    std::unordered_map<std::string, std::string> depWats;
 
     for (bool useWasmBin : {false, true}) {
         std::ostringstream out;
@@ -226,17 +221,23 @@ static void runMultiLl(const fs::path& dir) {
         rt.registerDefaultHostFuncs(out);
         rt.registerTraceHostFuncs(out);
 
-        for (size_t i = 0; i < deps.size(); ++i) {
+        auto resolver = [&](std::string_view depName) -> CompiledModule {
+            std::string key(depName);
             if (useWasmBin) {
-                rt.instantiate(deps[i].name, compileLlvmToModule(deps[i].mod, opts));
-            } else {
-                rt.instantiateWat(deps[i].name, depWats[i]);
+                return compileLlvmToModule(parsedMods.at(key), opts);
             }
-        }
+            auto it = depWats.find(key);
+            if (it == depWats.end()) {
+                std::string dw = compileLlvmToWat(parsedMods.at(key), opts);
+                checkOrRegenWatSnapshot(modPaths.at(key), dw);
+                it = depWats.emplace(key, std::move(dw)).first;
+            }
+            return compileWat(it->second);
+        };
 
         auto& mainInst = useWasmBin
-            ? rt.instantiate("__main__", compileLlvmToModule(mainMod, opts))
-            : rt.instantiateWat("__main__", mainWat);
+            ? rt.instantiateWithResolver("__main__", compileLlvmToModule(mainMod, opts), resolver)
+            : rt.instantiateWithResolver("__main__", compileWat(mainWat), resolver);
         auto res = mainInst.invoke("main");
         out << "return:";
         for (const auto& tv : res) {
@@ -322,7 +323,7 @@ static void runSuiteRoot(const fs::path& root) {
         if (fs::is_regular_file(p) && p.filename().string().ends_with(".ll")) {
             runSingleLl(p);
         } else if (fs::is_directory(p)) {
-            if (fs::exists(p / "modules.txt")) {
+            if (fs::exists(p / "main.ll") && fs::exists(p / "expected.txt")) {
                 runMultiLl(p);
             } else if (fs::exists(p / "traps.ll")) {
                 runTrapSuite(p);

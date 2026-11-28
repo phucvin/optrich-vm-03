@@ -338,6 +338,91 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
     return *inst;
 }
 
+LinkedInstance& Runtime::instantiateWithResolverImpl(
+    std::string_view name,
+    CompiledModule mod,
+    const ModuleResolver& resolver,
+    std::unordered_set<std::string>& loading) {
+    std::string modName(name);
+    if (auto it = instancesByName_.find(modName); it != instancesByName_.end()) {
+        return *it->second;
+    }
+    if (!loading.insert(modName).second) {
+        throw TrapError("linker error: cyclic module dependency involving '" + modName + "'");
+    }
+
+    // Collect distinct unsatisfied dependency module names in deterministic import order.
+    std::vector<std::string> deps;
+    std::unordered_set<std::string> seenDeps;
+    for (const auto& imp : mod.imports) {
+        if (linkedFuncs_.count(linkKey(imp.module, imp.field))) continue;
+        if (instancesByName_.count(imp.module)) continue;
+        if (seenDeps.insert(imp.module).second) {
+            deps.push_back(imp.module);
+        }
+    }
+
+    for (const auto& depName : deps) {
+        if (instancesByName_.count(depName)) continue;
+        if (loading.count(depName)) {
+            throw TrapError("linker error: cyclic module dependency involving '" + depName + "'");
+        }
+        CompiledModule depMod = resolver(depName);
+        instantiateWithResolverImpl(depName, std::move(depMod), resolver, loading);
+    }
+
+    loading.erase(modName);
+    return instantiate(modName, std::move(mod));
+}
+
+LinkedInstance& Runtime::instantiateWithResolver(std::string_view name,
+                                                 CompiledModule mod,
+                                                 const ModuleResolver& resolver) {
+    std::unordered_set<std::string> loading;
+    return instantiateWithResolverImpl(name, std::move(mod), resolver, loading);
+}
+
+void Runtime::instantiateGraph(std::vector<std::pair<std::string, CompiledModule>> modules) {
+    std::vector<std::string> order;
+    order.reserve(modules.size());
+    std::unordered_map<std::string, CompiledModule> pending;
+    pending.reserve(modules.size());
+
+    for (auto& [modName, mod] : modules) {
+        if (instancesByName_.count(modName) || pending.count(modName)) {
+            throw TrapError("linker error: duplicate module name '" + modName + "'");
+        }
+        order.push_back(modName);
+        pending.emplace(std::move(modName), std::move(mod));
+    }
+
+    ModuleResolver resolver = [&](std::string_view depName) -> CompiledModule {
+        auto it = pending.find(std::string(depName));
+        if (it == pending.end()) {
+            throw TrapError("linker error: unresolved module '" + std::string(depName) + "'");
+        }
+        CompiledModule m = std::move(it->second);
+        pending.erase(it);
+        return m;
+    };
+
+    for (const auto& modName : order) {
+        auto it = pending.find(modName);
+        if (it == pending.end()) continue; // already instantiated as a dependency
+        CompiledModule m = std::move(it->second);
+        pending.erase(it);
+        instantiateWithResolver(modName, std::move(m), resolver);
+    }
+}
+
+bool Runtime::hasInstance(std::string_view name) const noexcept {
+    return instancesByName_.count(std::string(name)) != 0;
+}
+
+bool Runtime::hasLinkedFunc(std::string_view modName, std::string_view fieldName) const noexcept {
+    return linkedFuncs_.count(linkKey(modName, fieldName)) != 0;
+}
+
 LinkedInstance& Runtime::instance(std::string_view name) {
     auto it = instancesByName_.find(std::string(name));
     if (it == instancesByName_.end()) {

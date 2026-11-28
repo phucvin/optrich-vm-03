@@ -6,11 +6,14 @@
 #include "optrich/types.hpp"
 #include "optrich/vm.hpp"
 
+#include <functional>
 #include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace optrich {
@@ -74,8 +77,24 @@ public:
                                     const std::vector<uint8_t>& wasmBytes,
                                     CompileOptions opts = {});
 
+    // Callback used by instantiateWithResolver to load a dependency module on demand.
+    using ModuleResolver = std::function<CompiledModule(std::string_view modName)>;
+
     // Instantiate an already-compiled module under `name`.
     LinkedInstance& instantiate(std::string_view name, CompiledModule mod);
+
+    // Instantiate `mod` under `name`, recursively resolving and instantiating any
+    // unsatisfied imported modules via `resolver` in topological (post-order) order.
+    LinkedInstance& instantiateWithResolver(std::string_view name,
+                                            CompiledModule mod,
+                                            const ModuleResolver& resolver);
+
+    // Instantiate an unordered batch of compiled modules in topological import order.
+    void instantiateGraph(std::vector<std::pair<std::string, CompiledModule>> modules);
+
+    // Query whether a module instance or linked function is already registered.
+    bool hasInstance(std::string_view name) const noexcept;
+    bool hasLinkedFunc(std::string_view modName, std::string_view fieldName) const noexcept;
 
     // Lookup an instantiated module by name.
     LinkedInstance& instance(std::string_view name);
@@ -112,6 +131,10 @@ private:
     };
 
     FuncRef addGuestFunc(LinkedInstance* inst, uint32_t definedFuncIdx, const FuncType& sig);
+    LinkedInstance& instantiateWithResolverImpl(std::string_view name,
+                                                CompiledModule mod,
+                                                const ModuleResolver& resolver,
+                                                std::unordered_set<std::string>& loading);
     void    callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd);
     void    executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
 

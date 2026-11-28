@@ -5,6 +5,7 @@
 #include "optrich/wasm_binary.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -13,32 +14,34 @@
 #include <vector>
 
 using namespace optrich;
+namespace fs = std::filesystem;
 
-static std::string readRawFile(const std::string& path) {
+static std::string readRawFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
-        throw std::runtime_error("cannot open file '" + path + "'");
+        throw std::runtime_error("cannot open file '" + path.string() + "'");
     }
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
 }
 
-static LinkedInstance& instantiateAuto(Runtime& rt,
-                                       const std::string& name,
-                                       const std::string& path,
-                                       Llvm2WatOptions& llvmOpts) {
+static CompiledModule compileAuto(const fs::path& path,
+                                  const std::string& name,
+                                  Llvm2WatOptions& llvmOpts) {
     std::string raw = readRawFile(path);
     if (isWasmBinary(raw)) {
         std::vector<uint8_t> bytes(raw.begin(), raw.end());
-        return rt.instantiateWasm(name, bytes);
+        return compileWasmBinary(bytes);
     }
-    if (path.ends_with(".ll")) {
+    if (path.extension() == ".ll") {
         LlvmModule mod = parseLlvmIr(raw);
-        registerModuleExports(mod, name, llvmOpts.importMap);
-        return rt.instantiate(name, compileLlvmToModule(mod, llvmOpts));
+        if (!name.empty() && name != "__main__") {
+            registerModuleExports(mod, name, llvmOpts.importMap);
+        }
+        return compileLlvmToModule(mod, llvmOpts);
     }
-    return rt.instantiateWat(name, raw);
+    return compileWat(raw);
 }
 
 static void printTypedValue(const TypedValue& tv) {
@@ -54,14 +57,17 @@ static void printTypedValue(const TypedValue& tv) {
 
 static void printUsage() {
     std::cerr
-        << "Usage: optrich [options] <file.wat> [export_name [args...]]\n"
+        << "Usage: optrich [options] <file.wat|file.wasm|file.ll> [export_name [args...]]\n"
         << "Options:\n"
-        << "  --link <name>=<file.wat>  Link a dependency module before <file.wat> (repeatable)\n"
+        << "  -L <dir>                  Add directory to search for imported modules (repeatable;\n"
+        << "                            the entrypoint's parent directory is always searched)\n"
+        << "  --link <name>=<file>      Explicitly link a dependency module before entrypoint (repeatable)\n"
         << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
 }
 
 int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::string>> linkedMods;
+    std::vector<fs::path> searchDirs;
     bool showMemStats = false;
 
     int argi = 1;
@@ -75,10 +81,17 @@ int main(int argc, char** argv) {
             std::string spec = argv[++argi];
             size_t eq = spec.find('=');
             if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
-                std::cerr << "Error: --link expects <name>=<file.wat>, got '" << spec << "'\n";
+                std::cerr << "Error: --link expects <name>=<file>, got '" << spec << "'\n";
                 return 1;
             }
             linkedMods.emplace_back(spec.substr(0, eq), spec.substr(eq + 1));
+            ++argi;
+        } else if (a == "-L") {
+            if (argi + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            searchDirs.emplace_back(argv[++argi]);
             ++argi;
         } else if (a == "--mem-stats") {
             showMemStats = true;
@@ -96,20 +109,62 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::string mainPath   = argv[argi++];
+    fs::path mainPath      = argv[argi++];
     std::string exportName = (argi < argc) ? argv[argi++] : "main";
+
+    // Always search the entrypoint's directory first for sibling modules.
+    fs::path mainDir = mainPath.has_parent_path() ? mainPath.parent_path() : fs::path(".");
+    searchDirs.insert(searchDirs.begin(), mainDir);
+
+    // Preferred extension order: match entrypoint extension first, then fall back.
+    std::vector<std::string> exts;
+    std::string mainExt = mainPath.extension().string();
+    if (mainExt == ".ll") {
+        exts = {".ll", ".wasm", ".wat"};
+    } else if (mainExt == ".wat") {
+        exts = {".wat", ".wasm", ".ll"};
+    } else {
+        exts = {".wasm", ".wat", ".ll"};
+    }
 
     try {
         Runtime rt;
         rt.registerDefaultHostFuncs(std::cout);
-	rt.registerTraceHostFuncs(std::cout);
+        rt.registerTraceHostFuncs(std::cout);
 
         Llvm2WatOptions llvmOpts;
+        bool indexedLlvmDirs = false;
+        auto ensureLlvmExportsIndexed = [&]() {
+            if (indexedLlvmDirs) return;
+            indexedLlvmDirs = true;
+            for (const auto& dir : searchDirs) {
+                registerDirectoryLlvmExports(dir.string(), llvmOpts.importMap, "main");
+            }
+        };
+
+        auto resolveModule = [&](std::string_view depName) -> CompiledModule {
+            for (const auto& dir : searchDirs) {
+                for (const auto& ext : exts) {
+                    fs::path candidate = dir / (std::string(depName) + ext);
+                    if (fs::is_regular_file(candidate)) {
+                        if (ext == ".ll") ensureLlvmExportsIndexed();
+                        return compileAuto(candidate, std::string(depName), llvmOpts);
+                    }
+                }
+            }
+            throw TrapError("linker error: cannot find module '" + std::string(depName) +
+                            "' in search paths");
+        };
+
         for (const auto& [name, path] : linkedMods) {
-            instantiateAuto(rt, name, path, llvmOpts);
+            fs::path p(path);
+            if (p.extension() == ".ll") ensureLlvmExportsIndexed();
+            rt.instantiateWithResolver(name, compileAuto(p, name, llvmOpts), resolveModule);
         }
 
-        LinkedInstance& mainInst = instantiateAuto(rt, "__main__", mainPath, llvmOpts);
+        if (mainExt == ".ll") ensureLlvmExportsIndexed();
+        LinkedInstance& mainInst = rt.instantiateWithResolver(
+            "__main__", compileAuto(mainPath, "__main__", llvmOpts), resolveModule);
         const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);
