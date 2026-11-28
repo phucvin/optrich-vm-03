@@ -2,7 +2,9 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
+use core::cell::Cell;
 use core::marker::PhantomData;
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -19,9 +21,6 @@ pub enum NodeKind {
     Effect = 2,
 }
 
-pub type ComputeFn = fn(&mut Runtime, usize) -> i32;
-pub type EffectFn = fn(&mut Runtime, usize);
-
 struct DepEdge {
     node: usize,
     seen_version: u32,
@@ -33,17 +32,28 @@ struct Node {
     value: i32,
     version: u32,
     compute_count: u32,
-    user_ctx: usize,
-    compute_fn: Option<ComputeFn>,
-    effect_fn: Option<EffectFn>,
+    compute_fn: Option<Box<dyn FnMut() -> i32>>,
+    effect_fn: Option<Box<dyn FnMut()>>,
     deps: Vec<DepEdge>,
     subs: Vec<usize>,
 }
 
-pub struct Runtime {
+struct Runtime {
     nodes: Vec<Node>,
     observer_stack: Vec<usize>,
     effect_ids: Vec<usize>,
+}
+
+struct RtCell(Cell<*mut Runtime>);
+// Single-threaded Wasm runtime.
+unsafe impl Sync for RtCell {}
+
+static ACTIVE_RT: RtCell = RtCell(Cell::new(core::ptr::null_mut()));
+
+#[inline(always)]
+fn with_rt<R>(f: impl FnOnce(&mut Runtime) -> R) -> R {
+    let ptr = ACTIVE_RT.0.get();
+    unsafe { f(&mut *ptr) }
 }
 
 #[derive(Copy, Clone)]
@@ -64,75 +74,12 @@ pub struct Effect {
 }
 
 impl Runtime {
-    #[inline(never)]
-    pub fn new(capacity: usize) -> Self {
+    fn new(capacity: usize) -> Self {
         Self {
             nodes: Vec::with_capacity(capacity),
             observer_stack: Vec::with_capacity(16),
             effect_ids: Vec::with_capacity(16),
         }
-    }
-
-    #[inline(never)]
-    pub fn create_signal(&mut self, initial: i32) -> Signal<i32> {
-        let id = self.nodes.len();
-        self.nodes.push(Node {
-            kind: NodeKind::Signal,
-            state: State::Clean,
-            value: initial,
-            version: 1,
-            compute_count: 0,
-            user_ctx: 0,
-            compute_fn: None,
-            effect_fn: None,
-            deps: Vec::with_capacity(0),
-            subs: Vec::with_capacity(8),
-        });
-        Signal {
-            id,
-            _marker: PhantomData,
-        }
-    }
-
-    #[inline(never)]
-    pub fn create_memo(&mut self, user_ctx: usize, compute_fn: ComputeFn) -> Memo<i32> {
-        let id = self.nodes.len();
-        self.nodes.push(Node {
-            kind: NodeKind::Memo,
-            state: State::Dirty,
-            value: 0,
-            version: 0,
-            compute_count: 0,
-            user_ctx,
-            compute_fn: Some(compute_fn),
-            effect_fn: None,
-            deps: Vec::with_capacity(8),
-            subs: Vec::with_capacity(8),
-        });
-        Memo {
-            id,
-            _marker: PhantomData,
-        }
-    }
-
-    #[inline(never)]
-    pub fn create_effect(&mut self, user_ctx: usize, effect_fn: EffectFn) -> Effect {
-        let id = self.nodes.len();
-        self.nodes.push(Node {
-            kind: NodeKind::Effect,
-            state: State::Dirty,
-            value: 0,
-            version: 0,
-            compute_count: 0,
-            user_ctx,
-            compute_fn: None,
-            effect_fn: Some(effect_fn),
-            deps: Vec::with_capacity(8),
-            subs: Vec::with_capacity(0),
-        });
-        self.effect_ids.push(id);
-        self.update_node(id);
-        Effect { id }
     }
 
     fn record_dependency(&mut self, dep_id: usize) {
@@ -193,112 +140,252 @@ impl Runtime {
             i += 1;
         }
     }
+}
 
-    // Pull phase: verify Check nodes against upstream versions before recomputing.
-    fn update_node(&mut self, id: usize) {
-        let state = self.nodes[id].state;
-        if state == State::Clean {
-            return;
-        }
-        if state == State::Check {
-            let dep_count = self.nodes[id].deps.len();
-            let mut changed = false;
-            let mut i = 0;
-            while i < dep_count {
-                let dep_id = self.nodes[id].deps[i].node;
-                let seen_ver = self.nodes[id].deps[i].seen_version;
-                self.update_node(dep_id);
-                if self.nodes[dep_id].version != seen_ver {
-                    changed = true;
-                    break;
-                }
-                i += 1;
-            }
-            if !changed {
-                self.nodes[id].state = State::Clean;
-                return;
-            }
-            self.nodes[id].state = State::Dirty;
-        }
-
-        // State::Dirty -> recompute
-        let kind = self.nodes[id].kind;
-        let ctx = self.nodes[id].user_ctx;
-        match kind {
-            NodeKind::Signal => {
-                self.nodes[id].state = State::Clean;
-            }
-            NodeKind::Memo => {
-                if let Some(f) = self.nodes[id].compute_fn {
-                    self.nodes[id].deps.clear();
-                    self.observer_stack.push(id);
-                    let next_val = f(self, ctx);
-                    self.observer_stack.pop();
-                    self.nodes[id].compute_count += 1;
-                    if self.nodes[id].version == 0 || self.nodes[id].value != next_val {
-                        self.nodes[id].value = next_val;
-                        self.nodes[id].version += 1;
-                    }
-                }
-                self.nodes[id].state = State::Clean;
-            }
-            NodeKind::Effect => {
-                if let Some(f) = self.nodes[id].effect_fn {
-                    self.nodes[id].deps.clear();
-                    self.observer_stack.push(id);
-                    f(self, ctx);
-                    self.observer_stack.pop();
-                    self.nodes[id].compute_count += 1;
-                }
-                self.nodes[id].state = State::Clean;
-            }
-        }
+// Pull phase: verify Check nodes against upstream versions before recomputing.
+// Releases &mut Runtime before invoking user closures so re-entrant get/set calls are sound.
+fn update_node(id: usize) {
+    let state = with_rt(|rt| rt.nodes[id].state);
+    if state == State::Clean {
+        return;
     }
-
-    #[inline(never)]
-    pub fn flush_effects(&mut self) {
-        let n = self.effect_ids.len();
+    if state == State::Check {
+        let dep_count = with_rt(|rt| rt.nodes[id].deps.len());
+        let mut changed = false;
         let mut i = 0;
-        while i < n {
-            let eff_id = self.effect_ids[i];
-            if self.nodes[eff_id].state != State::Clean {
-                self.update_node(eff_id);
+        while i < dep_count {
+            let (dep_id, seen_ver) = with_rt(|rt| {
+                let edge = &rt.nodes[id].deps[i];
+                (edge.node, edge.seen_version)
+            });
+            update_node(dep_id);
+            let cur_ver = with_rt(|rt| rt.nodes[dep_id].version);
+            if cur_ver != seen_ver {
+                changed = true;
+                break;
             }
             i += 1;
         }
-    }
-
-    #[inline(never)]
-    pub fn signal_get(&mut self, sig: Signal<i32>) -> i32 {
-        self.record_dependency(sig.id);
-        self.nodes[sig.id].value
-    }
-
-    #[inline(never)]
-    pub fn signal_set(&mut self, sig: Signal<i32>, val: i32) {
-        if self.nodes[sig.id].value == val {
+        if !changed {
+            with_rt(|rt| rt.nodes[id].state = State::Clean);
             return;
         }
-        self.nodes[sig.id].value = val;
-        self.nodes[sig.id].version += 1;
-        self.propagate_dirty(sig.id, true);
-        self.flush_effects();
+        with_rt(|rt| rt.nodes[id].state = State::Dirty);
+    }
+
+    // State::Dirty -> recompute
+    let kind = with_rt(|rt| rt.nodes[id].kind);
+    match kind {
+        NodeKind::Signal => {
+            with_rt(|rt| rt.nodes[id].state = State::Clean);
+        }
+        NodeKind::Memo => {
+            let maybe_fn = with_rt(|rt| {
+                let f = rt.nodes[id].compute_fn.take();
+                if f.is_some() {
+                    rt.nodes[id].deps.clear();
+                    rt.observer_stack.push(id);
+                }
+                f
+            });
+            if let Some(mut f) = maybe_fn {
+                let next_val = f();
+                with_rt(|rt| {
+                    rt.observer_stack.pop();
+                    rt.nodes[id].compute_fn = Some(f);
+                    rt.nodes[id].compute_count += 1;
+                    if rt.nodes[id].version == 0 || rt.nodes[id].value != next_val {
+                        rt.nodes[id].value = next_val;
+                        rt.nodes[id].version += 1;
+                    }
+                });
+            }
+            with_rt(|rt| rt.nodes[id].state = State::Clean);
+        }
+        NodeKind::Effect => {
+            let maybe_fn = with_rt(|rt| {
+                let f = rt.nodes[id].effect_fn.take();
+                if f.is_some() {
+                    rt.nodes[id].deps.clear();
+                    rt.observer_stack.push(id);
+                }
+                f
+            });
+            if let Some(mut f) = maybe_fn {
+                f();
+                with_rt(|rt| {
+                    rt.observer_stack.pop();
+                    rt.nodes[id].effect_fn = Some(f);
+                    rt.nodes[id].compute_count += 1;
+                });
+            }
+            with_rt(|rt| rt.nodes[id].state = State::Clean);
+        }
+    }
+}
+
+fn flush_effects() {
+    let n = with_rt(|rt| rt.effect_ids.len());
+    let mut i = 0;
+    while i < n {
+        let (eff_id, is_dirty) = with_rt(|rt| {
+            let id = rt.effect_ids[i];
+            (id, rt.nodes[id].state != State::Clean)
+        });
+        if is_dirty {
+            update_node(eff_id);
+        }
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn enter_runtime(capacity: usize) -> usize {
+    let rt = Box::into_raw(Box::new(Runtime::new(capacity)));
+    ACTIVE_RT.0.replace(rt) as usize
+}
+
+#[inline(never)]
+pub fn exit_runtime(prev: usize) {
+    let cur = ACTIVE_RT.0.replace(prev as *mut Runtime);
+    if !cur.is_null() {
+        unsafe {
+            drop(Box::from_raw(cur));
+        }
+    }
+}
+
+pub fn with_runtime<R>(f: impl FnOnce() -> R) -> R {
+    let prev = enter_runtime(16);
+    struct Guard(usize);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            exit_runtime(self.0);
+        }
+    }
+    let _guard = Guard(prev);
+    f()
+}
+
+#[inline(never)]
+pub fn create_signal(initial: i32) -> Signal<i32> {
+    with_rt(|rt| {
+        let id = rt.nodes.len();
+        rt.nodes.push(Node {
+            kind: NodeKind::Signal,
+            state: State::Clean,
+            value: initial,
+            version: 1,
+            compute_count: 0,
+            compute_fn: None,
+            effect_fn: None,
+            deps: Vec::with_capacity(0),
+            subs: Vec::with_capacity(8),
+        });
+        Signal {
+            id,
+            _marker: PhantomData,
+        }
+    })
+}
+
+#[inline(never)]
+pub fn create_memo_boxed(f: Box<dyn FnMut() -> i32>) -> Memo<i32> {
+    with_rt(|rt| {
+        let id = rt.nodes.len();
+        rt.nodes.push(Node {
+            kind: NodeKind::Memo,
+            state: State::Dirty,
+            value: 0,
+            version: 0,
+            compute_count: 0,
+            compute_fn: Some(f),
+            effect_fn: None,
+            deps: Vec::with_capacity(8),
+            subs: Vec::with_capacity(8),
+        });
+        Memo {
+            id,
+            _marker: PhantomData,
+        }
+    })
+}
+
+pub fn create_memo(f: impl FnMut() -> i32 + 'static) -> Memo<i32> {
+    create_memo_boxed(Box::new(f))
+}
+
+#[inline(never)]
+pub fn create_effect_boxed(f: Box<dyn FnMut()>) -> Effect {
+    let id = with_rt(|rt| {
+        let id = rt.nodes.len();
+        rt.nodes.push(Node {
+            kind: NodeKind::Effect,
+            state: State::Dirty,
+            value: 0,
+            version: 0,
+            compute_count: 0,
+            compute_fn: None,
+            effect_fn: Some(f),
+            deps: Vec::with_capacity(8),
+            subs: Vec::with_capacity(0),
+        });
+        rt.effect_ids.push(id);
+        id
+    });
+    update_node(id);
+    Effect { id }
+}
+
+pub fn create_effect(f: impl FnMut() + 'static) -> Effect {
+    create_effect_boxed(Box::new(f))
+}
+
+impl Signal<i32> {
+    #[inline(never)]
+    pub fn get(self) -> i32 {
+        with_rt(|rt| {
+            rt.record_dependency(self.id);
+            rt.nodes[self.id].value
+        })
     }
 
     #[inline(never)]
-    pub fn memo_get(&mut self, memo: Memo<i32>) -> i32 {
-        self.update_node(memo.id);
-        self.record_dependency(memo.id);
-        self.nodes[memo.id].value
+    pub fn set(self, val: i32) {
+        let changed = with_rt(|rt| {
+            if rt.nodes[self.id].value == val {
+                return false;
+            }
+            rt.nodes[self.id].value = val;
+            rt.nodes[self.id].version += 1;
+            rt.propagate_dirty(self.id, true);
+            true
+        });
+        if changed {
+            flush_effects();
+        }
+    }
+}
+
+impl Memo<i32> {
+    #[inline(never)]
+    pub fn get(self) -> i32 {
+        update_node(self.id);
+        with_rt(|rt| {
+            rt.record_dependency(self.id);
+            rt.nodes[self.id].value
+        })
     }
 
     #[inline(never)]
-    pub fn memo_computes(&self, memo: Memo<i32>) -> u32 {
-        self.nodes[memo.id].compute_count
+    pub fn computes(self) -> u32 {
+        with_rt(|rt| rt.nodes[self.id].compute_count)
     }
+}
 
+impl Effect {
     #[inline(never)]
-    pub fn effect_runs(&self, eff: Effect) -> u32 {
-        self.nodes[eff.id].compute_count
+    pub fn runs(self) -> u32 {
+        with_rt(|rt| rt.nodes[self.id].compute_count)
     }
 }
