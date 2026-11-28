@@ -163,11 +163,6 @@ std::string formatDouble(double d) {
     return s;
 }
 
-bool isHostTraceName(std::string_view name) {
-    return name == "trace_i32" || name == "trace_i64" || name == "trace_f64" ||
-           name == "trace_str" || name == "trace_handle" || name == "trace_mem_stats";
-}
-
 bool isBuiltinAllocator(std::string_view name) {
     if (name == "malloc" || name == "calloc" || name == "realloc" || name == "free" ||
         name == "memcmp" || name == "optrich_alloc" || name == "optrich_free" ||
@@ -195,7 +190,7 @@ bool isPanicHelper(std::string_view name) {
 
 bool isIgnoredDecl(std::string_view name) {
     return name.starts_with("llvm.") || name == "rust_eh_personality" ||
-           isHostTraceName(name) || isBuiltinAllocator(name) || isPanicHelper(name);
+           isBuiltinAllocator(name) || isPanicHelper(name);
 }
 
 struct WatSig {
@@ -300,10 +295,7 @@ public:
             out << "))\n";
         }
 
-        // 3b. Host trace imports
-        emitHostImports(out);
-
-        // 3c. External function imports
+        // 3b. External function imports (including host/env imports via wasm-import-module)
         for (const auto& fn : mod_.functions) {
             if (!fn.isDecl) continue;
             if (isIgnoredDecl(fn.name)) continue;
@@ -442,28 +434,9 @@ private:
     }
 
     void markFuncReferenced(const std::string& name) {
-        if (isHostTraceName(name)) {
-            usedHostTraces_.insert(name);
-            return;
-        }
         if (!definedFuncSet_.count(name) && !isIgnoredDecl(name)) {
             referencedDecls_.insert(name);
         }
-    }
-
-    void emitHostImports(std::ostringstream& out) const {
-        if (usedHostTraces_.count("trace_i32"))
-            out << "  (import \"host\" \"trace_i32\" (func $__host_trace_i32 (param handle i32 i32 i32)))\n";
-        if (usedHostTraces_.count("trace_i64"))
-            out << "  (import \"host\" \"trace_i64\" (func $__host_trace_i64 (param handle i32 i32 i64)))\n";
-        if (usedHostTraces_.count("trace_f64"))
-            out << "  (import \"host\" \"trace_f64\" (func $__host_trace_f64 (param handle i32 i32 f64)))\n";
-        if (usedHostTraces_.count("trace_str"))
-            out << "  (import \"host\" \"trace_str\" (func $__host_trace_str (param handle i32 i32 handle i32 i32)))\n";
-        if (usedHostTraces_.count("trace_handle"))
-            out << "  (import \"host\" \"trace_handle\" (func $__host_trace_handle (param handle i32 i32 handle i32)))\n";
-        if (usedHostTraces_.count("trace_mem_stats"))
-            out << "  (import \"host\" \"trace_mem_stats\" (func $__host_trace_mem_stats (param handle i32 i32)))\n";
     }
 
     // -----------------------------------------------------------------------
@@ -1142,32 +1115,7 @@ private:
             return;
         }
 
-        // 3. Host trace bridge
-        if (isDirect && isHostTraceName(directName)) {
-            usedHostTraces_.insert(directName);
-            auto a0 = evalValue(ctx, inst.callArgs[0]); // label ptr (h, off)
-            auto a1 = evalValue(ctx, inst.callArgs[1]); // label len (i64 -> wrap i32)
-            std::string len0 = foldWrapI64(a1[0]);
-            if (directName == "trace_mem_stats") {
-                body << ind << "(call $__host_trace_mem_stats " << a0[0] << " " << a0[1] << " " << len0 << ")\n";
-            } else if (directName == "trace_i32" || directName == "trace_i64" || directName == "trace_f64") {
-                auto a2 = evalValue(ctx, inst.callArgs[2]);
-                body << ind << "(call $__host_" << directName << " " << a0[0] << " " << a0[1]
-                     << " " << len0 << " " << a2[0] << ")\n";
-            } else if (directName == "trace_handle") {
-                auto a2 = evalValue(ctx, inst.callArgs[2]); // ptr (h, off)
-                body << ind << "(call $__host_trace_handle " << a0[0] << " " << a0[1]
-                     << " " << len0 << " " << a2[0] << " " << a2[1] << ")\n";
-            } else if (directName == "trace_str") {
-                auto a2 = evalValue(ctx, inst.callArgs[2]); // str ptr (h, off)
-                auto a3 = evalValue(ctx, inst.callArgs[3]); // str len (i64 -> wrap i32)
-                body << ind << "(call $__host_trace_str " << a0[0] << " " << a0[1] << " " << len0
-                     << " " << a2[0] << " " << a2[1] << " " << foldWrapI64(a3[0]) << ")\n";
-            }
-            return;
-        }
-
-        // 4. Builtin allocators & memory ops
+        // 3. Builtin allocators & memory ops
         if (isDirect && (directName.find("___rust_alloc_zeroed") != std::string::npos ||
                          directName.find("___rust_alloc") != std::string::npos ||
                          directName == "optrich_alloc" || directName == "malloc" ||
@@ -2561,7 +2509,6 @@ private:
     std::vector<std::pair<std::string, std::vector<uint8_t>>> dataSegments_;
     std::vector<GlobalReloc> relocs_;
     std::vector<WatSig> callRefTypes_;
-    std::unordered_set<std::string> usedHostTraces_;
     std::unordered_set<std::string> referencedDecls_;
     std::unordered_set<std::string> referencedGlobals_;
 };

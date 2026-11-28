@@ -1,8 +1,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-extern void trace_handle(const uint8_t* label_ptr, size_t label_len, const void* ptr);
-extern void trace_i32(const uint8_t* label_ptr, size_t label_len, int32_t val);
+extern void trace_handle(const uint8_t* label_ptr, uint32_t label_len, const void* ptr)
+    __attribute__((import_module("host")));
+extern void trace_i32(const uint8_t* label_ptr, uint32_t label_len, int32_t val)
+    __attribute__((import_module("host")));
 
 void scale_slice(int32_t* ptr, size_t len, int32_t factor) {
     static const uint8_t lbl[] = "c.scale_slice.ptr";

@@ -10,17 +10,17 @@ target triple = "wasm64-unknown-unknown"
 ; Function Attrs: nounwind
 define hidden noundef i32 @main() #0 {
   %1 = tail call i32 @my_fma(i32 noundef 7, i32 noundef 8, i32 noundef 9) #3
-  tail call void @trace_i32(ptr noundef nonnull @main.lbl, i64 noundef 17, i32 noundef %1) #3
+  tail call void @trace_i32(ptr noundef nonnull @main.lbl, i32 noundef 17, i32 noundef %1) #3
   ret i32 %1
 }
 
 declare i32 @my_fma(i32 noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) local_unnamed_addr #2
+declare void @trace_i32(ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #2
 
 attributes #0 = { nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
 attributes #1 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" "wasm-import-module"="mathlib" "wasm-import-name"="fma_i32" }
-attributes #2 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
+attributes #2 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" "wasm-import-module"="host" }
 attributes #3 = { nounwind }
 
 !llvm.module.flags = !{!0}

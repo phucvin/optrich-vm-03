@@ -59,7 +59,7 @@ bb8:                                              ; preds = %bb7
 
 panic1:                                           ; preds = %bb7
 ; call core::panicking::panic_const::panic_const_div_overflow
-  tail call void @_RNvNtNtCs3BrL5760FL7_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a1ff2ae8ff61cfce75c06f6cab159df6) #6
+  tail call void @_RNvNtNtCs3BrL5760FL7_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a1ff2ae8ff61cfce75c06f6cab159df6) #9
   unreachable
 }
 
@@ -86,19 +86,25 @@ bb6:                                              ; preds = %bb4, %start
 ; Function Attrs: nounwind
 define dso_local noundef i32 @main() unnamed_addr #2 {
 start:
-  %f10 = tail call noundef i32 @fib(i32 noundef 10) #7
-  %c0 = tail call noundef i32 @classify_op(i8 noundef zeroext 0, i32 noundef 17, i32 noundef 25) #7
-  %c2 = tail call noundef i32 @classify_op(i8 noundef zeroext 2, i32 noundef 6, i32 noundef 7) #7
-  %c9 = tail call noundef i32 @classify_op(i8 noundef zeroext 9, i32 noundef 53, i32 noundef 15) #7
-  %sat = tail call noundef i64 @sat_casts(double noundef 1.000000e+20, double noundef -1.250000e+01) #7
+  %f10 = tail call noundef i32 @fib(i32 noundef 10) #10
+  %c0 = tail call noundef i32 @classify_op(i8 noundef zeroext 0, i32 noundef 17, i32 noundef 25) #10
+  %c2 = tail call noundef i32 @classify_op(i8 noundef zeroext 2, i32 noundef 6, i32 noundef 7) #10
+  %c9 = tail call noundef i32 @classify_op(i8 noundef zeroext 9, i32 noundef 53, i32 noundef 15) #10
+  %sat = tail call noundef i64 @sat_casts(double noundef 1.000000e+20, double noundef -1.250000e+01) #10
   %_7 = sitofp i32 %f10 to double
   %ratio = fmul nnan double %_7, 5.000000e-01
-  tail call void @trace_i32(ptr noundef nonnull @alloc_3e8127a0080dc0e15f0fe82a16145fd1, i64 noundef 5, i32 noundef %f10) #7
-  tail call void @trace_i32(ptr noundef nonnull @alloc_117ff4180158c6cec9261fdb2b254639, i64 noundef 6, i32 noundef %c0) #7
-  tail call void @trace_i32(ptr noundef nonnull @alloc_7ced08b9f906ae5e497da7c7ac7076c5, i64 noundef 6, i32 noundef %c2) #7
-  tail call void @trace_i32(ptr noundef nonnull @alloc_a8e15f605e71e0f9adb68bed591a3106, i64 noundef 6, i32 noundef %c9) #7
-  tail call void @trace_i64(ptr noundef nonnull @alloc_16ed8eacd08657a14856cae9c441c776, i64 noundef 7, i64 noundef %sat) #7
-  tail call void @trace_f64(ptr noundef nonnull @alloc_d975bacbd8c26838f5cb26807b831b6b, i64 noundef 5, double noundef %ratio) #7
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_3e8127a0080dc0e15f0fe82a16145fd1, i32 noundef 5, i32 noundef %f10) #10
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_117ff4180158c6cec9261fdb2b254639, i32 noundef 6, i32 noundef %c0) #10
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7ced08b9f906ae5e497da7c7ac7076c5, i32 noundef 6, i32 noundef %c2) #10
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_a8e15f605e71e0f9adb68bed591a3106, i32 noundef 6, i32 noundef %c9) #10
+; call optrich_host::ffi::trace_i64
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i64(ptr noundef nonnull @alloc_16ed8eacd08657a14856cae9c441c776, i32 noundef 7, i64 noundef %sat) #10
+; call optrich_host::ffi::trace_f64
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_f64(ptr noundef nonnull @alloc_d975bacbd8c26838f5cb26807b831b6b, i32 noundef 5, double noundef %ratio) #10
   %_15 = add i32 %c0, %f10
   %_14 = add i32 %_15, %c2
   %_0 = add i32 %_14, %c9
@@ -120,29 +126,35 @@ start:
 ; Function Attrs: cold noinline noreturn nounwind
 declare dso_local void @_RNvNtNtCs3BrL5760FL7_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24)) unnamed_addr #4
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
+; optrich_host::ffi::trace_i64
 ; Function Attrs: nounwind
-declare dso_local void @trace_i64(ptr noundef, i64 noundef, i64 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i64(ptr noundef, i32 noundef, i64 noundef) unnamed_addr #6
 
+; optrich_host::ffi::trace_f64
 ; Function Attrs: nounwind
-declare dso_local void @trace_f64(ptr noundef, i64 noundef, double noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_f64(ptr noundef, i32 noundef, double noundef) unnamed_addr #7
 
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
-declare i32 @llvm.fptosi.sat.i32.f64(double) #5
+declare i32 @llvm.fptosi.sat.i32.f64(double) #8
 
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
-declare i32 @llvm.fptoui.sat.i32.f64(double) #5
+declare i32 @llvm.fptoui.sat.i32.f64(double) #8
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nofree noinline norecurse nosync nounwind memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #3 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #4 = { cold noinline noreturn nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #5 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
-attributes #6 = { noreturn nounwind }
-attributes #7 = { nounwind }
+attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #6 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i64" }
+attributes #7 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_f64" }
+attributes #8 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #9 = { noreturn nounwind }
+attributes #10 = { nounwind }
 
 !llvm.ident = !{!0}
 

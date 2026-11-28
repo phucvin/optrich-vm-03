@@ -33,7 +33,7 @@ $_ZTV6Square = comdat any
 ; Function Attrs: mustprogress norecurse nounwind
 define hidden noundef i32 @main() #0 {
   %1 = alloca [2 x ptr], align 16
-  tail call void @trace_mem_stats(ptr noundef nonnull @_ZZ4mainE8l_before, i64 noundef 10) #9
+  tail call void @trace_mem_stats(ptr noundef nonnull @_ZZ4mainE8l_before, i32 noundef 10) #9
   %2 = tail call dereferenceable_or_null(16) ptr @malloc(i64 noundef 16) #10
   store ptr getelementptr inbounds inrange(-16, 32) (i8, ptr @_ZTV4Rect, i64 16), ptr %2, align 8, !tbaa !2
   %3 = getelementptr inbounds i8, ptr %2, i64 8
@@ -44,21 +44,21 @@ define hidden noundef i32 @main() #0 {
   store ptr getelementptr inbounds inrange(-16, 32) (i8, ptr @_ZTV6Square, i64 16), ptr %5, align 8, !tbaa !2
   %6 = getelementptr inbounds i8, ptr %5, i64 8
   store i32 5, ptr %6, align 8, !tbaa !11
-  tail call void @trace_i32(ptr noundef nonnull @_ZZ4mainE6l_area, i64 noundef 13, i32 noundef 42) #9
+  tail call void @trace_i32(ptr noundef nonnull @_ZZ4mainE6l_area, i32 noundef 13, i32 noundef 42) #9
   call void @llvm.lifetime.start.p0(i64 16, ptr nonnull %1) #9
   store ptr %2, ptr %1, align 16, !tbaa !13
   %7 = getelementptr inbounds i8, ptr %1, i64 8
   store ptr %5, ptr %7, align 8, !tbaa !13
   %8 = call fastcc noundef i32 @_ZL10sum_shapesPKPK5Shapem(ptr noundef nonnull %1)
-  tail call void @trace_i32(ptr noundef nonnull @_ZZ4mainE7l_total, i64 noundef 15, i32 noundef %8) #9
+  tail call void @trace_i32(ptr noundef nonnull @_ZZ4mainE7l_total, i32 noundef 15, i32 noundef %8) #9
   tail call void @free(ptr noundef %5)
   tail call void @free(ptr noundef %2)
-  tail call void @trace_mem_stats(ptr noundef nonnull @_ZZ4mainE7l_after, i64 noundef 9) #9
+  tail call void @trace_mem_stats(ptr noundef nonnull @_ZZ4mainE7l_after, i32 noundef 9) #9
   call void @llvm.lifetime.end.p0(i64 16, ptr nonnull %1) #9
   ret i32 %8
 }
 
-declare void @trace_mem_stats(ptr noundef, i64 noundef) local_unnamed_addr #1
+declare void @trace_mem_stats(ptr noundef, i32 noundef) local_unnamed_addr #1
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.start.p0(i64 immarg, ptr nocapture) #2
@@ -66,7 +66,7 @@ declare void @llvm.lifetime.start.p0(i64 immarg, ptr nocapture) #2
 ; Function Attrs: mustprogress nofree nounwind willreturn allockind("alloc,uninitialized") allocsize(0) memory(inaccessiblemem: readwrite)
 declare noalias noundef ptr @malloc(i64 noundef) local_unnamed_addr #3
 
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) local_unnamed_addr #1
+declare void @trace_i32(ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 
 ; Function Attrs: mustprogress nounwind
 define linkonce_odr hidden noundef i32 @_ZNK4Rect4areaEv(ptr noundef nonnull align 8 dereferenceable(16) %0) unnamed_addr #4 comdat {
@@ -159,7 +159,7 @@ define linkonce_odr hidden void @_ZN6SquareD0Ev(ptr noundef nonnull align 8 dere
 }
 
 attributes #0 = { mustprogress norecurse nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
-attributes #1 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
+attributes #1 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" "wasm-import-module"="host" }
 attributes #2 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #3 = { mustprogress nofree nounwind willreturn allockind("alloc,uninitialized") allocsize(0) memory(inaccessiblemem: readwrite) "alloc-family"="malloc" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
 attributes #4 = { mustprogress nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }

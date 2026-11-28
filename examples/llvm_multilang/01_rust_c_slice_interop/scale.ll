@@ -8,7 +8,7 @@ target triple = "wasm64-unknown-unknown"
 
 ; Function Attrs: nounwind
 define hidden void @scale_slice(ptr noundef %0, i64 noundef %1, i32 noundef %2) local_unnamed_addr #0 {
-  tail call void @trace_handle(ptr noundef nonnull @scale_slice.lbl, i64 noundef 17, ptr noundef %0) #2
+  tail call void @trace_handle(ptr noundef nonnull @scale_slice.lbl, i32 noundef 17, ptr noundef %0) #2
   %4 = icmp eq i64 %1, 0
   br i1 %4, label %22, label %5
 
@@ -69,7 +69,7 @@ define hidden void @scale_slice(ptr noundef %0, i64 noundef %1, i32 noundef %2) 
   br i1 %43, label %10, label %23, !llvm.loop !8
 }
 
-declare void @trace_handle(ptr noundef, i64 noundef, ptr noundef) local_unnamed_addr #1
+declare void @trace_handle(ptr noundef, i32 noundef, ptr noundef) local_unnamed_addr #1
 
 ; Function Attrs: nounwind
 define hidden noundef i32 @dot_product(ptr nocapture noundef readonly %0, ptr nocapture noundef readonly %1, i64 noundef %2) local_unnamed_addr #0 {
@@ -109,7 +109,7 @@ define hidden noundef i32 @dot_product(ptr nocapture noundef readonly %0, ptr no
 
 28:                                               ; preds = %10, %15, %3
   %29 = phi i32 [ 0, %3 ], [ %11, %10 ], [ %24, %15 ]
-  tail call void @trace_i32(ptr noundef nonnull @dot_product.lbl, i64 noundef 13, i32 noundef %29) #2
+  tail call void @trace_i32(ptr noundef nonnull @dot_product.lbl, i32 noundef 13, i32 noundef %29) #2
   ret i32 %29
 
 30:                                               ; preds = %30, %8
@@ -149,10 +149,10 @@ define hidden noundef i32 @dot_product(ptr nocapture noundef readonly %0, ptr no
   br i1 %63, label %10, label %30, !llvm.loop !11
 }
 
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) local_unnamed_addr #1
+declare void @trace_i32(ptr noundef, i32 noundef, i32 noundef) local_unnamed_addr #1
 
 attributes #0 = { nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
-attributes #1 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" }
+attributes #1 = { "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-cpu"="generic" "target-features"="+multivalue,+mutable-globals,+reference-types,+sign-ext" "wasm-import-module"="host" }
 attributes #2 = { nounwind }
 
 !llvm.module.flags = !{!0}

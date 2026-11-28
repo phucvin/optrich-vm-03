@@ -25,16 +25,28 @@ struct AnalyticsSummary {
     path_hash: u32,
 }
 
+#[link(wasm_import_module = "host")]
 extern "C" {
-    fn trace_i32(label_ptr: *const u8, label_len: usize, val: i32);
-    fn trace_i64(label_ptr: *const u8, label_len: usize, val: i64);
-    fn trace_handle(label_ptr: *const u8, label_len: usize, ptr: *const u8);
-    fn trace_mem_stats(label_ptr: *const u8, label_len: usize);
+    fn trace_i32(label_ptr: *const u8, label_len: u32, val: i32);
+    fn trace_i64(label_ptr: *const u8, label_len: u32, val: i64);
+    fn trace_handle(label_ptr: *const u8, label_len: u32, ptr: *const u8);
+    fn trace_mem_stats(label_ptr: *const u8, label_len: u32);
+}
 
+#[link(wasm_import_module = "codec")]
+extern "C" {
     fn rle_compress(src: *const u8, src_len: usize, dst: *mut u8, dst_cap: usize) -> usize;
     fn rle_decompress(src: *const u8, src_len: usize, dst: *mut u8, dst_cap: usize) -> usize;
     fn fnv1a_32(data: *const u8, len: usize) -> u32;
+}
+
+#[link(wasm_import_module = "parser")]
+extern "C" {
     fn parse_logs(buf: *const u8, len: usize, out: *mut LogRecord, max_out: usize) -> usize;
+}
+
+#[link(wasm_import_module = "analytics")]
+extern "C" {
     fn analyze_logs(records: *const LogRecord, count: usize, out: *mut AnalyticsSummary);
 }
 
@@ -98,16 +110,16 @@ fn generate_logs(n_lines: u32) -> (Vec<u8>, usize) {
 }
 
 fn tr_i32(lbl: &str, v: i32) {
-    unsafe { trace_i32(lbl.as_ptr(), lbl.len(), v); }
+    unsafe { trace_i32(lbl.as_ptr(), lbl.len() as u32, v); }
 }
 fn tr_i64(lbl: &str, v: i64) {
-    unsafe { trace_i64(lbl.as_ptr(), lbl.len(), v); }
+    unsafe { trace_i64(lbl.as_ptr(), lbl.len() as u32, v); }
 }
 fn tr_handle(lbl: &str, p: *const u8) {
-    unsafe { trace_handle(lbl.as_ptr(), lbl.len(), p); }
+    unsafe { trace_handle(lbl.as_ptr(), lbl.len() as u32, p); }
 }
 fn tr_mem(lbl: &str) {
-    unsafe { trace_mem_stats(lbl.as_ptr(), lbl.len()); }
+    unsafe { trace_mem_stats(lbl.as_ptr(), lbl.len() as u32); }
 }
 
 #[no_mangle]

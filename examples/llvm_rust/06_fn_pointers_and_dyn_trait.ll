@@ -18,7 +18,7 @@ start:
   br i1 %.not, label %bb5, label %bb3
 
 bb3:                                              ; preds = %start
-  %1 = tail call noundef i32 %0(i32 noundef 15) #5, !callees !1
+  %1 = tail call noundef i32 %0(i32 noundef 15) #6, !callees !1
   br label %bb5
 
 bb5:                                              ; preds = %start, %bb3
@@ -40,7 +40,7 @@ define internal fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_
 start:
   %0 = getelementptr inbounds nuw i8, ptr %op.1, i64 24
   %1 = load ptr, ptr %0, align 8, !invariant.load !2, !nonnull !2
-  %_0 = tail call noundef i32 %1(ptr noundef nonnull %op.0, i32 noundef %x) #5
+  %_0 = tail call noundef i32 %1(ptr noundef nonnull %op.0, i32 noundef %x) #6
   ret i32 %_0
 }
 
@@ -68,21 +68,25 @@ start:
   %mul = alloca [4 x i8], align 4
   %add = alloca [4 x i8], align 4
 ; call 06_fn_pointers_and_dyn_trait::apply_opt_fn
-  %f1 = tail call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait12apply_opt_fn(ptr noundef nonnull @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait6double) #5
+  %f1 = tail call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait12apply_opt_fn(ptr noundef nonnull @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait6double) #6
 ; call 06_fn_pointers_and_dyn_trait::apply_opt_fn
-  %f2 = tail call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait12apply_opt_fn(ptr noundef null) #5
+  %f2 = tail call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait12apply_opt_fn(ptr noundef null) #6
   call void @llvm.lifetime.start.p0(ptr nonnull %add)
   store i32 10, ptr %add, align 4
   call void @llvm.lifetime.start.p0(ptr nonnull %mul)
   store i32 4, ptr %mul, align 4
 ; call 06_fn_pointers_and_dyn_trait::run_dyn
-  %d1 = call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %add, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.0, i32 noundef %f1) #5
+  %d1 = call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %add, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.0, i32 noundef %f1) #6
 ; call 06_fn_pointers_and_dyn_trait::run_dyn
-  %d2 = call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %mul, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.1, i32 noundef %d1) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_1613cfe9e04a128e4a1ce6f15db12dab, i64 noundef 7, i32 noundef %f1) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_27108293204b9f08a6b1ece81d5350d7, i64 noundef 7, i32 noundef %f2) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_fe5850eb2fe46d47af75bdd93a21fc26, i64 noundef 7, i32 noundef %d1) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_e97b09953e5a5a1a5961439f020d35b5, i64 noundef 7, i32 noundef %d2) #5
+  %d2 = call fastcc noundef i32 @_RNvCs3VsUvF38Bfc_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %mul, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.1, i32 noundef %d1) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_1613cfe9e04a128e4a1ce6f15db12dab, i32 noundef 7, i32 noundef %f1) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_27108293204b9f08a6b1ece81d5350d7, i32 noundef 7, i32 noundef %f2) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_fe5850eb2fe46d47af75bdd93a21fc26, i32 noundef 7, i32 noundef %d1) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e97b09953e5a5a1a5961439f020d35b5, i32 noundef 7, i32 noundef %d2) #6
   %_0 = add i32 %d2, %f2
   call void @llvm.lifetime.end.p0(ptr nonnull %mul)
   call void @llvm.lifetime.end.p0(ptr nonnull %add)
@@ -92,8 +96,9 @@ start:
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.start.p0(ptr captures(none)) #4
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #4
@@ -103,7 +108,8 @@ attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willret
 attributes #2 = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #4 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-attributes #5 = { nounwind }
+attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #6 = { nounwind }
 
 !llvm.ident = !{!0}
 

@@ -1,7 +1,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-extern void trace_i32(const uint8_t* label_ptr, size_t label_len, int32_t val);
+extern void trace_i32(const uint8_t* label_ptr, uint32_t label_len, int32_t val)
+    __attribute__((import_module("host")));
 
 extern int32_t my_fma(int32_t a, int32_t b, int32_t c)
     __attribute__((import_module("mathlib"), import_name("fma_i32")));

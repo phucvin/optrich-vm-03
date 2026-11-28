@@ -1,5 +1,5 @@
 (module
-  (import "codec" "fnv1a_32" (func $fn_fnv1a_32 (param handle i32 i64) (result i32)))
+  (import "codec" "fnv1a_32" (func $fn__RNvCs4xESKbLHDvn_9analytics8fnv1a_32 (param handle i32 i64) (result i32)))
   (func $fn__RINvNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable7ipnsortmNvYmNtNtB8_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics (export "_RINvNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable7ipnsortmNvYmNtNtB8_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics") (param $v_v.0_0 handle) (param $v_v.0_1 i32) (param $v_v.1 i64) (param $v_is_less_0 handle) (param $v_is_less_1 i32)
     (local $v__3.i.i i32)
     (local $v__4.i.i i32)
@@ -2665,7 +2665,7 @@
             (local.set $v__21_0 (mem.read_handle (local.get $v_11_0) (i32.add (local.get $v_11_1) (i32.const 4))))
             (local.set $v__21_1 (mem.read_i32 (local.get $v_11_0) (local.get $v_11_1)))
             (local.set $v__22 (mem.read_i64 (local.get $v_12_0) (local.get $v_12_1)))
-            (local.set $v_h (call $fn_fnv1a_32 (local.get $v__21_0) (local.get $v__21_1) (local.get $v__22)))
+            (local.set $v_h (call $fn__RNvCs4xESKbLHDvn_9analytics8fnv1a_32 (local.get $v__21_0) (local.get $v__21_1) (local.get $v__22)))
             (local.set $v_25 (i32.add (local.get $v_h) (i32.mul (local.get $v_path_hash.sroa.0.022) (i32.const 31))))
             (local.set $v__8033_0 (local.get $v__80_0))
             (local.set $v__8033_1 (local.get $v__80_1))

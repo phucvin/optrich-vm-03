@@ -4,7 +4,7 @@ target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-n
 target triple = "wasm64-unknown-unknown"
 
 @alloc_dc0abd0ae268541ab80c7e8d938104eb = private unnamed_addr constant [61 x i8] c"examples/llvm_multilang/04_log_analytics_stress/analytics.rs\00", align 1
-@alloc_ffa2dc4f3be7c2f17eb861f2981eb3da = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_dc0abd0ae268541ab80c7e8d938104eb, [16 x i8] c"<\00\00\00\00\00\00\00I\00\00\00\12\00\00\00" }>, align 8
+@alloc_32539715bb268721af40d0d2b3844c7e = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_dc0abd0ae268541ab80c7e8d938104eb, [16 x i8] c"<\00\00\00\00\00\00\00J\00\00\00\12\00\00\00" }>, align 8
 
 ; core::slice::sort::unstable::ipnsort::<u32, <u32 as core::cmp::PartialOrd>::lt>
 ; Function Attrs: noinline nounwind
@@ -74,7 +74,7 @@ bb20:                                             ; preds = %_RINvNtNtNtCs3BrL57
   %_33 = shl nuw nsw i32 %_34, 1
   %limit = xor i32 %_33, 126
 ; call core::slice::sort::unstable::quicksort::quicksort::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable9quicksort9quicksortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.0, i64 noundef %v.1, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable_or_null(4) null, i32 noundef %limit, ptr noalias nofree noundef nonnull %is_less) #20
+  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable9quicksort9quicksortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.0, i64 noundef %v.1, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable_or_null(4) null, i32 noundef %limit, ptr noalias nofree noundef nonnull %is_less) #21
   br label %bb7
 
 bb7.loopexit.unr-lcssa:                           ; preds = %bb6.i
@@ -148,15 +148,15 @@ bb1:                                              ; preds = %start
   %_14 = mul nuw nsw i64 %n81, 7
   %_13 = getelementptr inbounds nuw [4 x i8], ptr %0, i64 %_14
 ; call core::slice::sort::shared::pivot::median3_rec::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  %3 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %0, ptr noundef %_10, ptr noundef %_13, i64 noundef %n81) #20
+  %3 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %0, ptr noundef %_10, ptr noundef %_13, i64 noundef %n81) #21
   %_16 = getelementptr inbounds nuw [4 x i8], ptr %1, i64 %_12
   %_18 = getelementptr inbounds nuw [4 x i8], ptr %1, i64 %_14
 ; call core::slice::sort::shared::pivot::median3_rec::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  %4 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %1, ptr noundef %_16, ptr noundef %_18, i64 noundef %n81) #20
+  %4 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %1, ptr noundef %_16, ptr noundef %_18, i64 noundef %n81) #21
   %_20 = getelementptr inbounds nuw [4 x i8], ptr %2, i64 %_12
   %_22 = getelementptr inbounds nuw [4 x i8], ptr %2, i64 %_14
 ; call core::slice::sort::shared::pivot::median3_rec::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  %5 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %2, ptr noundef %_20, ptr noundef %_22, i64 noundef %n81) #20
+  %5 = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef %2, ptr noundef %_20, ptr noundef %_22, i64 noundef %n81) #21
   br label %bb6
 
 bb6:                                              ; preds = %start, %bb1
@@ -726,7 +726,7 @@ bb8.i.i:                                          ; preds = %bb4.i.i, %bb15.i.i
 
 bb12.i.i:                                         ; preds = %bb8.i.i
 ; call core::slice::sort::shared::smallsort::panic_on_ord_violation
-  tail call void @_RNvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared9smallsort22panic_on_ord_violation() #21, !noalias !312
+  tail call void @_RNvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared9smallsort22panic_on_ord_violation() #22, !noalias !312
   unreachable
 
 bb17.i.i:                                         ; preds = %bb17.i.i, %bb33.i
@@ -784,7 +784,7 @@ bb6:                                              ; preds = %bb5, %bb5.preheader
   %v.sroa.0.094.lcssa = phi ptr [ %0, %bb5.preheader ], [ %v.sroa.0.0.be, %bb5 ]
   %v.sroa.15.093.lcssa = phi i64 [ %1, %bb5.preheader ], [ %v.sroa.15.0.be, %bb5 ]
 ; call core::slice::sort::unstable::heapsort::heapsort::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  tail call void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable8heapsort8heapsortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.sroa.0.094.lcssa, i64 noundef %v.sroa.15.093.lcssa, ptr noalias nofree nonnull poison) #20
+  tail call void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable8heapsort8heapsortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.sroa.0.094.lcssa, i64 noundef %v.sroa.15.093.lcssa, ptr noalias nofree nonnull poison) #21
   br label %bb22
 
 bb7:                                              ; preds = %bb5.preheader, %bb5
@@ -803,7 +803,7 @@ bb7:                                              ; preds = %bb5.preheader, %bb5
 
 bb5.i:                                            ; preds = %bb7
 ; call core::slice::sort::shared::pivot::median3_rec::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  %_17.i = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef nonnull readonly align 4 %v.sroa.0.094131, ptr noundef readonly %b.i, ptr noundef readonly %c.i, i64 noundef %len_div_82.i) #20
+  %_17.i = tail call fastcc noundef ptr @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot11median3_recmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noundef nonnull readonly align 4 %v.sroa.0.094131, ptr noundef readonly %b.i, ptr noundef readonly %c.i, i64 noundef %len_div_82.i) #21
   br label %_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot12choose_pivotmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics.exit
 
 bb3.i:                                            ; preds = %bb7
@@ -935,7 +935,7 @@ _RNvMNtCs3BrL5760FL7_4core5sliceSm12split_at_mutCs4xESKbLHDvn_9analytics.exit: ;
   %103 = xor i64 %101, -1
   %_14.i33 = add i64 %v.sroa.15.093132, %103
 ; call core::slice::sort::unstable::quicksort::quicksort::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable9quicksort9quicksortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.sroa.0.094131, i64 noundef %101, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable_or_null(4) %ancestor_pivot.sroa.0.092133, i32 noundef %87, ptr noalias nofree noundef nonnull %is_less) #20
+  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable9quicksort9quicksortmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %v.sroa.0.094131, i64 noundef %101, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable_or_null(4) %ancestor_pivot.sroa.0.092133, i32 noundef %87, ptr noalias nofree noundef nonnull %is_less) #21
   br label %bb1.backedge
 
 bb11:                                             ; preds = %_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared5pivot12choose_pivotmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics.exit
@@ -1054,7 +1054,7 @@ define dso_local void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8gro
 start:
   %_5 = load i64, ptr %self, align 8, !range !514, !noundef !13
 ; call <alloc::raw_vec::RawVecInner>::grow_amortized
-  %0 = tail call fastcc { i64, i64 } @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef align 8 dereferenceable(16) %self, i64 noundef %_5) #20
+  %0 = tail call fastcc { i64, i64 } @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef align 8 dereferenceable(16) %self, i64 noundef %_5) #21
   %1 = extractvalue { i64, i64 } %0, 0
   %.not = icmp eq i64 %1, -1
   br i1 %.not, label %bb3, label %bb2, !prof !515
@@ -1062,7 +1062,7 @@ start:
 bb2:                                              ; preds = %start
   %2 = extractvalue { i64, i64 } %0, 1
 ; call alloc::raw_vec::handle_error
-  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %1, i64 %2) #21
+  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %1, i64 %2) #22
   unreachable
 
 bb3:                                              ; preds = %start
@@ -1086,9 +1086,9 @@ bb11:                                             ; preds = %start
 
 bb4.i.i:                                          ; preds = %bb12
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #20
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #21
 ; call __rustc::__rust_alloc
-  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_19.0, i64 noundef 4) #20
+  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_19.0, i64 noundef 4) #21
   br label %bb4
 
 bb12:                                             ; preds = %start
@@ -1103,7 +1103,7 @@ bb15:                                             ; preds = %bb12
   %_12.i.i = icmp ule i64 %_33, %_19.0
   tail call void @llvm.assume(i1 %_12.i.i)
 ; call __rustc::__rust_realloc
-  %raw_ptr.i.i = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc14___rust_realloc(ptr noundef nonnull %_39, i64 noundef range(i64 4, 0) %_33, i64 noundef 4, i64 noundef range(i64 0, 9223372036854775805) %_19.0) #20
+  %raw_ptr.i.i = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc14___rust_realloc(ptr noundef nonnull %_39, i64 noundef range(i64 4, 0) %_33, i64 noundef 4, i64 noundef range(i64 0, 9223372036854775805) %_19.0) #21
   br label %bb4
 
 bb4:                                              ; preds = %bb15, %bb4.i.i
@@ -1141,7 +1141,7 @@ start:
   %cap1 = tail call i64 @llvm.umax.i64(i64 %cap, i64 4)
   call void @llvm.lifetime.start.p0(ptr nonnull %_18)
 ; call <alloc::raw_vec::RawVecInner>::finish_grow
-  call fastcc void @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef sret([24 x i8]) align 8 captures(none) dereferenceable(24) %_18, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(16) %self, i64 noundef %cap1) #20
+  call fastcc void @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef sret([24 x i8]) align 8 captures(none) dereferenceable(24) %_18, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(16) %self, i64 noundef %cap1) #21
   %_35 = load i64, ptr %_18, align 8, !range !517, !noundef !13
   %0 = trunc nuw i64 %_35 to i1
   %1 = getelementptr inbounds nuw i8, ptr %_18, i64 8
@@ -1190,9 +1190,9 @@ bb15.i:                                           ; preds = %start
 
 _RNvXs1_NtCsk3r1bwIROfw_5alloc5allocNtB5_6GlobalNtNtCs3BrL5760FL7_4core5alloc9Allocator8allocate.exit.i: ; preds = %bb15.i
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #20, !noalias !519
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #21, !noalias !519
 ; call __rustc::__rust_alloc
-  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_24.0.i, i64 noundef 4) #20, !noalias !519
+  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_24.0.i, i64 noundef 4) #21, !noalias !519
   %2 = icmp eq ptr %1, null
   br i1 %2, label %bb18, label %bb10.i
 
@@ -1203,7 +1203,7 @@ bb10.i:                                           ; preds = %_RNvXs1_NtCsk3r1bwI
 bb18:                                             ; preds = %start, %_RNvXs1_NtCsk3r1bwIROfw_5alloc5allocNtB5_6GlobalNtNtCs3BrL5760FL7_4core5alloc9Allocator8allocate.exit.i
   %_40.sroa.4.0.ph = phi i64 [ 4, %_RNvXs1_NtCsk3r1bwIROfw_5alloc5allocNtB5_6GlobalNtNtCs3BrL5760FL7_4core5alloc9Allocator8allocate.exit.i ], [ 0, %start ]
 ; call alloc::raw_vec::handle_error
-  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %_40.sroa.4.0.ph, i64 %_24.0.i) #21
+  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %_40.sroa.4.0.ph, i64 %_24.0.i) #22
   unreachable
 
 bb19:                                             ; preds = %bb10.i, %bb15.i
@@ -1300,7 +1300,7 @@ bb7:                                              ; preds = %_RNvCs4xESKbLHDvn_9
 
 bb22:                                             ; preds = %bb7
 ; call <alloc::raw_vec::RawVec<u32>>::grow_one
-  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %latencies) #20
+  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %latencies) #21
   %_80.pre = load ptr, ptr %5, align 8
   br label %bb25
 
@@ -1312,7 +1312,8 @@ bb25:                                             ; preds = %bb7, %bb22
   store i64 %24, ptr %6, align 8
   %_21 = load ptr, ptr %11, align 8, !noundef !13
   %_22 = load i64, ptr %12, align 8, !noundef !13
-  %h = tail call noundef i32 @fnv1a_32(ptr noundef %_21, i64 noundef %_22) #20
+; call analytics::fnv1a_32
+  %h = tail call noundef i32 @_RNvCs4xESKbLHDvn_9analytics8fnv1a_32(ptr noundef %_21, i64 noundef %_22) #21
   %_24 = mul i32 %path_hash.sroa.0.022, 31
   %25 = add i32 %h, %_24
   br label %bb9
@@ -1323,12 +1324,12 @@ bb28:                                             ; preds = %bb20
 
 bb31:                                             ; preds = %bb28
 ; call core::slice::sort::unstable::ipnsort::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  call void @_RINvNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable7ipnsortmNvYmNtNtB8_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %_70.pre, i64 noundef %_7230, ptr noalias nofree noundef nonnull %_82) #20
+  call void @_RINvNtNtNtCs3BrL5760FL7_4core5slice4sort8unstable7ipnsortmNvYmNtNtB8_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %_70.pre, i64 noundef %_7230, ptr noalias nofree noundef nonnull %_82) #21
   br label %bb26.thread
 
 bb30:                                             ; preds = %bb28
 ; call core::slice::sort::shared::smallsort::insertion_sort_shift_left::<u32, <u32 as core::cmp::PartialOrd>::lt>
-  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared9smallsort25insertion_sort_shift_leftmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %_70.pre, i64 noundef %_7230, i64 noundef 1) #20
+  tail call fastcc void @_RINvNtNtNtNtCs3BrL5760FL7_4core5slice4sort6shared9smallsort25insertion_sort_shift_leftmNvYmNtNtBa_3cmp10PartialOrd2ltECs4xESKbLHDvn_9analytics(ptr noalias nofree noundef nonnull align 4 %_70.pre, i64 noundef %_7230, i64 noundef 1) #21
   br label %bb26.thread
 
 bb26.thread:                                      ; preds = %bb30, %bb31
@@ -1356,7 +1357,7 @@ bb33:                                             ; preds = %bb11
 
 panic:                                            ; preds = %bb11
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCs3BrL5760FL7_4core9panicking18panic_bounds_check(i64 noundef %spec.select9, i64 noundef %_6944, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_ffa2dc4f3be7c2f17eb861f2981eb3da) #21
+  call void @_RNvNtCs3BrL5760FL7_4core9panicking18panic_bounds_check(i64 noundef %spec.select9, i64 noundef %_6944, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_32539715bb268721af40d0d2b3844c7e) #22
   unreachable
 
 bb15:                                             ; preds = %bb19, %bb26, %bb33
@@ -1389,7 +1390,7 @@ bb15:                                             ; preds = %bb19, %bb26, %bb33
 bb6.i.i.i.i:                                      ; preds = %bb15
   %_10.i.i.i.i = shl nuw i64 %_9.i.i.i.i, 2
 ; call __rustc::__rust_dealloc
-  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_7048, i64 noundef range(i64 4, 0) %_10.i.i.i.i, i64 noundef 4) #20, !noalias !538
+  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_7048, i64 noundef range(i64 4, 0) %_10.i.i.i.i, i64 noundef 4) #21, !noalias !538
   br label %_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecmEECs4xESKbLHDvn_9analytics.exit
 
 _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecmEECs4xESKbLHDvn_9analytics.exit: ; preds = %bb15, %bb6.i.i.i.i
@@ -1449,17 +1450,18 @@ declare dso_local void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 nou
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
 declare i64 @llvm.umax.i64(i64, i64) #13
 
+; analytics::fnv1a_32
 ; Function Attrs: nounwind
-declare dso_local noundef i32 @fnv1a_32(ptr noundef, i64 noundef) unnamed_addr #4
+declare dso_local noundef i32 @_RNvCs4xESKbLHDvn_9analytics8fnv1a_32(ptr noundef, i64 noundef) unnamed_addr #18
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
-declare void @llvm.experimental.noalias.scope.decl(metadata) #18
+declare void @llvm.experimental.noalias.scope.decl(metadata) #19
 
 ; Function Attrs: nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
-declare i32 @llvm.umax.i32(i32, i32) #19
+declare i32 @llvm.umax.i32(i32, i32) #20
 
 ; Function Attrs: nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
-declare i32 @llvm.umin.i32(i32, i32) #19
+declare i32 @llvm.umin.i32(i32, i32) #20
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nofree nosync nounwind memory(read, inaccessiblemem: readwrite, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
@@ -1479,10 +1481,11 @@ attributes #14 = { nounwind allockind("free") "alloc-family"="__rust_alloc" "tar
 attributes #15 = { nounwind allockind("realloc,aligned") allocsize(3) "alloc-family"="__rust_alloc" "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #16 = { nounwind allockind("alloc,uninitialized,aligned") allocsize(0) "alloc-family"="__rust_alloc" "alloc-variant-zeroed"="_RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed" "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #17 = { cold minsize noreturn nounwind optsize "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #18 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
-attributes #19 = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
-attributes #20 = { nounwind }
-attributes #21 = { noreturn nounwind }
+attributes #18 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="codec" "wasm-import-name"="fnv1a_32" }
+attributes #19 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
+attributes #20 = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #21 = { nounwind }
+attributes #22 = { noreturn nounwind }
 
 !llvm.ident = !{!0}
 

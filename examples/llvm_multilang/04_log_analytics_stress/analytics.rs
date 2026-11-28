@@ -24,6 +24,7 @@ pub struct AnalyticsSummary {
     pub path_hash: u32,
 }
 
+#[link(wasm_import_module = "codec")]
 extern "C" {
     fn fnv1a_32(data: *const u8, len: usize) -> u32;
 }

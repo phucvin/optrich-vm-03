@@ -23,9 +23,9 @@ common.ret1:                                      ; preds = %start, %bb2.i
 
 bb2.i:                                            ; preds = %start
 ; call core::ptr::drop_glue::<03_heap_vec_and_box::Node>
-  tail call fastcc void @_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %0) #12, !noalias !6, !inline_history !9
+  tail call fastcc void @_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %0) #14, !noalias !6, !inline_history !9
 ; call __rustc::__rust_dealloc
-  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %0, i64 noundef 16, i64 noundef 8) #12, !noalias !10
+  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %0, i64 noundef 16, i64 noundef 8) #14, !noalias !10
   br label %common.ret1
 }
 
@@ -57,7 +57,7 @@ define dso_local void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8gro
 start:
   %_5 = load i64, ptr %self, align 8, !range !13, !noundef !5
 ; call <alloc::raw_vec::RawVecInner>::grow_amortized
-  %0 = tail call fastcc { i64, i64 } @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef align 8 dereferenceable(16) %self, i64 noundef %_5) #12
+  %0 = tail call fastcc { i64, i64 } @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner14grow_amortizedCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef align 8 dereferenceable(16) %self, i64 noundef %_5) #14
   %1 = extractvalue { i64, i64 } %0, 0
   %.not = icmp eq i64 %1, -1
   br i1 %.not, label %bb3, label %bb2, !prof !14
@@ -65,7 +65,7 @@ start:
 bb2:                                              ; preds = %start
   %2 = extractvalue { i64, i64 } %0, 1
 ; call alloc::raw_vec::handle_error
-  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %1, i64 %2) #13
+  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef %1, i64 %2) #15
   unreachable
 
 bb3:                                              ; preds = %start
@@ -89,9 +89,9 @@ bb11:                                             ; preds = %start
 
 bb4.i.i:                                          ; preds = %bb12
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
-  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_19.0, i64 noundef 4) #12
+  %1 = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) %_19.0, i64 noundef 4) #14
   br label %bb4
 
 bb12:                                             ; preds = %start
@@ -106,7 +106,7 @@ bb15:                                             ; preds = %bb12
   %_12.i.i = icmp ule i64 %_33, %_19.0
   tail call void @llvm.assume(i1 %_12.i.i)
 ; call __rustc::__rust_realloc
-  %raw_ptr.i.i = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc14___rust_realloc(ptr noundef nonnull %_39, i64 noundef range(i64 4, 0) %_33, i64 noundef 4, i64 noundef range(i64 0, 9223372036854775805) %_19.0) #12
+  %raw_ptr.i.i = tail call noundef align 4 ptr @_RNvCs3BrL5760FL7_7___rustc14___rust_realloc(ptr noundef nonnull %_39, i64 noundef range(i64 4, 0) %_33, i64 noundef 4, i64 noundef range(i64 0, 9223372036854775805) %_19.0) #14
   br label %bb4
 
 bb4:                                              ; preds = %bb15, %bb4.i.i
@@ -144,7 +144,7 @@ start:
   %cap1 = tail call i64 @llvm.umax.i64(i64 %cap, i64 4)
   call void @llvm.lifetime.start.p0(ptr nonnull %_18)
 ; call <alloc::raw_vec::RawVecInner>::finish_grow
-  call fastcc void @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef sret([24 x i8]) align 8 captures(none) dereferenceable(24) %_18, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(16) %self, i64 noundef %cap1) #12
+  call fastcc void @_RNvMs8_NtCsk3r1bwIROfw_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef sret([24 x i8]) align 8 captures(none) dereferenceable(24) %_18, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(16) %self, i64 noundef %cap1) #14
   %_35 = load i64, ptr %_18, align 8, !range !16, !noundef !5
   %0 = trunc nuw i64 %_35 to i1
   %1 = getelementptr inbounds nuw i8, ptr %_18, i64 8
@@ -179,17 +179,18 @@ bb19:                                             ; preds = %start
 define dso_local noundef i32 @main() unnamed_addr #0 {
 start:
   %vec = alloca [24 x i8], align 8
-  tail call void @trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i64 noundef 6) #12
+; call optrich_host::ffi::trace_mem_stats
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #14
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
-  %0 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #12
+  %0 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #14
   %1 = icmp eq ptr %0, null
   br i1 %1, label %bb4.i, label %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit, !prof !18
 
 bb4.i:                                            ; preds = %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.2, %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.1, %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit, %start
 ; call alloc::alloc::handle_alloc_error
-  tail call void @_RNvNtCsk3r1bwIROfw_5alloc5alloc18handle_alloc_error(i64 noundef 8, i64 noundef 16) #13
+  tail call void @_RNvNtCsk3r1bwIROfw_5alloc5alloc18handle_alloc_error(i64 noundef 8, i64 noundef 16) #15
   unreachable
 
 _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit: ; preds = %start
@@ -197,9 +198,9 @@ _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit: ; preds = %start
   %2 = getelementptr inbounds nuw i8, ptr %0, i64 8
   store i32 10, ptr %2, align 8
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
-  %3 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #12
+  %3 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #14
   %4 = icmp eq ptr %3, null
   br i1 %4, label %bb4.i, label %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.1, !prof !18
 
@@ -208,9 +209,9 @@ _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.1: ; preds = %_RNvNtCsk3r1
   %5 = getelementptr inbounds nuw i8, ptr %3, i64 8
   store i32 20, ptr %5, align 8
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
-  %6 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #12
+  %6 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #14
   %7 = icmp eq ptr %6, null
   br i1 %7, label %bb4.i, label %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.2, !prof !18
 
@@ -219,9 +220,9 @@ _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.2: ; preds = %_RNvNtCsk3r1
   %8 = getelementptr inbounds nuw i8, ptr %6, i64 8
   store i32 30, ptr %8, align 8
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
-  %9 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #12
+  %9 = tail call noundef align 8 dereferenceable_or_null(16) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef 16, i64 noundef 8) #14
   %10 = icmp eq ptr %9, null
   br i1 %10, label %bb4.i, label %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.3, !prof !18
 
@@ -230,43 +231,46 @@ _RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.3: ; preds = %_RNvNtCsk3r1
   %11 = getelementptr inbounds nuw i8, ptr %9, i64 8
   store i32 40, ptr %11, align 8
 ; call 03_heap_vec_and_box::sum_list
-  %list_sum = tail call fastcc noundef i32 @_RNvCs36aIja6ntoS_19_03_heap_vec_and_box8sum_list(ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable_or_null(16) %9) #12
+  %list_sum = tail call fastcc noundef i32 @_RNvCs36aIja6ntoS_19_03_heap_vec_and_box8sum_list(ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable_or_null(16) %9) #14
   call void @llvm.lifetime.start.p0(ptr nonnull %vec)
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
-  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #12, !noalias !19
+  tail call void @_RNvCs3BrL5760FL7_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14, !noalias !19
 ; call __rustc::__rust_alloc
-  %12 = tail call noundef align 4 dereferenceable_or_null(8) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) 8, i64 noundef 4) #12, !noalias !19
+  %12 = tail call noundef align 4 dereferenceable_or_null(8) ptr @_RNvCs3BrL5760FL7_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) 8, i64 noundef 4) #14, !noalias !19
   %13 = icmp eq ptr %12, null
   br i1 %13, label %bb19, label %bb24.2, !prof !18
 
 bb19:                                             ; preds = %_RNvNtCsk3r1bwIROfw_5alloc5boxed14box_new_uninit.exit.3
 ; call alloc::raw_vec::handle_error
-  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef 4, i64 8) #13
+  tail call void @_RNvNtCsk3r1bwIROfw_5alloc7raw_vec12handle_error(i64 noundef 4, i64 8) #15
   unreachable
 
 bb8.i.preheader:                                  ; preds = %bb24.4, %bb21.5
-  %_82 = phi ptr [ %_78.5.pre, %bb21.5 ], [ %_78.4, %bb24.4 ]
-  %_75.5 = getelementptr inbounds nuw i8, ptr %_82, i64 20
-  store i32 30, ptr %_75.5, align 4
-  %_4.i.i3 = load i32, ptr %_82, align 4, !alias.scope !22, !noundef !5
-  %_37.i.1 = getelementptr inbounds nuw i8, ptr %_82, i64 4
+  %_83 = phi ptr [ %_79.5.pre, %bb21.5 ], [ %_79.4, %bb24.4 ]
+  %_76.5 = getelementptr inbounds nuw i8, ptr %_83, i64 20
+  store i32 30, ptr %_76.5, align 4
+  %_4.i.i3 = load i32, ptr %_83, align 4, !alias.scope !22, !noundef !5
+  %_37.i.1 = getelementptr inbounds nuw i8, ptr %_83, i64 4
   %_4.i.i3.1 = load i32, ptr %_37.i.1, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.1 = add i32 %_4.i.i3.1, %_4.i.i3
-  %_37.i.2 = getelementptr inbounds nuw i8, ptr %_82, i64 8
+  %_37.i.2 = getelementptr inbounds nuw i8, ptr %_83, i64 8
   %_4.i.i3.2 = load i32, ptr %_37.i.2, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.2 = add i32 %_4.i.i3.2, %_5.0.i.i.1
-  %_37.i.3 = getelementptr inbounds nuw i8, ptr %_82, i64 12
+  %_37.i.3 = getelementptr inbounds nuw i8, ptr %_83, i64 12
   %_4.i.i3.3 = load i32, ptr %_37.i.3, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.3 = add i32 %_4.i.i3.3, %_5.0.i.i.2
-  %_37.i.4 = getelementptr inbounds nuw i8, ptr %_82, i64 16
+  %_37.i.4 = getelementptr inbounds nuw i8, ptr %_83, i64 16
   %_4.i.i3.4 = load i32, ptr %_37.i.4, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.4 = add i32 %_4.i.i3.4, %_5.0.i.i.3
-  %_37.i.5 = getelementptr inbounds nuw i8, ptr %_82, i64 20
+  %_37.i.5 = getelementptr inbounds nuw i8, ptr %_83, i64 20
   %_4.i.i3.5 = load i32, ptr %_37.i.5, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.5 = add i32 %_4.i.i3.5, %_5.0.i.i.4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_76c6faa7423bd246823e4b4c18456ea8, i64 noundef 8, i32 noundef %list_sum) #12
-  tail call void @trace_i32(ptr noundef nonnull @alloc_d81400e633117a79393065ca194d9413, i64 noundef 7, i32 noundef 6) #12
-  tail call void @trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i64 noundef 7, i32 noundef %_5.0.i.i.5) #12
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_76c6faa7423bd246823e4b4c18456ea8, i32 noundef 8, i32 noundef %list_sum) #14
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_d81400e633117a79393065ca194d9413, i32 noundef 7, i32 noundef 6) #14
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i32 noundef 7, i32 noundef %_5.0.i.i.5) #14
   tail call void @llvm.experimental.noalias.scope.decl(metadata !25)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !28)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !31)
@@ -278,16 +282,17 @@ bb8.i.preheader:                                  ; preds = %bb24.4, %bb21.5
 bb6.i.i.i.i:                                      ; preds = %bb8.i.preheader
   %_10.i.i.i.i = shl nuw i64 %_9.i.i.i.i, 2
 ; call __rustc::__rust_dealloc
-  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_82, i64 noundef range(i64 4, 0) %_10.i.i.i.i, i64 noundef 4) #12, !noalias !37
+  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_83, i64 noundef range(i64 4, 0) %_10.i.i.i.i, i64 noundef 4) #14, !noalias !37
   br label %_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEEEB1y_.exit
 
 _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEEEB1y_.exit: ; preds = %bb8.i.preheader, %bb6.i.i.i.i
   call void @llvm.lifetime.end.p0(ptr nonnull %vec)
 ; call core::ptr::drop_glue::<03_heap_vec_and_box::Node>
-  tail call fastcc void @_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %9) #12, !noalias !38, !inline_history !9
+  tail call fastcc void @_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs36aIja6ntoS_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %9) #14, !noalias !38, !inline_history !9
 ; call __rustc::__rust_dealloc
-  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %9, i64 noundef 16, i64 noundef 8) #12, !noalias !43, !inline_history !46
-  tail call void @trace_mem_stats(ptr noundef nonnull @alloc_25af73d3f3a2c063e4198c455eb7f33d, i64 noundef 5) #12
+  tail call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %9, i64 noundef 16, i64 noundef 8) #14, !noalias !43, !inline_history !46
+; call optrich_host::ffi::trace_mem_stats
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_25af73d3f3a2c063e4198c455eb7f33d, i32 noundef 5) #14
   %_0 = add i32 %_5.0.i.i.5, %list_sum
   ret i32 %_0
 
@@ -297,54 +302,54 @@ bb24.2:                                           ; preds = %_RNvNtCsk3r1bwIROfw
   store ptr %12, ptr %15, align 8
   %16 = getelementptr inbounds nuw i8, ptr %vec, i64 16
   store i32 5, ptr %12, align 4
-  %_75.1 = getelementptr inbounds nuw i8, ptr %12, i64 4
-  store i32 10, ptr %_75.1, align 4
+  %_76.1 = getelementptr inbounds nuw i8, ptr %12, i64 4
+  store i32 10, ptr %_76.1, align 4
   store i64 2, ptr %16, align 8
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
-  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #12
-  %_77.3.pre = load i64, ptr %vec, align 8, !range !13
-  %_78.2.pre = load ptr, ptr %15, align 8
-  %_75.2 = getelementptr inbounds nuw i8, ptr %_78.2.pre, i64 8
-  store i32 15, ptr %_75.2, align 4
+  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #14
+  %_78.3.pre = load i64, ptr %vec, align 8, !range !13
+  %_79.2.pre = load ptr, ptr %15, align 8
+  %_76.2 = getelementptr inbounds nuw i8, ptr %_79.2.pre, i64 8
+  store i32 15, ptr %_76.2, align 4
   store i64 3, ptr %16, align 8
-  %_71.3 = icmp eq i64 %_77.3.pre, 3
-  br i1 %_71.3, label %bb21.3, label %bb24.3
+  %_72.3 = icmp eq i64 %_78.3.pre, 3
+  br i1 %_72.3, label %bb21.3, label %bb24.3
 
 bb21.3:                                           ; preds = %bb24.2
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
-  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #12
-  %_78.3.pre = load ptr, ptr %15, align 8
-  %_77.4.pre = load i64, ptr %vec, align 8, !range !13
+  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #14
+  %_79.3.pre = load ptr, ptr %15, align 8
+  %_78.4.pre = load i64, ptr %vec, align 8, !range !13
   br label %bb24.3
 
 bb24.3:                                           ; preds = %bb21.3, %bb24.2
-  %_77.4 = phi i64 [ %_77.4.pre, %bb21.3 ], [ %_77.3.pre, %bb24.2 ]
-  %_78.3 = phi ptr [ %_78.3.pre, %bb21.3 ], [ %_78.2.pre, %bb24.2 ]
-  %_75.3 = getelementptr inbounds nuw i8, ptr %_78.3, i64 12
-  store i32 20, ptr %_75.3, align 4
+  %_78.4 = phi i64 [ %_78.4.pre, %bb21.3 ], [ %_78.3.pre, %bb24.2 ]
+  %_79.3 = phi ptr [ %_79.3.pre, %bb21.3 ], [ %_79.2.pre, %bb24.2 ]
+  %_76.3 = getelementptr inbounds nuw i8, ptr %_79.3, i64 12
+  store i32 20, ptr %_76.3, align 4
   store i64 4, ptr %16, align 8
-  %_71.4 = icmp eq i64 %_77.4, 4
-  br i1 %_71.4, label %bb21.4, label %bb24.4
+  %_72.4 = icmp eq i64 %_78.4, 4
+  br i1 %_72.4, label %bb21.4, label %bb24.4
 
 bb21.4:                                           ; preds = %bb24.3
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
-  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #12
-  %_77.5.pre = load i64, ptr %vec, align 8, !range !13
+  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #14
+  %_78.5.pre = load i64, ptr %vec, align 8, !range !13
   br label %bb24.4
 
 bb24.4:                                           ; preds = %bb21.4, %bb24.3
-  %_77.5 = phi i64 [ %_77.5.pre, %bb21.4 ], [ %_77.4, %bb24.3 ]
-  %_78.4 = load ptr, ptr %15, align 8, !nonnull !5, !noundef !5
-  %_75.4 = getelementptr inbounds nuw i8, ptr %_78.4, i64 16
-  store i32 25, ptr %_75.4, align 4
+  %_78.5 = phi i64 [ %_78.5.pre, %bb21.4 ], [ %_78.4, %bb24.3 ]
+  %_79.4 = load ptr, ptr %15, align 8, !nonnull !5, !noundef !5
+  %_76.4 = getelementptr inbounds nuw i8, ptr %_79.4, i64 16
+  store i32 25, ptr %_76.4, align 4
   store i64 5, ptr %16, align 8
-  %_71.5 = icmp eq i64 %_77.5, 5
-  br i1 %_71.5, label %bb21.5, label %bb8.i.preheader
+  %_72.5 = icmp eq i64 %_78.5, 5
+  br i1 %_72.5, label %bb21.5, label %bb8.i.preheader
 
 bb21.5:                                           ; preds = %bb24.4
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
-  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #12
-  %_78.5.pre = load ptr, ptr %15, align 8
+  call void @_RNvMs7_NtCsk3r1bwIROfw_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs36aIja6ntoS_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(16) %vec) #14
+  %_79.5.pre = load ptr, ptr %15, align 8
   br label %bb8.i.preheader
 }
 
@@ -384,14 +389,16 @@ declare i64 @llvm.umax.i64(i64, i64) #10
 ; Function Attrs: cold minsize noreturn nounwind optsize
 declare dso_local void @_RNvNtCsk3r1bwIROfw_5alloc5alloc18handle_alloc_error(i64 noundef range(i64 1, -9223372036854775807), i64 noundef) unnamed_addr #9
 
+; optrich_host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #0
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #11
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #0
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #12
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
-declare void @llvm.experimental.noalias.scope.decl(metadata) #11
+declare void @llvm.experimental.noalias.scope.decl(metadata) #13
 
 attributes #0 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nofree noinline norecurse nosync nounwind memory(read, inaccessiblemem: none, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
@@ -404,9 +411,11 @@ attributes #7 = { nounwind allockind("realloc,aligned") allocsize(3) "alloc-fami
 attributes #8 = { nounwind allockind("alloc,uninitialized,aligned") allocsize(0) "alloc-family"="__rust_alloc" "alloc-variant-zeroed"="_RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed" "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #9 = { cold minsize noreturn nounwind optsize "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #10 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
-attributes #11 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
-attributes #12 = { nounwind }
-attributes #13 = { noreturn nounwind }
+attributes #11 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_mem_stats" }
+attributes #12 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #13 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
+attributes #14 = { nounwind }
+attributes #15 = { noreturn nounwind }
 
 !llvm.ident = !{!0}
 

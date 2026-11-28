@@ -22,24 +22,24 @@ start:
   %_10.1 = load ptr, ptr %4, align 8, !nonnull !1, !align !2
   %5 = getelementptr inbounds nuw i8, ptr %_10.1, i64 24
   %6 = load i32, ptr %buf.0, align 4, !noundef !1
-  %7 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %6) #3
+  %7 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %6) #4
   %8 = load ptr, ptr %5, align 8, !invariant.load !1, !nonnull !1
-  %_8 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %7) #3
+  %_8 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %7) #4
   store i32 %_8, ptr %buf.0, align 4
   %iter.sroa.0.0.ptr.1 = getelementptr inbounds nuw i8, ptr %buf.0, i64 4
   %9 = load i32, ptr %iter.sroa.0.0.ptr.1, align 4, !noundef !1
-  %10 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %9) #3
-  %_8.1 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %10) #3
+  %10 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %9) #4
+  %_8.1 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %10) #4
   store i32 %_8.1, ptr %iter.sroa.0.0.ptr.1, align 4
   %iter.sroa.0.0.ptr.2 = getelementptr inbounds nuw i8, ptr %buf.0, i64 8
   %11 = load i32, ptr %iter.sroa.0.0.ptr.2, align 4, !noundef !1
-  %12 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %11) #3
-  %_8.2 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %12) #3
+  %12 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %11) #4
+  %_8.2 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %12) #4
   store i32 %_8.2, ptr %iter.sroa.0.0.ptr.2, align 4
   %iter.sroa.0.0.ptr.3 = getelementptr inbounds nuw i8, ptr %buf.0, i64 12
   %13 = load i32, ptr %iter.sroa.0.0.ptr.3, align 4, !noundef !1
-  %14 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %13) #3
-  %_8.3 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %14) #3
+  %14 = tail call noundef i32 %2(ptr noundef nonnull %_9.0, i32 noundef %13) #4
+  %_8.3 = tail call noundef i32 %8(ptr noundef nonnull %_10.0, i32 noundef %14) #4
   store i32 %_8.3, ptr %iter.sroa.0.0.ptr.3, align 4
   ret void
 }
@@ -50,11 +50,11 @@ start:
   %_5 = alloca [32 x i8], align 8
   %buf = alloca [16 x i8], align 4
 ; call plugin_add::get_add_plugin
-  %0 = tail call { ptr, ptr } @_RNvCsjvHm6vzMJDC_10plugin_add14get_add_plugin() #3
+  %0 = tail call { ptr, ptr } @_RNvCsjvHm6vzMJDC_10plugin_add14get_add_plugin() #4
   %p0.0 = extractvalue { ptr, ptr } %0, 0
   %p0.1 = extractvalue { ptr, ptr } %0, 1
 ; call plugin_mul::get_mul_plugin
-  %1 = tail call { ptr, ptr } @_RNvCs3LavdIzDu85_10plugin_mul14get_mul_plugin() #3
+  %1 = tail call { ptr, ptr } @_RNvCs3LavdIzDu85_10plugin_mul14get_mul_plugin() #4
   %p1.0 = extractvalue { ptr, ptr } %1, 0
   %p1.1 = extractvalue { ptr, ptr } %1, 1
   call void @llvm.lifetime.start.p0(ptr nonnull %buf)
@@ -74,7 +74,7 @@ start:
   %7 = getelementptr inbounds nuw i8, ptr %_5, i64 24
   store ptr %p1.1, ptr %7, align 8
 ; call main::apply_all
-  call fastcc void @_RNvCsapUEd6f1toS_4main9apply_all(ptr noalias nofree noundef readonly align 8 captures(none) dereferenceable(32) %_5, ptr noalias nofree noundef nonnull align 4 %buf) #3
+  call fastcc void @_RNvCsapUEd6f1toS_4main9apply_all(ptr noalias nofree noundef readonly align 8 captures(none) dereferenceable(32) %_5, ptr noalias nofree noundef nonnull align 4 %buf) #4
   call void @llvm.lifetime.end.p0(ptr nonnull %_5)
   %_10 = load i32, ptr %buf, align 4, !noundef !1
   %_11 = load i32, ptr %2, align 4, !noundef !1
@@ -83,9 +83,12 @@ start:
   %_8 = add i32 %_9, %_12
   %_13 = load i32, ptr %4, align 4, !noundef !1
   %sum = add i32 %_8, %_13
-  tail call void @trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i64 noundef 2, i32 noundef %_10) #3
-  tail call void @trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i64 noundef 2, i32 noundef %_13) #3
-  tail call void @trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i64 noundef 3, i32 noundef %sum) #3
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i32 noundef 2, i32 noundef %_10) #4
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i32 noundef 2, i32 noundef %_13) #4
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i32 noundef 3, i32 noundef %sum) #4
   call void @llvm.lifetime.end.p0(ptr nonnull %buf)
   ret i32 %sum
 }
@@ -104,13 +107,15 @@ declare dso_local { ptr, ptr } @_RNvCsjvHm6vzMJDC_10plugin_add14get_add_plugin()
 ; Function Attrs: noinline nounwind
 declare dso_local { ptr, ptr } @_RNvCs3LavdIzDu85_10plugin_mul14get_mul_plugin() unnamed_addr #0
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #1
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #3
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #2 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-attributes #3 = { nounwind }
+attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #4 = { nounwind }
 
 !llvm.ident = !{!0}
 

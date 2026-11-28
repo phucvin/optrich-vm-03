@@ -16,10 +16,11 @@ define dso_local noundef i32 @main() unnamed_addr #0 {
 start:
   %edges = alloca [112 x i8], align 8
   %d = alloca [56 x i8], align 8
-  tail call void @trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i64 noundef 6) #5
+; call optrich_host::ffi::trace_mem_stats
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #7
   call void @llvm.lifetime.start.p0(ptr nonnull %d)
 ; call <dsu::Dsu>::new
-  call void @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new(ptr noalias nofree noundef nonnull sret([56 x i8]) align 8 captures(none) dereferenceable(56) %d, i64 noundef 8) #5
+  call void @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new(ptr noalias nofree noundef nonnull sret([56 x i8]) align 8 captures(none) dereferenceable(56) %d, i64 noundef 8) #7
   call void @llvm.lifetime.start.p0(ptr nonnull %edges)
   store i64 0, ptr %edges, align 8
   %0 = getelementptr inbounds nuw i8, ptr %edges, i64 8
@@ -49,33 +50,38 @@ start:
   %12 = getelementptr inbounds nuw i8, ptr %edges, i64 104
   store i64 5, ptr %12, align 8
 ; call <dsu::Dsu>::union_batch
-  %merged = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) %edges, i64 noundef 7) #5
+  %merged = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) %edges, i64 noundef 7) #7
 ; call <dsu::Dsu>::components
-  %comps = call noundef i32 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components(ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable(56) %d) #5
+  %comps = call noundef i32 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components(ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable(56) %d) #7
 ; call <dsu::Dsu>::find
-  %_12 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 0) #5
+  %_12 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 0) #7
 ; call <dsu::Dsu>::find
-  %_14 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 2) #5
+  %_14 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 2) #7
   %_11 = icmp eq i64 %_12, %_14
   %same_0_2 = zext i1 %_11 to i32
 ; call <dsu::Dsu>::find
-  %_18 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 3) #5
+  %_18 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 3) #7
 ; call <dsu::Dsu>::find
-  %_20 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 7) #5
+  %_20 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 7) #7
   %_17 = icmp eq i64 %_18, %_20
   %same_3_7 = zext i1 %_17 to i32
 ; call <dsu::Dsu>::find
-  %_24 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 0) #5
+  %_24 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 0) #7
 ; call <dsu::Dsu>::find
-  %_26 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 7) #5
+  %_26 = call noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef nonnull align 8 dereferenceable(56) %d, i64 noundef 7) #7
   %_23 = icmp eq i64 %_24, %_26
   %same_0_7 = zext i1 %_23 to i32
   %merged1 = trunc i64 %merged to i32
-  call void @trace_i32(ptr noundef nonnull @alloc_05c169b89fdc8e7a56d01ab7a1ceaaad, i64 noundef 6, i32 noundef %merged1) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_cd881d37be0a6f926aef82c8a72940a1, i64 noundef 10, i32 noundef %comps) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c, i64 noundef 8, i32 noundef %same_0_2) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_8c3f3bf869f4e6981e9f1f1491fc0b58, i64 noundef 8, i32 noundef %same_3_7) #5
-  call void @trace_i32(ptr noundef nonnull @alloc_31061329f090c30a8cf28fa05dea7763, i64 noundef 8, i32 noundef %same_0_7) #5
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_05c169b89fdc8e7a56d01ab7a1ceaaad, i32 noundef 6, i32 noundef %merged1) #7
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_cd881d37be0a6f926aef82c8a72940a1, i32 noundef 10, i32 noundef %comps) #7
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c, i32 noundef 8, i32 noundef %same_0_2) #7
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8c3f3bf869f4e6981e9f1f1491fc0b58, i32 noundef 8, i32 noundef %same_3_7) #7
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_31061329f090c30a8cf28fa05dea7763, i32 noundef 8, i32 noundef %same_0_7) #7
   call void @llvm.lifetime.end.p0(ptr nonnull %edges)
   call void @llvm.experimental.noalias.scope.decl(metadata !1)
   call void @llvm.experimental.noalias.scope.decl(metadata !4)
@@ -91,7 +97,7 @@ bb6.i.i.i.i.i:                                    ; preds = %start
   %14 = getelementptr inbounds nuw i8, ptr %d, i64 8
   %_16.i.i.i.i.i = load ptr, ptr %14, align 8, !alias.scope !17, !nonnull !18, !noundef !18
 ; call __rustc::__rust_dealloc
-  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_16.i.i.i.i.i, i64 noundef range(i64 4, 0) %_10.i.i.i.i.i, i64 noundef 4) #5, !noalias !17
+  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_16.i.i.i.i.i, i64 noundef range(i64 4, 0) %_10.i.i.i.i.i, i64 noundef 4) #7, !noalias !17
   br label %_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecmEECsapUEd6f1toS_4main.exit.i
 
 _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecmEECsapUEd6f1toS_4main.exit.i: ; preds = %bb6.i.i.i.i.i, %start
@@ -109,12 +115,13 @@ bb6.i.i.i.i2.i:                                   ; preds = %_RINvNtCs3BrL5760FL
   %17 = getelementptr inbounds nuw i8, ptr %d, i64 32
   %_16.i.i.i.i4.i = load ptr, ptr %17, align 8, !alias.scope !31, !nonnull !18, !noundef !18
 ; call __rustc::__rust_dealloc
-  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_16.i.i.i.i4.i, i64 noundef range(i64 4, 0) %_10.i.i.i.i3.i, i64 noundef 4) #5, !noalias !31
+  call void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr noundef nonnull %_16.i.i.i.i4.i, i64 noundef range(i64 4, 0) %_10.i.i.i.i3.i, i64 noundef 4) #7, !noalias !31
   br label %_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs8oTPWyqvHBb_3dsu3DsuECsapUEd6f1toS_4main.exit
 
 _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs8oTPWyqvHBb_3dsu3DsuECsapUEd6f1toS_4main.exit: ; preds = %_RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecmEECsapUEd6f1toS_4main.exit.i, %bb6.i.i.i.i2.i
   call void @llvm.lifetime.end.p0(ptr nonnull %d)
-  call void @trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i64 noundef 10) #5
+; call optrich_host::ffi::trace_mem_stats
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i32 noundef 10) #7
   %_36 = mul i32 %merged1, 10
   %_0 = add i32 %_36, %comps
   ret i32 %_0
@@ -130,37 +137,41 @@ declare void @llvm.lifetime.end.p0(ptr captures(none)) #1
 ; Function Attrs: nounwind allockind("free")
 declare dso_local void @_RNvCs3BrL5760FL7_7___rustc14___rust_dealloc(ptr allocptr noundef nonnull captures(address), i64 noundef, i64 noundef range(i64 1, -9223372036854775807)) unnamed_addr #2
 
+; optrich_host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #0
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #3
 
 ; <dsu::Dsu>::new
 ; Function Attrs: noinline nounwind
-declare dso_local void @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new(ptr dead_on_unwind noalias nofree noundef writable sret([56 x i8]) align 8 captures(none) dereferenceable(56), i64 noundef) unnamed_addr #3
+declare dso_local void @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new(ptr dead_on_unwind noalias nofree noundef writable sret([56 x i8]) align 8 captures(none) dereferenceable(56), i64 noundef) unnamed_addr #4
 
 ; <dsu::Dsu>::union_batch
 ; Function Attrs: noinline nounwind
-declare dso_local noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch(ptr noalias nofree noundef align 8 dereferenceable(56), ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance), i64 noundef range(i64 0, 576460752303423488)) unnamed_addr #3
+declare dso_local noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch(ptr noalias nofree noundef align 8 dereferenceable(56), ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance), i64 noundef range(i64 0, 576460752303423488)) unnamed_addr #4
 
 ; <dsu::Dsu>::components
 ; Function Attrs: noinline nounwind
-declare dso_local noundef i32 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(56)) unnamed_addr #3
+declare dso_local noundef i32 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(56)) unnamed_addr #4
 
 ; <dsu::Dsu>::find
 ; Function Attrs: noinline nounwind
-declare dso_local noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef align 8 dereferenceable(56), i64 noundef) unnamed_addr #3
+declare dso_local noundef i64 @_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef align 8 dereferenceable(56), i64 noundef) unnamed_addr #4
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #0
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
-declare void @llvm.experimental.noalias.scope.decl(metadata) #4
+declare void @llvm.experimental.noalias.scope.decl(metadata) #6
 
 attributes #0 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #2 = { nounwind allockind("free") "alloc-family"="__rust_alloc" "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #3 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #4 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
-attributes #5 = { nounwind }
+attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_mem_stats" }
+attributes #4 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #6 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
+attributes #7 = { nounwind }
 
 !llvm.ident = !{!0}
 

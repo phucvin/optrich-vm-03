@@ -94,14 +94,17 @@ start:
   %7 = getelementptr inbounds nuw i8, ptr %_9, i64 8
   store ptr %weight, ptr %7, align 8
 ; call sorter::insertion_sort_dyn
-  call void @_RNvCsgHf6ioVXYCN_6sorter18insertion_sort_dyn(ptr noalias nofree noundef nonnull align 4 %recs, i64 noundef 4, ptr noundef nonnull %_9, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(40) @vtable.0) #6
+  call void @_RNvCsgHf6ioVXYCN_6sorter18insertion_sort_dyn(ptr noalias nofree noundef nonnull align 4 %recs, i64 noundef 4, ptr noundef nonnull %_9, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(40) @vtable.0) #7
   call void @llvm.lifetime.end.p0(ptr nonnull %_9)
   %_13 = load i32, ptr %0, align 4, !noundef !1
-  call void @trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i64 noundef 9, i32 noundef %_13) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i32 noundef 9, i32 noundef %_13) #7
   %_15 = load i32, ptr %5, align 4, !noundef !1
-  call void @trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i64 noundef 8, i32 noundef %_15) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i32 noundef 8, i32 noundef %_15) #7
   %_17 = load i32, ptr %comparisons, align 4, !noundef !1
-  call void @trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i64 noundef 11, i32 noundef %_17) #6
+; call optrich_host::ffi::trace_i32
+  call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i32 noundef 11, i32 noundef %_17) #7
   %_20 = load i32, ptr %0, align 4, !noundef !1
   %_19 = mul i32 %_20, 100
   %_22 = load i32, ptr %5, align 4, !noundef !1
@@ -125,19 +128,21 @@ declare dso_local void @_RNvCsgHf6ioVXYCN_6sorter18insertion_sort_dyn(ptr noalia
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #3
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
-declare void @llvm.experimental.noalias.scope.decl(metadata) #5
+declare void @llvm.experimental.noalias.scope.decl(metadata) #6
 
 attributes #0 = { inlinehint mustprogress nofree norecurse nosync nounwind willreturn memory(readwrite, inaccessiblemem: none, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { inlinehint mustprogress nofree norecurse nosync nounwind willreturn memory(readwrite, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #3 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #4 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #5 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
-attributes #6 = { nounwind }
+attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #6 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite) }
+attributes #7 = { nounwind }
 
 !llvm.ident = !{!0}
 

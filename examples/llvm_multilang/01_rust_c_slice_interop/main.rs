@@ -2,10 +2,11 @@
 extern crate alloc;
 use alloc::vec;
 
+#[link(wasm_import_module = "host")]
 extern "C" {
-    fn trace_i32(label_ptr: *const u8, label_len: usize, val: i32);
-    fn trace_handle(label_ptr: *const u8, label_len: usize, ptr: *const u8);
-    fn trace_mem_stats(label_ptr: *const u8, label_len: usize);
+    fn trace_i32(label_ptr: *const u8, label_len: u32, val: i32);
+    fn trace_handle(label_ptr: *const u8, label_len: u32, ptr: *const u8);
+    fn trace_mem_stats(label_ptr: *const u8, label_len: u32);
 }
 
 #[link(wasm_import_module = "scale")]
@@ -15,15 +16,15 @@ extern "C" {
 }
 
 fn tr_i32(lbl: &str, v: i32) {
-    unsafe { trace_i32(lbl.as_ptr(), lbl.len(), v); }
+    unsafe { trace_i32(lbl.as_ptr(), lbl.len() as u32, v); }
 }
 
 fn tr_handle<T>(lbl: &str, p: *const T) {
-    unsafe { trace_handle(lbl.as_ptr(), lbl.len(), p as *const u8); }
+    unsafe { trace_handle(lbl.as_ptr(), lbl.len() as u32, p as *const u8); }
 }
 
 fn tr_mem(lbl: &str) {
-    unsafe { trace_mem_stats(lbl.as_ptr(), lbl.len()); }
+    unsafe { trace_mem_stats(lbl.as_ptr(), lbl.len() as u32); }
 }
 
 #[no_mangle]

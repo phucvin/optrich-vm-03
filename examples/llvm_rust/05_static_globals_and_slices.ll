@@ -92,29 +92,36 @@ bb2:                                              ; preds = %bb2.loopexit.unr-lc
 define dso_local noundef i32 @main() unnamed_addr #1 {
 start:
 ; call 05_static_globals_and_slices::slice_sum
-  %sum = tail call noundef i32 @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7WEIGHTS, i64 4), i64 noundef 3) #3
+  %sum = tail call noundef i32 @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7WEIGHTS, i64 4), i64 noundef 3) #5
   %0 = load i32, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7COUNTER.0, align 4, !noundef !1
   %1 = add i32 %0, %sum
   store i32 %1, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7COUNTER.0, align 4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i64 noundef 7, i32 noundef %sum) #3
-  tail call void @trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i64 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i64 noundef 5) #3
-  tail call void @trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i64 noundef 7, i32 noundef %1) #3
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i32 noundef 7, i32 noundef %sum) #5
+; call optrich_host::ffi::trace_str
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i32 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i32 noundef 5) #5
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i32 noundef 7, i32 noundef %1) #5
   ret i32 %1
 }
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #1
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #2
 
+; optrich_host::ffi::trace_str
 ; Function Attrs: nounwind
-declare dso_local void @trace_str(ptr noundef, i64 noundef, ptr noundef, i64 noundef) unnamed_addr #1
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #3
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
-declare void @llvm.assume(i1 noundef) #2
+declare void @llvm.assume(i1 noundef) #4
 
 attributes #0 = { nofree noinline norecurse nosync nounwind memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #2 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
-attributes #3 = { nounwind }
+attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_str" }
+attributes #4 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
+attributes #5 = { nounwind }
 
 !llvm.ident = !{!0}
 

@@ -1,10 +1,10 @@
 (module
-  (import "host" "trace_i32" (func $__host_trace_i32 (param handle i32 i32 i32)))
-  (import "host" "trace_mem_stats" (func $__host_trace_mem_stats (param handle i32 i32)))
+  (import "host" "trace_mem_stats" (func $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats (param handle i32 i32)))
   (import "dsu" "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new" (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new (param handle i32 i64)))
   (import "dsu" "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch" (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu11union_batch (param handle i32 handle i32 i64) (result i64)))
   (import "dsu" "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components" (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu10components (param handle i32) (result i32)))
   (import "dsu" "_RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find" (func $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (param handle i32 i64) (result i64)))
+  (import "host" "trace_i32" (func $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (param handle i32 i32 i32)))
   (data $g_alloc_e49a8dce3195009b64f9549143de050b "before")
   (data $g_alloc_05c169b89fdc8e7a56d01ab7a1ceaaad "merged")
   (data $g_alloc_cd881d37be0a6f926aef82c8a72940a1 "components")
@@ -33,7 +33,7 @@
     (local.set $__frame (mem.frame_alloc (i32.const 168)))
     (block $__blk_2
       ;; start
-      (call $__host_trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats (mem.data $g_alloc_e49a8dce3195009b64f9549143de050b) (i32.const 0) (i32.const 6))
       (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu3new (local.get $__frame) (i32.const 112) (i64.const 8))
       (mem.write_i64 (local.get $__frame) (i32.const 0) (i64.const 0))
       (mem.write_i64 (local.get $__frame) (i32.const 8) (i64.const 1))
@@ -58,11 +58,11 @@
       (local.set $v__24 (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (local.get $__frame) (i32.const 112) (i64.const 0)))
       (local.set $v__26 (call $fn__RNvMCs8oTPWyqvHBb_3dsuNtB2_3Dsu4find (local.get $__frame) (i32.const 112) (i64.const 7)))
       (local.set $v_merged1 (i32.wrap_i64 (local.get $v_merged)))
-      (call $__host_trace_i32 (mem.data $g_alloc_05c169b89fdc8e7a56d01ab7a1ceaaad) (i32.const 0) (i32.const 6) (local.get $v_merged1))
-      (call $__host_trace_i32 (mem.data $g_alloc_cd881d37be0a6f926aef82c8a72940a1) (i32.const 0) (i32.const 10) (local.get $v_comps))
-      (call $__host_trace_i32 (mem.data $g_alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__12) (local.get $v__14)) (i32.const 1)))
-      (call $__host_trace_i32 (mem.data $g_alloc_8c3f3bf869f4e6981e9f1f1491fc0b58) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__18) (local.get $v__20)) (i32.const 1)))
-      (call $__host_trace_i32 (mem.data $g_alloc_31061329f090c30a8cf28fa05dea7763) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__24) (local.get $v__26)) (i32.const 1)))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (mem.data $g_alloc_05c169b89fdc8e7a56d01ab7a1ceaaad) (i32.const 0) (i32.const 6) (local.get $v_merged1))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (mem.data $g_alloc_cd881d37be0a6f926aef82c8a72940a1) (i32.const 0) (i32.const 10) (local.get $v_comps))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (mem.data $g_alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__12) (local.get $v__14)) (i32.const 1)))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (mem.data $g_alloc_8c3f3bf869f4e6981e9f1f1491fc0b58) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__18) (local.get $v__20)) (i32.const 1)))
+      (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32 (mem.data $g_alloc_31061329f090c30a8cf28fa05dea7763) (i32.const 0) (i32.const 8) (i32.and (i64.eq (local.get $v__24) (local.get $v__26)) (i32.const 1)))
       (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 112)))
       (br_if $__blk_2 (i64.eqz (local.get $v__9.i.i.i.i.i)))
       ;; bb6.i.i.i.i.i
@@ -80,7 +80,7 @@
       (if (i32.eqz (mem.is_null (local.get $v__16.i.i.i.i4.i_0))) (then (mem.free (local.get $v__16.i.i.i.i4.i_0))))
     )
     ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs8oTPWyqvHBb_3dsu3DsuECsapUEd6f1toS_4main.exit
-    (call $__host_trace_mem_stats (mem.data $g_alloc_1b2f10f69ce73648616295f18da675ee) (i32.const 0) (i32.const 10))
+    (call $fn__RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats (mem.data $g_alloc_1b2f10f69ce73648616295f18da675ee) (i32.const 0) (i32.const 10))
     (local.set $__t0 (i32.add (i32.mul (local.get $v_merged1) (i32.const 10)) (local.get $v_comps)))
     (mem.frame_free (local.get $__frame))
     (return (local.get $__t0))

@@ -90,13 +90,13 @@ start:
   %2 = getelementptr inbounds nuw i8, ptr %r, i64 12
   store i32 6, ptr %2, align 4
 ; call 02_stack_alloca_and_structs::translate_point
-  call void @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs15translate_point(ptr noalias nofree noundef nonnull align 4 dereferenceable(8) %r, i32 noundef 5, i32 noundef -3) #4
+  call void @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs15translate_point(ptr noalias nofree noundef nonnull align 4 dereferenceable(8) %r, i32 noundef 5, i32 noundef -3) #6
 ; call 02_stack_alloca_and_structs::rect_area
-  %area = call noundef i32 @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs9rect_area(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(16) %r) #4
+  %area = call noundef i32 @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs9rect_area(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(16) %r) #6
   call void @llvm.lifetime.start.p0(ptr nonnull %bonus)
   store i32 10, ptr %bonus, align 4
 ; call 02_stack_alloca_and_structs::add_in_place
-  call void @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs12add_in_place(ptr noalias nofree noundef nonnull align 4 dereferenceable(4) %bonus, i32 noundef 15) #4
+  call void @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs12add_in_place(ptr noalias nofree noundef nonnull align 4 dereferenceable(4) %bonus, i32 noundef 15) #6
   call void @llvm.lifetime.start.p0(ptr nonnull %arr)
   %3 = getelementptr inbounds nuw i8, ptr %arr, i64 4
   store i32 2, ptr %3, align 4
@@ -116,14 +116,20 @@ start:
   %_11 = load i32, ptr %0, align 4, !noundef !1
   store i32 %_11, ptr %9, align 4
 ; call 02_stack_alloca_and_structs::sum_array
-  %total = call noundef i32 @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs9sum_array(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(32) %arr) #4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_e90a79cded9e434983d79a378795f547, i64 noundef 8, i32 noundef %_10) #4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_20a8b473b258104f00f2ac4fd1b5b907, i64 noundef 8, i32 noundef %_11) #4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_2691a423b10f6d71c4997e70669305a9, i64 noundef 4, i32 noundef %area) #4
+  %total = call noundef i32 @_RNvCsfjW8e6pfy8j_27_02_stack_alloca_and_structs9sum_array(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(32) %arr) #6
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e90a79cded9e434983d79a378795f547, i32 noundef 8, i32 noundef %_10) #6
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_20a8b473b258104f00f2ac4fd1b5b907, i32 noundef 8, i32 noundef %_11) #6
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_2691a423b10f6d71c4997e70669305a9, i32 noundef 4, i32 noundef %area) #6
   %_20 = load i32, ptr %bonus, align 4, !noundef !1
-  tail call void @trace_i32(ptr noundef nonnull @alloc_fc072ab8e61f4205bdb882d5817625de, i64 noundef 5, i32 noundef %_20) #4
-  tail call void @trace_i32(ptr noundef nonnull @alloc_c90aa662b7398908e891dedcf90bb573, i64 noundef 7, i32 noundef %total) #4
-  tail call void @trace_mem_stats(ptr noundef nonnull @alloc_b98c959d475e99953d99ecf1f2b00ecf, i64 noundef 8) #4
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_fc072ab8e61f4205bdb882d5817625de, i32 noundef 5, i32 noundef %_20) #6
+; call optrich_host::ffi::trace_i32
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_c90aa662b7398908e891dedcf90bb573, i32 noundef 7, i32 noundef %total) #6
+; call optrich_host::ffi::trace_mem_stats
+  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_b98c959d475e99953d99ecf1f2b00ecf, i32 noundef 8) #6
   %_23 = add i32 %total, %area
   %_0 = add i32 %_23, %_20
   call void @llvm.lifetime.end.p0(ptr nonnull %arr)
@@ -138,17 +144,21 @@ declare void @llvm.lifetime.start.p0(ptr captures(none)) #3
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #3
 
+; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #4
 
+; optrich_host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #5
 
 attributes #0 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #3 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-attributes #4 = { nounwind }
+attributes #4 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_mem_stats" }
+attributes #6 = { nounwind }
 
 !llvm.ident = !{!0}
 

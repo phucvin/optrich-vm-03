@@ -2,8 +2,10 @@
 #include <stdint.h>
 
 extern "C" {
-void trace_i32(const uint8_t* label_ptr, size_t label_len, int32_t val);
-void trace_mem_stats(const uint8_t* label_ptr, size_t label_len);
+void trace_i32(const uint8_t* label_ptr, uint32_t label_len, int32_t val)
+    __attribute__((import_module("host")));
+void trace_mem_stats(const uint8_t* label_ptr, uint32_t label_len)
+    __attribute__((import_module("host")));
 void* malloc(size_t sz);
 void free(void* p);
 }
