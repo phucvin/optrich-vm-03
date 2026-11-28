@@ -130,6 +130,13 @@ enum class Op : uint16_t {
     LocalMemReadHandleImm,// push(mem.readHandle(locals[a].handle, b))
     LocalMemReadU8,       // push(mem.readU8(locals[a].handle, locals[b].u32))
     LocalMemWriteI32,     // mem.writeI32(locals[a].handle, locals[b>>16].u32, locals[b&0xFFFF].i32)
+    JumpIfLocalGeSmallC,  // if (locals[a>>8].i32 >= (int8_t)(a&0xFF)) pc = b
+    JumpIfLocalGeLocalS,  // if (locals[a>>8].i32 >= locals[a&0xFF].i32) pc = b
+    JumpIfLocalGeLocalU,  // if (locals[a>>8].u32 >= locals[a&0xFF].u32) pc = b
+    I32AddC,              // sp[-1].u32 += b
+    I32SubC,              // sp[-1].u32 -= b
+    I32MulC,              // sp[-1].u32 *= b
+    I32ShrUC,             // sp[-1].u32 >>= (b & 31)
 
     Count_
 };

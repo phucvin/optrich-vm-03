@@ -1340,6 +1340,49 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
             continue;
         }
 
+        // Pattern 1c (4 ops): LocalGet(a) + I32Const(c in int8) + {I32LtS + JumpIfZero | I32GeS + JumpIfNonZero} -> JumpIfLocalGeSmallC
+        if (i + 4 <= n && noInnerTarget(i, 4) &&
+            out_.code[i].op == Op::LocalGet &&
+            out_.code[i + 1].op == Op::I32Const &&
+            out_.code[i].b <= 0xFFu &&
+            ((out_.code[i + 2].op == Op::I32LtS && out_.code[i + 3].op == Op::JumpIfZero) ||
+             (out_.code[i + 2].op == Op::I32GeS && out_.code[i + 3].op == Op::JumpIfNonZero))) {
+            int32_t imm = 0;
+            std::memcpy(&imm, &out_.code[i + 1].b, 4);
+            if (imm >= -128 && imm <= 127) {
+                uint16_t packed = static_cast<uint16_t>((out_.code[i].b << 8) | static_cast<uint8_t>(static_cast<int8_t>(imm)));
+                fused.push_back(Instr{Op::JumpIfLocalGeSmallC, packed, out_.code[i + 3].b});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+        }
+
+        // Pattern 1d (4 ops): LocalGet(a) + LocalGet(b) + {I32GeS/U + JumpIfNonZero | I32LtS/U + JumpIfZero} -> JumpIfLocalGeLocalS/U
+        if (i + 4 <= n && noInnerTarget(i, 4) &&
+            out_.code[i].op == Op::LocalGet &&
+            out_.code[i + 1].op == Op::LocalGet &&
+            out_.code[i].b <= 0xFFu &&
+            out_.code[i + 1].b <= 0xFFu) {
+            Op op2 = out_.code[i + 2].op;
+            Op op3 = out_.code[i + 3].op;
+            Op fusedOp = Op::Count_;
+            if ((op2 == Op::I32GeS && op3 == Op::JumpIfNonZero) ||
+                (op2 == Op::I32LtS && op3 == Op::JumpIfZero)) {
+                fusedOp = Op::JumpIfLocalGeLocalS;
+            } else if ((op2 == Op::I32GeU && op3 == Op::JumpIfNonZero) ||
+                       (op2 == Op::I32LtU && op3 == Op::JumpIfZero)) {
+                fusedOp = Op::JumpIfLocalGeLocalU;
+            }
+            if (fusedOp != Op::Count_) {
+                uint16_t packed = static_cast<uint16_t>((out_.code[i].b << 8) | out_.code[i + 1].b);
+                fused.push_back(Instr{fusedOp, packed, out_.code[i + 3].b});
+                remap[i + 1] = remap[i + 2] = remap[i + 3] = newPc;
+                i += 4;
+                continue;
+            }
+        }
+
         // Pattern 2 (3 ops): LocalGet(a) + LocalGet(b) + {I32Add | I32LtS | I32GtS | MemReadI32 | MemReadI64 | MemReadU8}
         if (i + 3 <= n && noInnerTarget(i, 3) &&
             out_.code[i].op == Op::LocalGet &&
@@ -1423,6 +1466,24 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
             continue;
         }
 
+        // Pattern 7 (2 ops): I32Const(c) + {I32Add | I32Sub | I32Mul | I32ShrU} -> I32*C
+        if (i + 2 <= n && noInnerTarget(i, 2) &&
+            out_.code[i].op == Op::I32Const) {
+            Op op1 = out_.code[i + 1].op;
+            Op fusedOp = Op::Count_;
+            uint32_t imm = out_.code[i].b;
+            if (op1 == Op::I32Add) fusedOp = Op::I32AddC;
+            else if (op1 == Op::I32Sub) fusedOp = Op::I32SubC;
+            else if (op1 == Op::I32Mul) fusedOp = Op::I32MulC;
+            else if (op1 == Op::I32ShrU) { fusedOp = Op::I32ShrUC; imm &= 31u; }
+            if (fusedOp != Op::Count_) {
+                fused.push_back(Instr{fusedOp, 0, imm});
+                remap[i + 1] = newPc;
+                i += 2;
+                continue;
+            }
+        }
+
         fused.push_back(out_.code[i]);
         ++i;
     }
@@ -1430,7 +1491,9 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
 
     // 3. Remap all branch target PCs.
     for (Instr& ins : fused) {
-        if (ins.op == Op::Jump || ins.op == Op::JumpIfZero || ins.op == Op::JumpIfNonZero) {
+        if (ins.op == Op::Jump || ins.op == Op::JumpIfZero || ins.op == Op::JumpIfNonZero ||
+            ins.op == Op::JumpIfLocalGeSmallC || ins.op == Op::JumpIfLocalGeLocalS ||
+            ins.op == Op::JumpIfLocalGeLocalU) {
             ins.b = remap[ins.b];
         }
     }

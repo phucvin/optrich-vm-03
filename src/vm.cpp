@@ -331,6 +331,13 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_LocalMemReadHandleImm,
         &&L_LocalMemReadU8,
         &&L_LocalMemWriteI32,
+        &&L_JumpIfLocalGeSmallC,
+        &&L_JumpIfLocalGeLocalS,
+        &&L_JumpIfLocalGeLocalU,
+        &&L_I32AddC,
+        &&L_I32SubC,
+        &&L_I32MulC,
+        &&L_I32ShrUC,
     };
 
 #define DISPATCH() do { ins = *pc++; goto *kDispatch[static_cast<size_t>(ins.op)]; } while (0)
@@ -819,6 +826,35 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
     }
     CASE(LocalMemWriteI32) {
         mem.writeI32(locals[ins.a].handle, locals[ins.b >> 16].u32, locals[ins.b & 0xFFFFu].i32);
+        DISPATCH();
+    }
+    CASE(JumpIfLocalGeSmallC) {
+        int32_t imm = static_cast<int32_t>(static_cast<int8_t>(ins.a & 0xFFu));
+        if (locals[ins.a >> 8].i32 >= imm) pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+    CASE(JumpIfLocalGeLocalS) {
+        if (locals[ins.a >> 8].i32 >= locals[ins.a & 0xFFu].i32) pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+    CASE(JumpIfLocalGeLocalU) {
+        if (locals[ins.a >> 8].u32 >= locals[ins.a & 0xFFu].u32) pc = fn->code.data() + ins.b;
+        DISPATCH();
+    }
+    CASE(I32AddC) {
+        sp[-1].u32 += ins.b;
+        DISPATCH();
+    }
+    CASE(I32SubC) {
+        sp[-1].u32 -= ins.b;
+        DISPATCH();
+    }
+    CASE(I32MulC) {
+        sp[-1].u32 *= ins.b;
+        DISPATCH();
+    }
+    CASE(I32ShrUC) {
+        sp[-1].u32 >>= ins.b;
         DISPATCH();
     }
 

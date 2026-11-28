@@ -1291,6 +1291,50 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.loadLocal(X2, ins.b & 0xFFFFu);
                 e.emitInlineMemWrite(4);
                 break;
+            case Op::JumpIfLocalGeSmallC: {
+                int32_t imm = static_cast<int32_t>(static_cast<int8_t>(ins.a & 0xFFu));
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, static_cast<uint32_t>(imm));
+                e.cmpW(X0, X1);
+                e.bCondLabel(kCondGE, ins.b);
+                break;
+            }
+            case Op::JumpIfLocalGeLocalS:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.cmpW(X0, X1);
+                e.bCondLabel(kCondGE, ins.b);
+                break;
+            case Op::JumpIfLocalGeLocalU:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.cmpW(X0, X1);
+                e.bCondLabel(kCondHS, ins.b);
+                break;
+            case Op::I32AddC:
+                e.popX(X0);
+                e.movImm32(X1, ins.b);
+                e.addW(X0, X0, X1);
+                e.pushX(X0);
+                break;
+            case Op::I32SubC:
+                e.popX(X0);
+                e.movImm32(X1, ins.b);
+                e.subW(X0, X0, X1);
+                e.pushX(X0);
+                break;
+            case Op::I32MulC:
+                e.popX(X0);
+                e.movImm32(X1, ins.b);
+                e.mulW(X0, X0, X1);
+                e.pushX(X0);
+                break;
+            case Op::I32ShrUC:
+                e.popX(X0);
+                e.movImm32(X1, ins.b);
+                e.lsrW(X0, X0, X1);
+                e.pushX(X0);
+                break;
 
             default:
                 // Rare FP op (e.g. trunc_sat/min/max/nearest/ceil/floor) -> interpreter fallback

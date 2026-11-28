@@ -448,7 +448,7 @@ static void testPeepholeSuperinstructions() {
     bool hasInc = false, hasLtS = false, hasMemRead = false;
     for (const Instr& ins : optMod.funcs[0].code) {
         if (ins.op == Op::LocalIncI32)      hasInc = true;
-        if (ins.op == Op::LocalGetLocalLtS) hasLtS = true;
+        if (ins.op == Op::LocalGetLocalLtS || ins.op == Op::JumpIfLocalGeLocalS) hasLtS = true;
         if (ins.op == Op::LocalMemReadI32)  hasMemRead = true;
     }
     EXPECT_TRUE(hasInc);
