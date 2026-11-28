@@ -1,8 +1,10 @@
-# Native C-ABI & `(handle, i32)` Lowering to Optrich VM 03 WAT
+# Native C-ABI & `(handle, i32)` Lowering to Optrich VM 03 WAT *(Historical — Phase 3 Reference)*
 
-This document specifies how normal C types, pointers, aggregates, and calls lower natively to `optrich-vm-03` WAT without Split Blocks, GC, or a linear-memory sandbox.
-
-> **Note:** An earlier roadmap planned a standalone custom C-to-Optrich-WAT compiler for Phase 4. That C-only compiler has been **superseded** by the **LLVM IR → Optrich WAT** backend in Phase 4 (see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) and [`docs/multi-language-compilation.md`](multi-language-compilation.md)). This spec remains the reference **native `(handle, i32)` ABI and lowering model** for Phase 3 WAT examples and the Phase 4 LLVM IR backend.
+> [!NOTE]
+> **Historical Document:** This early design note describes the hand-written Phase 3 WAT C-ABI and an earlier C-only compiler sketch. It has been **superseded by [`docs/llvm-ir-backend.md`](llvm-ir-backend.md)**, which documents the implemented Phase 4 LLVM IR → Optrich WAT / `.wasm` backend. Key differences in the implemented Phase 4 ABI:
+> * In-memory pointers are stored little-endian as `[off: u32, handle: u32]` (bit-identical to `ptrtoint` `(handle << 32) | off`).
+> * Opaque `ptr` function pointers are 8-byte `(handle.null, funcref_id)` pairs (rather than 4-byte `funcref`s).
+> * Static `alloca` stack frames use the LIFO stack-frame arena (`mem.frame_alloc` / `mem.frame_free`).
 
 ---
 

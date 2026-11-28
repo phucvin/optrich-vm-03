@@ -16,12 +16,16 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `mem.alloc`/`mem.free`, plus Zig ↔ Rust/C zero-copy slice interop.
 * **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of 64-bit TinyGo LLVM IR lowering.
 
-### 3. Binary Pipeline Optimization
-* **Direct `LlvmModule` → Optrich `.wasm` binary emitter:** Currently `compileLlvmToWasm` lowers `LlvmModule` → WAT → `.wasm` binary (and `optrich` loads `.wasm` directly into `CompiledModule` without WAT parsing at runtime). Emitting the `.wasm` binary sections directly from `Llvm2WatCompiler` will eliminate the intermediate WAT string formatting/parsing step during AOT compilation as well.
-
-### 4. Hardening & Fuzzing
+### 3. Hardening & Fuzzing
 * **ASan + UBSan full-suite pass (`make test-asan`):** Extend `test-asan` to cover `test_llvm_rust_golden`, `test_llvm2wat`, and `wasm_binary` encoder/decoder tests.
 * **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
 
-### 5. Performance / Post-Phase 4
+### 4. Performance / Post-Phase 4
 * **Baseline JIT compiler:** Lower validated `CompiledModule` bytecode (including `mem.*` inline fast-paths) to native `x86_64` / `aarch64` machine code if interpreter throughput becomes the bottleneck.
+
+---
+
+## Obsolete / Not Planned
+
+* **Direct `LlvmModule` → Optrich `.wasm` binary emitter (bypassing intermediate WAT):**
+  * *Why not needed:* Runtime execution (`optrich foo.wasm`) already decodes `.wasm` binaries directly into `CompiledModule` with zero WAT parsing, so cold-start performance already gets the full binary speedup. Meanwhile, AOT compilation (`llvm2wat` → WAT → `encodeWatToWasm` → `.wasm`) takes only a few milliseconds even on 150 KB+ `.ll` modules, and routing through a single lowering pass guarantees exact 1:1 parity between `.wat` and `.wasm` without duplicating ~2,500 lines of LLVM IR lowering logic.

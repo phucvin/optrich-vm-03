@@ -15,7 +15,7 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 ## Documentation
 
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, 4-byte handles, host-safety invariants, WAT opcode set, and multi-module runtime design.
-* [Native C-ABI & `(handle, i32)` Lowering](docs/c-lowering.md) — `(handle, i32 offset)` pointers, structs/unions, `malloc`/`free`/`realloc`, `&local` frame blocks, function pointers, and cross-module composition (target ABI for Option 1 / LLVM IR).
+* [Native C-ABI & `(handle, i32)` Lowering (Historical)](docs/c-lowering.md) — Early Phase 3 C-ABI reference (superseded by [`docs/llvm-ir-backend.md`](docs/llvm-ir-backend.md)).
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: LLVM IR → Optrich WAT (Phase 4) and archived alternatives.
 * [LLVM IR → Optrich WAT Backend](docs/llvm-ir-backend.md) — Phase 4 design & implementation: opaque `ptr` unification, 64-bit `(handle << 32) | off` packing, Stackifier CFG lowering, static relocations, Optrich Wasm binary format (`0xF0` opcodes), and multi-language validation.
 * [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native `(handle, i32)` LLVM IR lowering).
