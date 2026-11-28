@@ -14,12 +14,26 @@ pub struct PricingModel {
 impl PricingModel {
     #[inline(never)]
     pub fn new(price: Signal<i32>, qty: Signal<i32>) -> Self {
-        let subtotal = create_memo(move || price.get() * qty.get());
-        let discount = create_memo(move || if subtotal.get() >= 100 { 20 } else { 0 });
+        let subtotal = {
+            let price = price.clone();
+            let qty = qty.clone();
+            create_memo(move || price.get() * qty.get())
+        };
+        let discount = {
+            let subtotal = subtotal.clone();
+            create_memo(move || if subtotal.get() >= 100 { 20 } else { 0 })
+        };
         // Depends ONLY on discount: verifies push-pull Check cutoff when discount stays 0.
-        let tier_bonus = create_memo(move || discount.get() * 3);
+        let tier_bonus = {
+            let discount = discount.clone();
+            create_memo(move || discount.get() * 3)
+        };
         // Diamond dependency: subtotal -> discount -> total AND subtotal -> total.
-        let total = create_memo(move || subtotal.get() - discount.get());
+        let total = {
+            let subtotal = subtotal.clone();
+            let discount = discount.clone();
+            create_memo(move || subtotal.get() - discount.get())
+        };
         Self {
             subtotal,
             discount,

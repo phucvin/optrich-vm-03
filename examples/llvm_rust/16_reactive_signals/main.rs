@@ -9,20 +9,20 @@ use alloc::rc::Rc;
 use core::cell::Cell;
 use optrich_host::{trace_i32, trace_mem};
 use pricing::PricingModel;
-use signals::{create_effect, create_signal, with_runtime};
+use signals::{create_effect, create_signal};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
     trace_mem("before");
 
-    let final_total = with_runtime(|| {
+    let final_total = {
         let price = create_signal(10);
         let qty = create_signal(5);
-        let model = PricingModel::new(price, qty);
+        let model = PricingModel::new(price.clone(), qty.clone());
 
         let last_total = Rc::new(Cell::new(0));
         let last_total_eff = Rc::clone(&last_total);
-        let total = model.total;
+        let total = model.total.clone();
         let eff = create_effect(move || {
             let t = total.get();
             last_total_eff.set(t);
@@ -57,7 +57,7 @@ pub extern "C" fn main() -> i32 {
         trace_i32("effect_runs", eff.runs() as i32);
 
         last_total.get()
-    });
+    };
 
     trace_mem("after_drop");
     final_total
