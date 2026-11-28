@@ -35,6 +35,15 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
 
 static int g_failures = 0;
 static bool g_regenWat = false;
+static bool g_emitWasmOnly = false;
+
+static void writeWasmFile(const fs::path& llPath, const std::vector<uint8_t>& wasm) {
+    fs::path wasmPath = llPath;
+    wasmPath.replace_extension(".wasm");
+    std::ofstream out(wasmPath, std::ios::binary);
+    if (!out) throw std::runtime_error("cannot write " + wasmPath.string());
+    out.write(reinterpret_cast<const char*>(wasm.data()), static_cast<std::streamsize>(wasm.size()));
+}
 
 static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& wat) {
     fs::path watPath = llPath;
@@ -117,6 +126,10 @@ static void runSingleLl(const fs::path& llPath) {
 
     std::string expected = readText(expPath);
     std::string irText = readText(llPath);
+    if (g_emitWasmOnly) {
+        writeWasmFile(llPath, compileLlvmIrTextToWasm(irText));
+        return;
+    }
     std::string wat = compileLlvmIrTextToWat(irText);
     checkOrRegenWatSnapshot(llPath, wat);
 
@@ -190,6 +203,13 @@ static void runMultiLl(const fs::path& dir) {
 
     // Verify both WAT text (and checked-in .wat snapshots) and Optrich Wasm binary pipelines
     LlvmModule mainMod = parseLlvmIr(readText(dir / "main.ll"));
+    if (g_emitWasmOnly) {
+        for (const auto& dep : deps) {
+            writeWasmFile(dep.llPath, compileLlvmToWasm(dep.mod, opts));
+        }
+        writeWasmFile(dir / "main.ll", compileLlvmToWasm(mainMod, opts));
+        return;
+    }
     std::vector<std::string> depWats;
     depWats.reserve(deps.size());
     for (const auto& dep : deps) {
@@ -241,6 +261,10 @@ static void runTrapSuite(const fs::path& dir) {
     fs::path trapsLl = dir / "traps.ll";
     if (!fs::exists(trapsLl)) return;
 
+    if (g_emitWasmOnly) {
+        writeWasmFile(trapsLl, compileLlvmIrTextToWasm(readText(trapsLl)));
+        return;
+    }
     std::string wat = compileLlvmIrTextToWat(readText(trapsLl));
     checkOrRegenWatSnapshot(trapsLl, wat);
 
@@ -320,6 +344,8 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--regen") {
             g_regenWat = true;
+        } else if (std::string_view(argv[i]) == "--emit-wasm") {
+            g_emitWasmOnly = true;
         }
     }
     if (!fs::exists("examples/llvm_rust")) {
