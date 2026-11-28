@@ -1,14 +1,12 @@
 #![no_std]
 
 extern crate filter_api;
+extern crate optrich_host;
 extern crate plugin_add;
 extern crate plugin_mul;
 
 use filter_api::Filter;
-
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-}
+use optrich_host::trace_i32;
 
 #[inline(never)]
 fn apply_all(plugins: [&dyn Filter; 2], buf: &mut [i32]) {
@@ -27,10 +25,9 @@ pub extern "C" fn main() -> i32 {
     let mut buf = [1, 2, 3, 4];
     apply_all([p0, p1], &mut buf); // (x + 7) * 3 -> [24, 27, 30, 33]
     let sum = buf[0] + buf[1] + buf[2] + buf[3];
-    unsafe {
-        trace_i32(b"b0".as_ptr(), 2, buf[0]);
-        trace_i32(b"b3".as_ptr(), 2, buf[3]);
-        trace_i32(b"sum".as_ptr(), 3, sum);
-    }
+
+    trace_i32("b0", buf[0]);
+    trace_i32("b3", buf[3]);
+    trace_i32("sum", sum);
     sum
 }

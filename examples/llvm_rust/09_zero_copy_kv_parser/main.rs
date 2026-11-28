@@ -1,30 +1,25 @@
 #![no_std]
 
+extern crate optrich_host;
 extern crate parser;
-use parser::{parse_kv, KvEntry};
 
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-    fn trace_str(lbl_ptr: *const u8, lbl_len: usize, val_ptr: *const u8, val_len: usize);
-    fn trace_handle(lbl_ptr: *const u8, lbl_len: usize, ptr: *const u8);
-}
+use optrich_host::{trace_bytes, trace_i32, trace_slice_handle};
+use parser::{parse_kv, KvEntry};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
     let raw: &[u8] = b"host=localhost;port=8080;mode=fast";
     let mut entries = [KvEntry { key: &[], val: &[] }; 3];
-    unsafe { trace_handle(b"input_buf".as_ptr(), 9, raw.as_ptr()); }
+    trace_slice_handle("input_buf", raw);
 
     let n = parse_kv(raw, &mut entries);
-    unsafe {
-        trace_i32(b"count".as_ptr(), 5, n as i32);
-        trace_str(b"k0".as_ptr(), 2, entries[0].key.as_ptr(), entries[0].key.len());
-        trace_str(b"v0".as_ptr(), 2, entries[0].val.as_ptr(), entries[0].val.len());
-        trace_str(b"k1".as_ptr(), 2, entries[1].key.as_ptr(), entries[1].key.len());
-        trace_str(b"v1".as_ptr(), 2, entries[1].val.as_ptr(), entries[1].val.len());
-        trace_str(b"k2".as_ptr(), 2, entries[2].key.as_ptr(), entries[2].key.len());
-        trace_str(b"v2".as_ptr(), 2, entries[2].val.as_ptr(), entries[2].val.len());
-        trace_handle(b"v2_ptr".as_ptr(), 6, entries[2].val.as_ptr());
-    }
+    trace_i32("count", n as i32);
+    trace_bytes("k0", entries[0].key);
+    trace_bytes("v0", entries[0].val);
+    trace_bytes("k1", entries[1].key);
+    trace_bytes("v1", entries[1].val);
+    trace_bytes("k2", entries[2].key);
+    trace_bytes("v2", entries[2].val);
+    trace_slice_handle("v2_ptr", entries[2].val);
     n as i32
 }

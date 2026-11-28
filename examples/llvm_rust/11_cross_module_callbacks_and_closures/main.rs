@@ -1,11 +1,10 @@
 #![no_std]
 
+extern crate optrich_host;
 extern crate sorter;
-use sorter::{insertion_sort_dyn, Record};
 
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-}
+use optrich_host::trace_i32;
+use sorter::{insertion_sort_dyn, Record};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
@@ -24,10 +23,8 @@ pub extern "C" fn main() -> i32 {
         (a.key * weight + a.val) - (b.key * weight + b.val)
     });
 
-    unsafe {
-        trace_i32(b"first_val".as_ptr(), 9, recs[0].val);
-        trace_i32(b"last_key".as_ptr(), 8, recs[3].key);
-        trace_i32(b"comparisons".as_ptr(), 11, comparisons);
-    }
+    trace_i32("first_val", recs[0].val);
+    trace_i32("last_key", recs[3].key);
+    trace_i32("comparisons", comparisons);
     recs[0].val * 100 + recs[3].key * 10 + comparisons
 }

@@ -1,9 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-}
+extern crate optrich_host;
+use optrich_host::trace_i32;
 
 pub trait Op {
     fn apply(&self, x: i32) -> i32;
@@ -57,12 +56,10 @@ pub extern "C" fn main() -> i32 {
     let d1 = run_dyn(&add, f1);
     let d2 = run_dyn(&mul, d1);
 
-    unsafe {
-        trace_i32(b"fn_some".as_ptr(), 7, f1);
-        trace_i32(b"fn_none".as_ptr(), 7, f2);
-        trace_i32(b"dyn_add".as_ptr(), 7, d1);
-        trace_i32(b"dyn_mul".as_ptr(), 7, d2);
-    }
+    trace_i32("fn_some", f1);
+    trace_i32("fn_none", f2);
+    trace_i32("dyn_add", d1);
+    trace_i32("dyn_mul", d2);
 
     d2 + f2
 }

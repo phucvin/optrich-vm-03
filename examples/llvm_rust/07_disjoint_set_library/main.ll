@@ -120,12 +120,6 @@ _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueNtCslfuzh8brAd4_3dsu3DsuECsl8Gf1O6snxx_4
   ret i32 %_0
 }
 
-; Function Attrs: nounwind uwtable
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #0
-
-; Function Attrs: nounwind uwtable
-declare void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #0
-
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.start.p0(ptr captures(none)) #1
 
@@ -135,6 +129,9 @@ declare void @llvm.lifetime.end.p0(ptr captures(none)) #1
 ; __rustc::__rust_dealloc
 ; Function Attrs: nounwind allockind("free") uwtable
 declare void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr allocptr noundef nonnull captures(address), i64 noundef, i64 noundef range(i64 1, -9223372036854775807)) unnamed_addr #2
+
+; Function Attrs: nounwind uwtable
+declare void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #0
 
 ; <dsu::Dsu>::new
 ; Function Attrs: noinline nounwind uwtable
@@ -151,6 +148,9 @@ declare noundef i32 @_RNvMCslfuzh8brAd4_3dsuNtB2_3Dsu10components(ptr noalias no
 ; <dsu::Dsu>::find
 ; Function Attrs: noinline nounwind uwtable
 declare noundef i64 @_RNvMCslfuzh8brAd4_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef align 8 dereferenceable(56), i64 noundef) unnamed_addr #3
+
+; Function Attrs: nounwind uwtable
+declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #0
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
 declare void @llvm.experimental.noalias.scope.decl(metadata) #4

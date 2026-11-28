@@ -2,13 +2,11 @@
 #![crate_type = "lib"]
 
 extern crate alloc;
+extern crate optrich_host;
+
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-    fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
-}
+use optrich_host::{trace_i32, trace_mem};
 
 struct Node {
     val: i32,
@@ -27,7 +25,7 @@ fn sum_list(mut cur: Option<&Node>) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
-    unsafe { trace_mem_stats(b"before".as_ptr(), 6); }
+    trace_mem("before");
 
     let (list_sum, vec_sum) = {
         let mut head: Option<Box<Node>> = None;
@@ -40,18 +38,14 @@ pub extern "C" fn main() -> i32 {
         for i in 1..=6 {
             vec.push(i * 5); // triggers __rust_realloc growth
         }
-        let mut vs = 0;
-        for &x in &vec {
-            vs += x;
-        }
-        unsafe {
-            trace_i32(b"list_sum".as_ptr(), 8, ls);
-            trace_i32(b"vec_len".as_ptr(), 7, vec.len() as i32);
-            trace_i32(b"vec_sum".as_ptr(), 7, vs);
-        }
+        let vs: i32 = vec.iter().sum();
+
+        trace_i32("list_sum", ls);
+        trace_i32("vec_len", vec.len() as i32);
+        trace_i32("vec_sum", vs);
         (ls, vs)
     }; // Drop frees Box nodes + Vec backing handle via __rust_dealloc
 
-    unsafe { trace_mem_stats(b"after".as_ptr(), 5); }
+    trace_mem("after");
     list_sum + vec_sum
 }

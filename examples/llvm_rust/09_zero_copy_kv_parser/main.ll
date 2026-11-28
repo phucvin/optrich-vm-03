@@ -47,32 +47,32 @@ start:
   %n = call noundef i64 @_RNvCshDcDplxbnx4_6parser8parse_kv(ptr noalias nofree noundef nonnull readonly captures(address, read_provenance) @alloc_0ff8d393a146305d2fabb6a4ee191845, i64 noundef 34, ptr noalias nofree noundef nonnull align 8 %entries, i64 noundef 3) #3
   %_0 = trunc i64 %n to i32
   call void @trace_i32(ptr noundef nonnull @alloc_cf49a750d6fbb7528728207623c220d8, i64 noundef 5, i32 noundef %_0) #3
-  %_50.0 = load ptr, ptr %entries, align 8, !nonnull !15, !noundef !15
-  %_51.1 = load i64, ptr %_3.sroa.4.0..sroa_idx, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_8f5f38b2e97d276ddd179ef20997fca8, i64 noundef 2, ptr noundef nonnull %_50.0, i64 noundef %_51.1) #3
-  %_52.0 = load ptr, ptr %_3.sroa.5.0..sroa_idx, align 8, !nonnull !15, !noundef !15
-  %_53.1 = load i64, ptr %_3.sroa.6.0..sroa_idx, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_4fdc182f7ad16f33883e312fa459f448, i64 noundef 2, ptr noundef nonnull %_52.0, i64 noundef %_53.1) #3
-  %_54.0 = load ptr, ptr %0, align 8, !nonnull !15, !noundef !15
+  %_18.0 = load ptr, ptr %entries, align 8, !nonnull !15, !noundef !15
+  %_18.1 = load i64, ptr %_3.sroa.4.0..sroa_idx, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_8f5f38b2e97d276ddd179ef20997fca8, i64 noundef 2, ptr noundef nonnull %_18.0, i64 noundef %_18.1) #3
+  %_19.0 = load ptr, ptr %_3.sroa.5.0..sroa_idx, align 8, !nonnull !15, !noundef !15
+  %_19.1 = load i64, ptr %_3.sroa.6.0..sroa_idx, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_4fdc182f7ad16f33883e312fa459f448, i64 noundef 2, ptr noundef nonnull %_19.0, i64 noundef %_19.1) #3
+  %_20.0 = load ptr, ptr %0, align 8, !nonnull !15, !noundef !15
   %2 = getelementptr inbounds nuw i8, ptr %entries, i64 40
-  %_55.1 = load i64, ptr %2, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_3444bebb799f1a86dc470040ceae6e77, i64 noundef 2, ptr noundef nonnull %_54.0, i64 noundef %_55.1) #3
+  %_20.1 = load i64, ptr %2, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_3444bebb799f1a86dc470040ceae6e77, i64 noundef 2, ptr noundef nonnull %_20.0, i64 noundef %_20.1) #3
   %3 = getelementptr inbounds nuw i8, ptr %entries, i64 48
-  %_56.0 = load ptr, ptr %3, align 8, !nonnull !15, !noundef !15
+  %_21.0 = load ptr, ptr %3, align 8, !nonnull !15, !noundef !15
   %4 = getelementptr inbounds nuw i8, ptr %entries, i64 56
-  %_57.1 = load i64, ptr %4, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_4708833df625061546a6b3f99554ca2c, i64 noundef 2, ptr noundef nonnull %_56.0, i64 noundef %_57.1) #3
-  %_58.0 = load ptr, ptr %1, align 8, !nonnull !15, !noundef !15
+  %_21.1 = load i64, ptr %4, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_4708833df625061546a6b3f99554ca2c, i64 noundef 2, ptr noundef nonnull %_21.0, i64 noundef %_21.1) #3
+  %_22.0 = load ptr, ptr %1, align 8, !nonnull !15, !noundef !15
   %5 = getelementptr inbounds nuw i8, ptr %entries, i64 72
-  %_59.1 = load i64, ptr %5, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_bc47beb9c5d19eb08489e57f9cbe2b1d, i64 noundef 2, ptr noundef nonnull %_58.0, i64 noundef %_59.1) #3
+  %_22.1 = load i64, ptr %5, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_bc47beb9c5d19eb08489e57f9cbe2b1d, i64 noundef 2, ptr noundef nonnull %_22.0, i64 noundef %_22.1) #3
   %6 = getelementptr inbounds nuw i8, ptr %entries, i64 80
-  %_60.0 = load ptr, ptr %6, align 8, !nonnull !15, !noundef !15
+  %_23.0 = load ptr, ptr %6, align 8, !nonnull !15, !noundef !15
   %7 = getelementptr inbounds nuw i8, ptr %entries, i64 88
-  %_61.1 = load i64, ptr %7, align 8, !noundef !15
-  call void @trace_str(ptr noundef nonnull @alloc_8f96945e3024e6985f2e60d09c120143, i64 noundef 2, ptr noundef nonnull %_60.0, i64 noundef %_61.1) #3
-  %_62.0 = load ptr, ptr %6, align 8, !nonnull !15, !noundef !15
-  call void @trace_handle(ptr noundef nonnull @alloc_e1a2fc61cccbe86aedb1eda70d1cfced, i64 noundef 6, ptr noundef nonnull %_62.0) #3
+  %_23.1 = load i64, ptr %7, align 8, !noundef !15
+  call void @trace_str(ptr noundef nonnull @alloc_8f96945e3024e6985f2e60d09c120143, i64 noundef 2, ptr noundef nonnull %_23.0, i64 noundef %_23.1) #3
+  %_24.0 = load ptr, ptr %6, align 8, !nonnull !15, !noundef !15
+  call void @trace_handle(ptr noundef nonnull @alloc_e1a2fc61cccbe86aedb1eda70d1cfced, i64 noundef 6, ptr noundef nonnull %_24.0) #3
   call void @llvm.lifetime.end.p0(ptr nonnull %entries)
   ret i32 %_0
 }

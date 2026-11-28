@@ -4,26 +4,23 @@ extern crate alloc;
 extern crate arena;
 extern crate builder;
 extern crate evaluator;
+extern crate optrich_host;
 
 use arena::Arena;
-
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-    fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
-}
+use optrich_host::{trace_i32, trace_mem};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
-    unsafe { trace_mem_stats(b"before".as_ptr(), 6); }
+    trace_mem("before");
 
     let res = {
         let mut a = Arena::new(256);
         let root = builder::build_sample_ast(&mut a);
         let r = evaluator::eval_ast(root);
-        unsafe { trace_i32(b"eval".as_ptr(), 4, r); }
+        trace_i32("eval", r);
         r
     }; // Arena::drop frees the backing Vec<u8> handle automatically
 
-    unsafe { trace_mem_stats(b"after_free".as_ptr(), 10); }
+    trace_mem("after_free");
     res
 }

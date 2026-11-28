@@ -96,19 +96,19 @@ start:
 ; call sorter::insertion_sort_dyn
   call void @_RNvCs2RUVRxRrBA0_6sorter18insertion_sort_dyn(ptr noalias nofree noundef nonnull align 4 %recs, i64 noundef 4, ptr noundef nonnull %_9, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(40) @vtable.0) #6
   call void @llvm.lifetime.end.p0(ptr nonnull %_9)
-  %_15 = load i32, ptr %0, align 4, !noundef !9
-  call void @trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i64 noundef 9, i32 noundef %_15) #6
-  %_19 = load i32, ptr %5, align 4, !noundef !9
-  call void @trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i64 noundef 8, i32 noundef %_19) #6
+  %_13 = load i32, ptr %0, align 4, !noundef !9
+  call void @trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i64 noundef 9, i32 noundef %_13) #6
+  %_15 = load i32, ptr %5, align 4, !noundef !9
+  call void @trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i64 noundef 8, i32 noundef %_15) #6
+  %_17 = load i32, ptr %comparisons, align 4, !noundef !9
+  call void @trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i64 noundef 11, i32 noundef %_17) #6
+  %_20 = load i32, ptr %0, align 4, !noundef !9
+  %_19 = mul i32 %_20, 100
+  %_22 = load i32, ptr %5, align 4, !noundef !9
+  %_21 = mul i32 %_22, 10
+  %_18 = add i32 %_21, %_19
   %_23 = load i32, ptr %comparisons, align 4, !noundef !9
-  call void @trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i64 noundef 11, i32 noundef %_23) #6
-  %_26 = load i32, ptr %0, align 4, !noundef !9
-  %_25 = mul i32 %_26, 100
-  %_28 = load i32, ptr %5, align 4, !noundef !9
-  %_27 = mul i32 %_28, 10
-  %_24 = add i32 %_27, %_25
-  %_29 = load i32, ptr %comparisons, align 4, !noundef !9
-  %_0 = add i32 %_24, %_29
+  %_0 = add i32 %_18, %_23
   call void @llvm.lifetime.end.p0(ptr nonnull %comparisons)
   call void @llvm.lifetime.end.p0(ptr nonnull %weight)
   call void @llvm.lifetime.end.p0(ptr nonnull %recs)

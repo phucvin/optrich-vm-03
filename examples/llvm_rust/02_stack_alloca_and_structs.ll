@@ -9,8 +9,63 @@ target triple = "aarch64-unknown-linux-gnu"
 @alloc_c90aa662b7398908e891dedcf90bb573 = private unnamed_addr constant [7 x i8] c"arr_sum", align 1, !guid !3
 @alloc_b98c959d475e99953d99ecf1f2b00ecf = private unnamed_addr constant [8 x i8] c"in_frame", align 1, !guid !4
 
+; 02_stack_alloca_and_structs::translate_point
+; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) uwtable
+define void @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs15translate_point(ptr noalias nofree noundef align 4 captures(none) dereferenceable(8) %p, i32 noundef %dx, i32 noundef %dy) unnamed_addr #0 !guid !9 {
+start:
+  %0 = load i32, ptr %p, align 4, !noundef !10
+  %1 = add i32 %0, %dx
+  store i32 %1, ptr %p, align 4
+  %2 = getelementptr inbounds nuw i8, ptr %p, i64 4
+  %3 = load i32, ptr %2, align 4, !noundef !10
+  %4 = add i32 %3, %dy
+  store i32 %4, ptr %2, align 4
+  ret void
+}
+
+; 02_stack_alloca_and_structs::rect_area
+; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) uwtable
+define noundef i32 @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs9rect_area(ptr noalias nofree noundef readonly align 4 captures(none) dereferenceable(16) %r) unnamed_addr #1 !guid !11 {
+start:
+  %0 = getelementptr inbounds nuw i8, ptr %r, i64 8
+  %_2 = load i32, ptr %0, align 4, !noundef !10
+  %1 = getelementptr inbounds nuw i8, ptr %r, i64 12
+  %_3 = load i32, ptr %1, align 4, !noundef !10
+  %_0 = mul i32 %_3, %_2
+  ret i32 %_0
+}
+
+; 02_stack_alloca_and_structs::sum_array
+; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) uwtable
+define noundef i32 @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs9sum_array(ptr noalias nofree noundef readonly align 4 captures(none) dereferenceable(32) %arr) unnamed_addr #1 !guid !12 {
+start:
+  %x = load i32, ptr %arr, align 4, !noundef !10
+  %iter.sroa.0.0.ptr.1 = getelementptr inbounds nuw i8, ptr %arr, i64 4
+  %x.1 = load i32, ptr %iter.sroa.0.0.ptr.1, align 4, !noundef !10
+  %0 = add i32 %x.1, %x
+  %iter.sroa.0.0.ptr.2 = getelementptr inbounds nuw i8, ptr %arr, i64 8
+  %x.2 = load i32, ptr %iter.sroa.0.0.ptr.2, align 4, !noundef !10
+  %1 = add i32 %x.2, %0
+  %iter.sroa.0.0.ptr.3 = getelementptr inbounds nuw i8, ptr %arr, i64 12
+  %x.3 = load i32, ptr %iter.sroa.0.0.ptr.3, align 4, !noundef !10
+  %2 = add i32 %x.3, %1
+  %iter.sroa.0.0.ptr.4 = getelementptr inbounds nuw i8, ptr %arr, i64 16
+  %x.4 = load i32, ptr %iter.sroa.0.0.ptr.4, align 4, !noundef !10
+  %3 = add i32 %x.4, %2
+  %iter.sroa.0.0.ptr.5 = getelementptr inbounds nuw i8, ptr %arr, i64 20
+  %x.5 = load i32, ptr %iter.sroa.0.0.ptr.5, align 4, !noundef !10
+  %4 = add i32 %x.5, %3
+  %iter.sroa.0.0.ptr.6 = getelementptr inbounds nuw i8, ptr %arr, i64 24
+  %x.6 = load i32, ptr %iter.sroa.0.0.ptr.6, align 4, !noundef !10
+  %5 = add i32 %x.6, %4
+  %iter.sroa.0.0.ptr.7 = getelementptr inbounds nuw i8, ptr %arr, i64 28
+  %x.7 = load i32, ptr %iter.sroa.0.0.ptr.7, align 4, !noundef !10
+  %6 = add i32 %x.7, %5
+  ret i32 %6
+}
+
 ; Function Attrs: nounwind uwtable
-define noundef i32 @main() unnamed_addr #0 !guid !9 {
+define noundef i32 @main() unnamed_addr #2 !guid !13 {
 start:
   %arr = alloca [32 x i8], align 4
   %r = alloca [16 x i8], align 4
@@ -22,8 +77,10 @@ start:
   store i32 7, ptr %1, align 4
   %2 = getelementptr inbounds nuw i8, ptr %r, i64 12
   store i32 6, ptr %2, align 4
-  call void @translate_point(ptr noalias nofree noundef nonnull align 4 dereferenceable(8) %r, i32 noundef 5, i32 noundef -3) #4
-  %area = call noundef i32 @rect_area(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(16) %r) #4
+; call 02_stack_alloca_and_structs::translate_point
+  call void @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs15translate_point(ptr noalias nofree noundef nonnull align 4 dereferenceable(8) %r, i32 noundef 5, i32 noundef -3) #4
+; call 02_stack_alloca_and_structs::rect_area
+  %area = call noundef i32 @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs9rect_area(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(16) %r) #4
   call void @llvm.lifetime.start.p0(ptr nonnull %arr)
   %3 = getelementptr inbounds nuw i8, ptr %arr, i64 4
   store i32 2, ptr %3, align 4
@@ -42,7 +99,8 @@ start:
   store i32 %_7, ptr %arr, align 4
   %_8 = load i32, ptr %0, align 4, !noundef !10
   store i32 %_8, ptr %9, align 4
-  %total = call noundef i32 @sum_array(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(32) %arr) #4
+; call 02_stack_alloca_and_structs::sum_array
+  %total = call noundef i32 @_RNvCs5KPVKrka19r_27_02_stack_alloca_and_structs9sum_array(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(32) %arr) #4
   tail call void @trace_i32(ptr noundef nonnull @alloc_e90a79cded9e434983d79a378795f547, i64 noundef 8, i32 noundef %_7) #4
   tail call void @trace_i32(ptr noundef nonnull @alloc_20a8b473b258104f00f2ac4fd1b5b907, i64 noundef 8, i32 noundef %_8) #4
   tail call void @trace_i32(ptr noundef nonnull @alloc_2691a423b10f6d71c4997e70669305a9, i64 noundef 4, i32 noundef %area) #4
@@ -54,73 +112,21 @@ start:
   ret i32 %_0
 }
 
-; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) uwtable
-define noundef i32 @rect_area(ptr noalias nofree noundef readonly align 4 captures(none) dereferenceable(16) %r) unnamed_addr #1 !guid !11 {
-start:
-  %0 = getelementptr inbounds nuw i8, ptr %r, i64 8
-  %_2 = load i32, ptr %0, align 4, !noundef !10
-  %1 = getelementptr inbounds nuw i8, ptr %r, i64 12
-  %_3 = load i32, ptr %1, align 4, !noundef !10
-  %_0 = mul i32 %_3, %_2
-  ret i32 %_0
-}
-
-; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) uwtable
-define noundef i32 @sum_array(ptr noalias nofree noundef readonly align 4 captures(none) dereferenceable(32) %arr) unnamed_addr #1 !guid !12 {
-start:
-  %_5 = load i32, ptr %arr, align 4, !noundef !10
-  %0 = getelementptr inbounds nuw i8, ptr %arr, i64 4
-  %_5.1 = load i32, ptr %0, align 4, !noundef !10
-  %1 = add i32 %_5.1, %_5
-  %2 = getelementptr inbounds nuw i8, ptr %arr, i64 8
-  %_5.2 = load i32, ptr %2, align 4, !noundef !10
-  %3 = add i32 %_5.2, %1
-  %4 = getelementptr inbounds nuw i8, ptr %arr, i64 12
-  %_5.3 = load i32, ptr %4, align 4, !noundef !10
-  %5 = add i32 %_5.3, %3
-  %6 = getelementptr inbounds nuw i8, ptr %arr, i64 16
-  %_5.4 = load i32, ptr %6, align 4, !noundef !10
-  %7 = add i32 %_5.4, %5
-  %8 = getelementptr inbounds nuw i8, ptr %arr, i64 20
-  %_5.5 = load i32, ptr %8, align 4, !noundef !10
-  %9 = add i32 %_5.5, %7
-  %10 = getelementptr inbounds nuw i8, ptr %arr, i64 24
-  %_5.6 = load i32, ptr %10, align 4, !noundef !10
-  %11 = add i32 %_5.6, %9
-  %12 = getelementptr inbounds nuw i8, ptr %arr, i64 28
-  %_5.7 = load i32, ptr %12, align 4, !noundef !10
-  %13 = add i32 %_5.7, %11
-  ret i32 %13
-}
-
-; Function Attrs: mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) uwtable
-define void @translate_point(ptr noalias nofree noundef align 4 captures(none) dereferenceable(8) %p, i32 noundef %dx, i32 noundef %dy) unnamed_addr #2 !guid !13 {
-start:
-  %0 = load i32, ptr %p, align 4, !noundef !10
-  %1 = add i32 %0, %dx
-  store i32 %1, ptr %p, align 4
-  %2 = getelementptr inbounds nuw i8, ptr %p, i64 4
-  %3 = load i32, ptr %2, align 4, !noundef !10
-  %4 = add i32 %3, %dy
-  store i32 %4, ptr %2, align 4
-  ret void
-}
-
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.start.p0(ptr captures(none)) #3
-
-; Function Attrs: nounwind uwtable
-declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #0
-
-; Function Attrs: nounwind uwtable
-declare void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #0
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #3
 
-attributes #0 = { nounwind uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
+; Function Attrs: nounwind uwtable
+declare void @trace_i32(ptr noundef, i64 noundef, i32 noundef) unnamed_addr #2
+
+; Function Attrs: nounwind uwtable
+declare void @trace_mem_stats(ptr noundef, i64 noundef) unnamed_addr #2
+
+attributes #0 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
 attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
-attributes #2 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
+attributes #2 = { nounwind uwtable "frame-pointer"="non-leaf" "probe-stack"="inline-asm" "target-cpu"="generic" "target-features"="+v8a,+outline-atomics" }
 attributes #3 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #4 = { nounwind }
 
@@ -136,8 +142,8 @@ attributes #4 = { nounwind }
 !6 = !{i32 7, !"uwtable", i32 2}
 !7 = !{i32 7, !"frame-pointer", i32 1}
 !8 = !{!"rustc version 1.100.0 (0ef1bc386 2026-11-09)"}
-!9 = !{i64 -2624081020897602054}
+!9 = !{i64 7287970858920560107}
 !10 = !{}
-!11 = !{i64 -6425796362783633740}
-!12 = !{i64 -5647334372002721463}
-!13 = !{i64 4715383327828449920}
+!11 = !{i64 -1148333571922187256}
+!12 = !{i64 -7132037309297924178}
+!13 = !{i64 -2624081020897602054}

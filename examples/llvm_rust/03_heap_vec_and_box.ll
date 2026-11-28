@@ -237,9 +237,9 @@ _RNvNtCseXacos5ZgoL_5alloc5boxed14box_new_uninit.exit.3: ; preds = %_RNvNtCseXac
 ; call __rustc::__rust_alloc
   %12 = tail call noundef align 4 dereferenceable_or_null(8) ptr @_RNvCs5WqGp7zLRnA_7___rustc12___rust_alloc(i64 noundef range(i64 0, 9223372036854775805) 8, i64 noundef 4) #13, !noalias !41
   %13 = icmp eq ptr %12, null
-  br i1 %13, label %bb25, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2, !prof !40
+  br i1 %13, label %bb20, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2, !prof !40
 
-bb25:                                             ; preds = %_RNvNtCseXacos5ZgoL_5alloc5boxed14box_new_uninit.exit.3
+bb20:                                             ; preds = %_RNvNtCseXacos5ZgoL_5alloc5boxed14box_new_uninit.exit.3
 ; call alloc::raw_vec::handle_error
   tail call void @_RNvNtCseXacos5ZgoL_5alloc7raw_vec12handle_error(i64 noundef 4, i64 8) #14
   unreachable
@@ -257,98 +257,98 @@ _RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
   call void @_RNvMs7_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs5ZmNSTdJwC9_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(24) %vec) #13
   %self1.i.3.pre = load i64, ptr %vec, align 8, !range !24, !alias.scope !51
-  %_14.i11.2.pre = load ptr, ptr %14, align 8, !alias.scope !49
-  %end.i.2 = getelementptr inbounds nuw i8, ptr %_14.i11.2.pre, i64 8
+  %_14.i8.2.pre = load ptr, ptr %14, align 8, !alias.scope !49
+  %end.i.2 = getelementptr inbounds nuw i8, ptr %_14.i8.2.pre, i64 8
   store i32 15, ptr %end.i.2, align 4, !noalias !49
   store i64 3, ptr %15, align 8
   tail call void @llvm.experimental.noalias.scope.decl(metadata !51)
   %_4.i.3 = icmp eq i64 %self1.i.3.pre, 3
-  br i1 %_4.i.3, label %bb1.i12.3, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
+  br i1 %_4.i.3, label %bb1.i9.3, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
 
-bb1.i12.3:                                        ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2
+bb1.i9.3:                                         ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
   call void @_RNvMs7_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs5ZmNSTdJwC9_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(24) %vec) #13
-  %_14.i11.3.pre = load ptr, ptr %14, align 8, !alias.scope !51
+  %_14.i8.3.pre = load ptr, ptr %14, align 8, !alias.scope !51
   %self1.i.4.pre = load i64, ptr %vec, align 8, !range !24, !alias.scope !53
   br label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
 
-_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3: ; preds = %bb1.i12.3, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2
-  %self1.i.4 = phi i64 [ %self1.i.4.pre, %bb1.i12.3 ], [ %self1.i.3.pre, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2 ]
-  %_14.i11.3 = phi ptr [ %_14.i11.3.pre, %bb1.i12.3 ], [ %_14.i11.2.pre, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2 ]
-  %end.i.3 = getelementptr inbounds nuw i8, ptr %_14.i11.3, i64 12
+_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3: ; preds = %bb1.i9.3, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2
+  %self1.i.4 = phi i64 [ %self1.i.4.pre, %bb1.i9.3 ], [ %self1.i.3.pre, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2 ]
+  %_14.i8.3 = phi ptr [ %_14.i8.3.pre, %bb1.i9.3 ], [ %_14.i8.2.pre, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.2 ]
+  %end.i.3 = getelementptr inbounds nuw i8, ptr %_14.i8.3, i64 12
   store i32 20, ptr %end.i.3, align 4, !noalias !51
   store i64 4, ptr %15, align 8
   tail call void @llvm.experimental.noalias.scope.decl(metadata !53)
   %_4.i.4 = icmp eq i64 %self1.i.4, 4
-  br i1 %_4.i.4, label %bb1.i12.4, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4
+  br i1 %_4.i.4, label %bb1.i9.4, label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4
 
-bb1.i12.4:                                        ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
+bb1.i9.4:                                         ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
   call void @_RNvMs7_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs5ZmNSTdJwC9_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(24) %vec) #13
   %self1.i.5.pre = load i64, ptr %vec, align 8, !range !24, !alias.scope !55
   br label %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4
 
-_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4: ; preds = %bb1.i12.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
-  %self1.i.5 = phi i64 [ %self1.i.5.pre, %bb1.i12.4 ], [ %self1.i.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3 ]
-  %_14.i11.4 = load ptr, ptr %14, align 8, !alias.scope !53, !nonnull !14, !noundef !14
-  %end.i.4 = getelementptr inbounds nuw i8, ptr %_14.i11.4, i64 16
+_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4: ; preds = %bb1.i9.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3
+  %self1.i.5 = phi i64 [ %self1.i.5.pre, %bb1.i9.4 ], [ %self1.i.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.3 ]
+  %_14.i8.4 = load ptr, ptr %14, align 8, !alias.scope !53, !nonnull !14, !noundef !14
+  %end.i.4 = getelementptr inbounds nuw i8, ptr %_14.i8.4, i64 16
   store i32 25, ptr %end.i.4, align 4, !noalias !53
   store i64 5, ptr %15, align 8
   tail call void @llvm.experimental.noalias.scope.decl(metadata !55)
   %_4.i.5 = icmp eq i64 %self1.i.5, 5
-  br i1 %_4.i.5, label %bb1.i12.5, label %bb29.preheader
+  br i1 %_4.i.5, label %bb1.i9.5, label %bb8.i.preheader
 
-bb1.i12.5:                                        ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4
+bb1.i9.5:                                         ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4
 ; call <alloc::raw_vec::RawVec<i32>>::grow_one
   call void @_RNvMs7_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclE8grow_oneCs5ZmNSTdJwC9_19_03_heap_vec_and_box(ptr noalias nofree noundef nonnull align 8 dereferenceable(24) %vec) #13
-  %_14.i11.5.pre = load ptr, ptr %14, align 8, !alias.scope !55
-  br label %bb29.preheader
+  %_14.i8.5.pre = load ptr, ptr %14, align 8, !alias.scope !55
+  br label %bb8.i.preheader
 
-bb29.preheader:                                   ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4, %bb1.i12.5
-  %_72 = phi ptr [ %_14.i11.5.pre, %bb1.i12.5 ], [ %_14.i11.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4 ]
-  %end.i.5 = getelementptr inbounds nuw i8, ptr %_72, i64 20
+bb8.i.preheader:                                  ; preds = %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4, %bb1.i9.5
+  %_62 = phi ptr [ %_14.i8.5.pre, %bb1.i9.5 ], [ %_14.i8.4, %_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box.exit.4 ]
+  %end.i.5 = getelementptr inbounds nuw i8, ptr %_62, i64 20
   store i32 30, ptr %end.i.5, align 4, !noalias !55
-  %x = load i32, ptr %_72, align 4, !noundef !14
-  %iter2.sroa.0.030.ptr.1 = getelementptr inbounds nuw i8, ptr %_72, i64 4
-  %x.1 = load i32, ptr %iter2.sroa.0.030.ptr.1, align 4, !noundef !14
-  %16 = add i32 %x.1, %x
-  %iter2.sroa.0.030.ptr.2 = getelementptr inbounds nuw i8, ptr %_72, i64 8
-  %x.2 = load i32, ptr %iter2.sroa.0.030.ptr.2, align 4, !noundef !14
-  %17 = add i32 %x.2, %16
-  %iter2.sroa.0.030.ptr.3 = getelementptr inbounds nuw i8, ptr %_72, i64 12
-  %x.3 = load i32, ptr %iter2.sroa.0.030.ptr.3, align 4, !noundef !14
-  %18 = add i32 %x.3, %17
-  %iter2.sroa.0.030.ptr.4 = getelementptr inbounds nuw i8, ptr %_72, i64 16
-  %x.4 = load i32, ptr %iter2.sroa.0.030.ptr.4, align 4, !noundef !14
-  %19 = add i32 %x.4, %18
-  %iter2.sroa.0.030.ptr.5 = getelementptr inbounds nuw i8, ptr %_72, i64 20
-  %x.5 = load i32, ptr %iter2.sroa.0.030.ptr.5, align 4, !noundef !14
-  %20 = add i32 %x.5, %19
+  %other.i.i = load i32, ptr %_62, align 4, !alias.scope !57, !noundef !14
+  %_45.i.1 = getelementptr inbounds nuw i8, ptr %_62, i64 4
+  %other.i.i.1 = load i32, ptr %_45.i.1, align 4, !alias.scope !57, !noundef !14
+  %_5.0.i.i.1 = add i32 %other.i.i.1, %other.i.i
+  %_45.i.2 = getelementptr inbounds nuw i8, ptr %_62, i64 8
+  %other.i.i.2 = load i32, ptr %_45.i.2, align 4, !alias.scope !57, !noundef !14
+  %_5.0.i.i.2 = add i32 %other.i.i.2, %_5.0.i.i.1
+  %_45.i.3 = getelementptr inbounds nuw i8, ptr %_62, i64 12
+  %other.i.i.3 = load i32, ptr %_45.i.3, align 4, !alias.scope !57, !noundef !14
+  %_5.0.i.i.3 = add i32 %other.i.i.3, %_5.0.i.i.2
+  %_45.i.4 = getelementptr inbounds nuw i8, ptr %_62, i64 16
+  %other.i.i.4 = load i32, ptr %_45.i.4, align 4, !alias.scope !57, !noundef !14
+  %_5.0.i.i.4 = add i32 %other.i.i.4, %_5.0.i.i.3
+  %_45.i.5 = getelementptr inbounds nuw i8, ptr %_62, i64 20
+  %other.i.i.5 = load i32, ptr %_45.i.5, align 4, !alias.scope !57, !noundef !14
+  %_5.0.i.i.5 = add i32 %other.i.i.5, %_5.0.i.i.4
   tail call void @trace_i32(ptr noundef nonnull @alloc_76c6faa7423bd246823e4b4c18456ea8, i64 noundef 8, i32 noundef %list_sum) #13
   tail call void @trace_i32(ptr noundef nonnull @alloc_d81400e633117a79393065ca194d9413, i64 noundef 7, i32 noundef 6) #13
-  tail call void @trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i64 noundef 7, i32 noundef %20) #13
-  tail call void @llvm.experimental.noalias.scope.decl(metadata !57)
+  tail call void @trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i64 noundef 7, i32 noundef %_5.0.i.i.5) #13
   tail call void @llvm.experimental.noalias.scope.decl(metadata !60)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !63)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !66)
-  %self1.i.i.i.i.i = load i64, ptr %vec, align 8, !range !24, !alias.scope !69, !noalias !72, !noundef !14
-  %21 = icmp eq i64 %self1.i.i.i.i.i, 0
-  br i1 %21, label %_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_.exit, label %bb2.i.i.i.i
+  tail call void @llvm.experimental.noalias.scope.decl(metadata !69)
+  %self1.i.i.i.i.i = load i64, ptr %vec, align 8, !range !24, !alias.scope !72, !noalias !75, !noundef !14
+  %16 = icmp eq i64 %self1.i.i.i.i.i, 0
+  br i1 %16, label %_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_.exit, label %bb2.i.i.i.i
 
-bb2.i.i.i.i:                                      ; preds = %bb29.preheader
+bb2.i.i.i.i:                                      ; preds = %bb8.i.preheader
   %alloc_size.i.i.i.i.i = shl nuw i64 %self1.i.i.i.i.i, 2
 ; call __rustc::__rust_dealloc
-  tail call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %_72, i64 noundef %alloc_size.i.i.i.i.i, i64 noundef range(i64 1, -9223372036854775807) 4) #13, !noalias !74
+  tail call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %_62, i64 noundef %alloc_size.i.i.i.i.i, i64 noundef range(i64 1, -9223372036854775807) 4) #13, !noalias !77
   br label %_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_.exit
 
-_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_.exit: ; preds = %bb29.preheader, %bb2.i.i.i.i
+_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_.exit: ; preds = %bb8.i.preheader, %bb2.i.i.i.i
   call void @llvm.lifetime.end.p0(ptr nonnull %vec)
 ; call core::ptr::drop_glue::<03_heap_vec_and_box::Node>
-  tail call fastcc void @_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %9) #13, !noalias !75, !inline_history !18
+  tail call fastcc void @_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %9) #13, !noalias !78, !inline_history !18
 ; call __rustc::__rust_dealloc
-  tail call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %9, i64 noundef 16, i64 noundef 8) #13, !noalias !80, !inline_history !83
+  tail call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %9, i64 noundef 16, i64 noundef 8) #13, !noalias !83, !inline_history !86
   tail call void @trace_mem_stats(ptr noundef nonnull @alloc_25af73d3f3a2c063e4198c455eb7f33d, i64 noundef 5) #13
-  %_0 = add i32 %20, %list_sum
+  %_0 = add i32 %_5.0.i.i.5, %list_sum
   ret i32 %_0
 }
 
@@ -358,10 +358,10 @@ declare void @llvm.assume(i1 noundef) #4
 declare i32 @rust_eh_personality(...) unnamed_addr #5
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
-declare void @llvm.lifetime.end.p0(ptr captures(none)) #6
+declare void @llvm.lifetime.start.p0(ptr captures(none)) #6
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
-declare void @llvm.lifetime.start.p0(ptr captures(none)) #6
+declare void @llvm.lifetime.end.p0(ptr captures(none)) #6
 
 ; __rustc::__rust_dealloc
 ; Function Attrs: nounwind allockind("free") uwtable
@@ -476,29 +476,32 @@ attributes #14 = { noreturn nounwind }
 !55 = !{!56}
 !56 = distinct !{!56, !46, !"_RNvMsG_NtCseXacos5ZgoL_5alloc3vecINtB5_3VeclE8push_mutCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self:It5"}
 !57 = !{!58}
-!58 = distinct !{!58, !59, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_1"}
-!59 = distinct !{!59, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!58 = distinct !{!58, !59, !"_RNCINvXsc_NtNtNtCscp9wYLKclqE_4core4iter6traits5accumlINtB8_3SumRlE3sumINtNtNtBe_5slice4iter4IterlEE0Cs5ZmNSTdJwC9_19_03_heap_vec_and_box: %b"}
+!59 = distinct !{!59, !"_RNCINvXsc_NtNtNtCscp9wYLKclqE_4core4iter6traits5accumlINtB8_3SumRlE3sumINtNtNtBe_5slice4iter4IterlEE0Cs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
 !60 = !{!61}
-!61 = distinct !{!61, !62, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc7raw_vec6RawVeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_1"}
-!62 = distinct !{!62, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc7raw_vec6RawVeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!61 = distinct !{!61, !62, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_1"}
+!62 = distinct !{!62, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
 !63 = !{!64}
-!64 = distinct !{!64, !65, !"_RNvXs4_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
-!65 = distinct !{!65, !"_RNvXs4_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!64 = distinct !{!64, !65, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc7raw_vec6RawVeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_1"}
+!65 = distinct !{!65, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc7raw_vec6RawVeclEECs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
 !66 = !{!67}
-!67 = distinct !{!67, !68, !"_RNvMs6_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner10deallocateCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
-!68 = distinct !{!68, !"_RNvMs6_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner10deallocateCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
-!69 = !{!70, !67, !64, !61, !58}
-!70 = distinct !{!70, !71, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
-!71 = distinct !{!71, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
-!72 = !{!73}
-!73 = distinct !{!73, !71, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_0"}
-!74 = !{!67, !64, !61, !58}
-!75 = !{!76, !78}
-!76 = distinct !{!76, !77, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEB1c_: %_1"}
-!77 = distinct !{!77, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEB1c_"}
-!78 = distinct !{!78, !79, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_: %_1"}
-!79 = distinct !{!79, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_"}
-!80 = !{!81, !78}
-!81 = distinct !{!81, !82, !"_RNvXs8_NtCseXacos5ZgoL_5alloc5boxedINtB5_3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropBJ_: %self"}
-!82 = distinct !{!82, !"_RNvXs8_NtCseXacos5ZgoL_5alloc5boxedINtB5_3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropBJ_"}
-!83 = distinct !{null}
+!67 = distinct !{!67, !68, !"_RNvXs4_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
+!68 = distinct !{!68, !"_RNvXs4_NtCseXacos5ZgoL_5alloc7raw_vecINtB5_6RawVeclENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!69 = !{!70}
+!70 = distinct !{!70, !71, !"_RNvMs6_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner10deallocateCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
+!71 = distinct !{!71, !"_RNvMs6_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner10deallocateCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!72 = !{!73, !70, !67, !64, !61}
+!73 = distinct !{!73, !74, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %self"}
+!74 = distinct !{!74, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box"}
+!75 = !{!76}
+!76 = distinct !{!76, !74, !"_RNvMs5_NtCseXacos5ZgoL_5alloc7raw_vecNtB5_11RawVecInner14current_memoryCs5ZmNSTdJwC9_19_03_heap_vec_and_box: %_0"}
+!77 = !{!70, !67, !64, !61}
+!78 = !{!79, !81}
+!79 = distinct !{!79, !80, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEB1c_: %_1"}
+!80 = distinct !{!80, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEB1c_"}
+!81 = distinct !{!81, !82, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_: %_1"}
+!82 = distinct !{!82, !"_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCseXacos5ZgoL_5alloc5boxed3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeEEEB1y_"}
+!83 = !{!84, !81}
+!84 = distinct !{!84, !85, !"_RNvXs8_NtCseXacos5ZgoL_5alloc5boxedINtB5_3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropBJ_: %self"}
+!85 = distinct !{!85, !"_RNvXs8_NtCseXacos5ZgoL_5alloc5boxedINtB5_3BoxNtCs5ZmNSTdJwC9_19_03_heap_vec_and_box4NodeENtNtNtCscp9wYLKclqE_4core3ops4drop4Drop4dropBJ_"}
+!86 = distinct !{null}

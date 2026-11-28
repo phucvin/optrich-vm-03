@@ -1,11 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-    fn trace_i64(lbl_ptr: *const u8, lbl_len: usize, val: i64);
-    fn trace_f64(lbl_ptr: *const u8, lbl_len: usize, val: f64);
-}
+extern crate optrich_host;
+use optrich_host::{trace_f64, trace_i32, trace_i64};
 
 #[inline(never)]
 #[no_mangle]
@@ -54,14 +51,12 @@ pub extern "C" fn main() -> i32 {
     let sat = sat_casts(1.0e20, -12.5);
     let ratio: f64 = (f10 as f64) / 2.0;
 
-    unsafe {
-        trace_i32(b"fib10".as_ptr(), 5, f10);
-        trace_i32(b"op_add".as_ptr(), 6, c0);
-        trace_i32(b"op_mul".as_ptr(), 6, c2);
-        trace_i32(b"op_xor".as_ptr(), 6, c9);
-        trace_i64(b"sat_sum".as_ptr(), 7, sat);
-        trace_f64(b"ratio".as_ptr(), 5, ratio);
-    }
+    trace_i32("fib10", f10);
+    trace_i32("op_add", c0);
+    trace_i32("op_mul", c2);
+    trace_i32("op_xor", c9);
+    trace_i64("sat_sum", sat);
+    trace_f64("ratio", ratio);
 
     f10 + c0 + c2 + c9
 }

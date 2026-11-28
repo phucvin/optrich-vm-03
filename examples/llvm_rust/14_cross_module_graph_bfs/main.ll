@@ -5,9 +5,9 @@ target triple = "aarch64-unknown-linux-gnu"
 
 @alloc_e49a8dce3195009b64f9549143de050b = private unnamed_addr constant [6 x i8] c"before", align 1, !guid !0
 @alloc_fb681ad8228c3f7ebbf1c03e060f49b7 = private unnamed_addr constant [8 x i8] c"main.rs\00", align 1, !guid !1
-@alloc_0514c46844718ab78ffdf7a771ec6ed4 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\13\00\00\00!\00\00\00" }>, align 8, !guid !2
-@alloc_dd0b0c1200702b8a571eda1fb83b859a = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\13\00\00\00*\00\00\00" }>, align 8, !guid !3
-@alloc_858dec174e345916fd1d48fdf7e98f4d = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\13\00\00\003\00\00\00" }>, align 8, !guid !4
+@alloc_784a84b4ee4d4918d625462cdba13e22 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\00!\00\00\00" }>, align 8, !guid !2
+@alloc_a02e63e93409e24e7eeaf1308d89d182 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\00*\00\00\00" }>, align 8, !guid !3
+@alloc_72b6d9020dfd1609d9efbf3d524dc637 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\003\00\00\00" }>, align 8, !guid !4
 @alloc_73b34e28f213f5543525aef6a15ecdee = private unnamed_addr constant [6 x i8] c"dist_0", align 1, !guid !5
 @alloc_f3ab07307ced6dbf79d2b9916da9f84e = private unnamed_addr constant [6 x i8] c"dist_3", align 1, !guid !6
 @alloc_c76f16b34ea37ac53b9c80cde0856390 = private unnamed_addr constant [6 x i8] c"dist_4", align 1, !guid !7
@@ -26,36 +26,36 @@ start:
 ; call bfs::run_bfs
   call void @_RNvCs5TgNTMDzp6S_3bfs7run_bfs(ptr noalias nofree noundef nonnull sret([24 x i8]) align 8 captures(address) dereferenceable(24) %dist, ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable(40) %gv, i64 noundef 0) #6
   %0 = getelementptr inbounds nuw i8, ptr %dist, i64 8
-  %_30 = load ptr, ptr %0, align 8, !nonnull !14, !noundef !14
+  %_24 = load ptr, ptr %0, align 8, !nonnull !14, !noundef !14
   %1 = getelementptr inbounds nuw i8, ptr %dist, i64 16
-  %_29 = load i64, ptr %1, align 8, !noundef !14
-  %_31.not = icmp eq i64 %_29, 0
-  br i1 %_31.not, label %panic, label %bb9
+  %_23 = load i64, ptr %1, align 8, !noundef !14
+  %_25.not = icmp eq i64 %_23, 0
+  br i1 %_25.not, label %panic, label %bb5
 
-bb9:                                              ; preds = %start
-  %d0 = load i32, ptr %_30, align 4, !noundef !14
-  %_36 = icmp ugt i64 %_29, 3
-  br i1 %_36, label %bb10, label %panic1
+bb5:                                              ; preds = %start
+  %d0 = load i32, ptr %_24, align 4, !noundef !14
+  %_30 = icmp ugt i64 %_23, 3
+  br i1 %_30, label %bb6, label %panic1
 
 panic:                                            ; preds = %start
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0514c46844718ab78ffdf7a771ec6ed4) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_784a84b4ee4d4918d625462cdba13e22) #7
   unreachable
 
-bb10:                                             ; preds = %bb9
-  %_41.not = icmp eq i64 %_29, 4
-  br i1 %_41.not, label %panic2, label %bb11
+bb6:                                              ; preds = %bb5
+  %_35.not = icmp eq i64 %_23, 4
+  br i1 %_35.not, label %panic2, label %bb7
 
-panic1:                                           ; preds = %bb9
+panic1:                                           ; preds = %bb5
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 3, i64 noundef %_29, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_dd0b0c1200702b8a571eda1fb83b859a) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 3, i64 noundef %_23, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a02e63e93409e24e7eeaf1308d89d182) #7
   unreachable
 
-bb11:                                             ; preds = %bb10
-  %_10 = getelementptr inbounds nuw i8, ptr %_30, i64 12
-  %d3 = load i32, ptr %_10, align 4, !noundef !14
-  %_12 = getelementptr inbounds nuw i8, ptr %_30, i64 16
-  %d4 = load i32, ptr %_12, align 4, !noundef !14
+bb7:                                              ; preds = %bb6
+  %_8 = getelementptr inbounds nuw i8, ptr %_24, i64 12
+  %d3 = load i32, ptr %_8, align 4, !noundef !14
+  %_10 = getelementptr inbounds nuw i8, ptr %_24, i64 16
+  %d4 = load i32, ptr %_10, align 4, !noundef !14
   call void @trace_i32(ptr noundef nonnull @alloc_73b34e28f213f5543525aef6a15ecdee, i64 noundef 6, i32 noundef %d0) #6
   call void @trace_i32(ptr noundef nonnull @alloc_f3ab07307ced6dbf79d2b9916da9f84e, i64 noundef 6, i32 noundef %d3) #6
   call void @trace_i32(ptr noundef nonnull @alloc_c76f16b34ea37ac53b9c80cde0856390, i64 noundef 6, i32 noundef %d4) #6
@@ -67,23 +67,23 @@ bb11:                                             ; preds = %bb10
   %2 = icmp eq i64 %self1.i.i.i.i.i, 0
   br i1 %2, label %_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8Gf1O6snxx_4main.exit, label %bb2.i.i.i.i
 
-bb2.i.i.i.i:                                      ; preds = %bb11
+bb2.i.i.i.i:                                      ; preds = %bb7
   %alloc_size.i.i.i.i.i = shl nuw i64 %self1.i.i.i.i.i, 2
 ; call __rustc::__rust_dealloc
-  call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %_30, i64 noundef %alloc_size.i.i.i.i.i, i64 noundef range(i64 1, -9223372036854775807) 4) #6, !noalias !33
+  call void @_RNvCs5WqGp7zLRnA_7___rustc14___rust_dealloc(ptr noundef nonnull %_24, i64 noundef %alloc_size.i.i.i.i.i, i64 noundef range(i64 1, -9223372036854775807) 4) #6, !noalias !33
   br label %_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8Gf1O6snxx_4main.exit
 
-_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8Gf1O6snxx_4main.exit: ; preds = %bb11, %bb2.i.i.i.i
-  %_22 = add i32 %d3, %d0
-  %total = add i32 %_22, %d4
+_RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8Gf1O6snxx_4main.exit: ; preds = %bb7, %bb2.i.i.i.i
+  %_14 = add i32 %d3, %d0
+  %total = add i32 %_14, %d4
   call void @llvm.lifetime.end.p0(ptr nonnull %dist)
   call void @llvm.lifetime.end.p0(ptr nonnull %gv)
   call void @trace_mem_stats(ptr noundef nonnull @alloc_89e2f04d8a8ff53d9abdd48cf42b18d0, i64 noundef 10) #6
   ret i32 %total
 
-panic2:                                           ; preds = %bb10
+panic2:                                           ; preds = %bb6
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 4, i64 noundef 4, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_858dec174e345916fd1d48fdf7e98f4d) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 4, i64 noundef 4, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_72b6d9020dfd1609d9efbf3d524dc637) #7
   unreachable
 }
 
@@ -132,9 +132,9 @@ attributes #7 = { noreturn nounwind }
 
 !0 = !{i64 4061363896469548428}
 !1 = !{i64 4189492799704499016}
-!2 = !{i64 2500423396230065399}
-!3 = !{i64 -4898798573185579794}
-!4 = !{i64 1296768606044066424}
+!2 = !{i64 1665382382777977007}
+!3 = !{i64 -1738885300670785003}
+!4 = !{i64 -3398673552291195851}
 !5 = !{i64 -9047218437680179648}
 !6 = !{i64 8852629262857375572}
 !7 = !{i64 -1995904065176813086}

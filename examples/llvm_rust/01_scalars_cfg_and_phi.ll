@@ -4,7 +4,7 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i6
 target triple = "aarch64-unknown-linux-gnu"
 
 @alloc_ea181f0d6742581f3756f7a0c5222f23 = private unnamed_addr constant [26 x i8] c"01_scalars_cfg_and_phi.rs\00", align 1, !guid !0
-@alloc_797c7a66747538c63e731cf2aa8758cb = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_ea181f0d6742581f3756f7a0c5222f23, [16 x i8] c"\19\00\00\00\00\00\00\00#\00\00\00\1A\00\00\00" }>, align 8, !guid !1
+@alloc_6c4e070f8c6a439c043eb3fd38d3959b = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_ea181f0d6742581f3756f7a0c5222f23, [16 x i8] c"\19\00\00\00\00\00\00\00 \00\00\00\1A\00\00\00" }>, align 8, !guid !1
 @alloc_3e8127a0080dc0e15f0fe82a16145fd1 = private unnamed_addr constant [5 x i8] c"fib10", align 1, !guid !2
 @alloc_117ff4180158c6cec9261fdb2b254639 = private unnamed_addr constant [6 x i8] c"op_add", align 1, !guid !3
 @alloc_7ced08b9f906ae5e497da7c7ac7076c5 = private unnamed_addr constant [6 x i8] c"op_mul", align 1, !guid !4
@@ -59,7 +59,7 @@ bb8:                                              ; preds = %bb7
 
 panic1:                                           ; preds = %bb7
 ; call core::panicking::panic_const::panic_const_div_overflow
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_797c7a66747538c63e731cf2aa8758cb) #6
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_6c4e070f8c6a439c043eb3fd38d3959b) #6
   unreachable
 }
 
@@ -99,9 +99,9 @@ start:
   tail call void @trace_i32(ptr noundef nonnull @alloc_a8e15f605e71e0f9adb68bed591a3106, i64 noundef 6, i32 noundef %c9) #7
   tail call void @trace_i64(ptr noundef nonnull @alloc_16ed8eacd08657a14856cae9c441c776, i64 noundef 7, i64 noundef %sat) #7
   tail call void @trace_f64(ptr noundef nonnull @alloc_d975bacbd8c26838f5cb26807b831b6b, i64 noundef 5, double noundef %ratio) #7
-  %_27 = add i32 %c0, %f10
-  %_26 = add i32 %_27, %c2
-  %_0 = add i32 %_26, %c9
+  %_15 = add i32 %c0, %f10
+  %_14 = add i32 %_15, %c2
+  %_0 = add i32 %_14, %c9
   ret i32 %_0
 }
 
@@ -148,7 +148,7 @@ attributes #7 = { nounwind }
 !llvm.ident = !{!11}
 
 !0 = !{i64 -1064017051712953417}
-!1 = !{i64 217366644686829002}
+!1 = !{i64 1031185149610209912}
 !2 = !{i64 -2946422845602905214}
 !3 = !{i64 3137820884293080151}
 !4 = !{i64 2825612554383407947}

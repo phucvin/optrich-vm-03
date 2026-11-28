@@ -1,10 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern "C" {
-    fn trace_i32(lbl_ptr: *const u8, lbl_len: usize, val: i32);
-    fn trace_mem_stats(lbl_ptr: *const u8, lbl_len: usize);
-}
+extern crate optrich_host;
+use optrich_host::{trace_i32, trace_mem};
 
 #[repr(C)]
 pub struct Point {
@@ -20,26 +18,21 @@ pub struct Rect {
 }
 
 #[inline(never)]
-#[no_mangle]
-pub extern "C" fn translate_point(p: &mut Point, dx: i32, dy: i32) {
+pub fn translate_point(p: &mut Point, dx: i32, dy: i32) {
     p.x += dx;
     p.y += dy;
 }
 
 #[inline(never)]
-#[no_mangle]
-pub extern "C" fn rect_area(r: &Rect) -> i32 {
+pub fn rect_area(r: &Rect) -> i32 {
     r.width * r.height
 }
 
 #[inline(never)]
-#[no_mangle]
-pub extern "C" fn sum_array(arr: &[i32; 8]) -> i32 {
+pub fn sum_array(arr: &[i32; 8]) -> i32 {
     let mut s = 0;
-    let mut i = 0;
-    while i < 8 {
-        s += arr[i];
-        i += 1;
+    for &x in arr {
+        s += x;
     }
     s
 }
@@ -59,13 +52,11 @@ pub extern "C" fn main() -> i32 {
     arr[7] = r.origin.y;
     let total = sum_array(&arr);
 
-    unsafe {
-        trace_i32(b"origin_x".as_ptr(), 8, r.origin.x);
-        trace_i32(b"origin_y".as_ptr(), 8, r.origin.y);
-        trace_i32(b"area".as_ptr(), 4, area);
-        trace_i32(b"arr_sum".as_ptr(), 7, total);
-        trace_mem_stats(b"in_frame".as_ptr(), 8);
-    }
+    trace_i32("origin_x", r.origin.x);
+    trace_i32("origin_y", r.origin.y);
+    trace_i32("area", area);
+    trace_i32("arr_sum", total);
+    trace_mem("in_frame");
 
     area + total
 }
