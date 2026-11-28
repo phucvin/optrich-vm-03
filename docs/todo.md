@@ -28,6 +28,9 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Consider unifying `mem.read_handle` / `mem.write_handle` (as well as `mem.read/write_func`, `f32`, and `f64`) to internal bytecode `Op::MemReadI32` / `Op::MemWriteI32` (and `I64`) in `src/compiler.cpp` since they are identical at runtime—shrinking the VM loop I-cache and sharing peephole superinstructions while keeping WAT/`.wasm` statically typed.
   * Expand peephole superinstructions in `src/compiler.cpp` for immediate-offset writes (`LocalMemWrite*Imm`), load-to-local (`LocalMemRead* + LocalSet`), and GEP offset-folded loads/stores.
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
+* **Interpreter compute & branch superinstructions (matching/beating `optrich-vm-02` on `fib` and `arith_loop`):**
+  * Add 8-byte fused compare-and-branch superinstructions: `JumpIfLocalGeSmallC` (`a = (localIdx << 8) | uint8_t(imm8)`, `b = targetPc`) and `JumpIfLocalGeLocalS` / `JumpIfLocalGeLocalU` (`a = (localA << 8) | localB`, `b = targetPc`) to collapse loop guards and recursive base-case checks to a single dispatch.
+  * Add immediate-RHS `i32` ALU superinstructions (`I32AddC`, `I32SubC`, `I32MulC`, `I32ShrUC`) and ensure `src/jit.cpp` lowers all new superinstructions natively without falling back to the interpreter.
 * **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
 
 ---
