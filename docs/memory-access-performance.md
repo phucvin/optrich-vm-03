@@ -126,3 +126,46 @@ In a baseline JIT (see [`docs/todo.md`](todo.md)):
 * Eliminate interpreter dispatch and operand stack traffic entirely.
 * When a loop body does not `mem.free` / `mem.realloc` a handle (or call unknown functions), hoist `blocks[id]` resolution (`base`, `size`) out of the loop.
 * For counted array loops, hoist the range check (`start + count * stride <= size`) before the loop so the inner loop body executes raw native loads/stores with zero per-element checks.
+
+---
+
+## 3. Where the Overhead Actually Comes From (Interpreter vs. JIT)
+
+Bounds checking is **not** always the largest contributor—the dominant bottleneck shifts depending on execution tier:
+
+### In the Bytecode Interpreter
+On modern out-of-order CPUs, bounds-check branches never trap in normal execution, so they are ~100% branch-predicted and execute speculatively in parallel (~1–3 cycles). The real dominant costs, in order, are:
+
+1. **Dispatch & operand-stack traffic (largest):** An unfused `mem.read_*` executes 3 bytecode instructions (`local.get`, `local.get`/`i32.const`, `mem.read_*`) and an unfused `mem.write_*` executes 4—each paying computed-goto indirect dispatch and `sp` updates.
+2. **Dependent memory-load chain (pointer chasing):** `mem.blocks_.data()` → `blocks_[id]` (16-byte descriptor) → `blk.data[off]` is 2–3 serial loads (~4–5 cycles each even in L1, much more on cache misses).
+3. **Code size / register pressure in `executeGuest()`:** Inlining 5 branches + 3 cold trap calls into ~25 `CASE` handlers inflates the interpreter loop's I-cache footprint. *(Options #1 and #2 help the interpreter primarily by shrinking the `CASE` bodies and removing `blocks_.begin`/`end` from the load chain, not just by saving a single branch cycle.)*
+
+### In a JIT
+Once interpreter dispatch and operand-stack traffic are gone, **handle lookup + bounds checking** becomes the primary memory overhead:
+* A native load is 1 instruction (`ldr` / `mov`).
+* An unhoisted Optrich JIT load pays the `blocks_[id]` table lookup (an extra dependent load—usually more expensive than the bounds check itself) plus the bounds check (which is cheap when predicted, but bloats tight loops and prevents auto-vectorization).
+* Hoisting `blocks_[id]` and loop range checks out of loops is what closes the gap to native speed.
+
+---
+
+## 4. Comparison with Standard Wasm32 Linear Memory
+
+| Aspect | Standard Wasm32 Linear Memory | Optrich Handle Memory (`optrich-vm-03`) |
+| :--- | :--- | :--- |
+| **Pointer representation** | 1 value: `i32` (4 B) | 2 values: `(handle, i32)` (8 B) |
+| **Base pointer lookup** | **0 loads** (`memBase` sits in 1 register for the whole module) | **1 load** (`blocks_[id]` 16-byte descriptor lookup) |
+| **Bounds check (interpreter)** | 1 check (`off + width <= memSize`) | 2 checks after Option #1 (`id < count` + `off + width <= blk.size`) |
+| **Bounds check (64-bit JIT)** | **0 instructions** (4 GiB `mmap` guard pages trap OOB in hardware) | Explicit check (cannot reserve 4 GiB guard pages per handle), unless hoisted out of loops |
+| **Loading/storing a pointer** | 1 × 4 B op (`i32.load`) | 2 × 4 B ops (or 1 × 8 B op with `mem.read_ptr`/`write_ptr`) |
+| **Register / local pressure** | Lower (1 slot per pointer) | Higher (2 slots per pointer: `handle` + `off`) |
+
+### Real-World Speed Gap
+* **Interpreter:** **Small (~1.2×–1.6× on memory-heavy code, ~1.0× on compute-heavy code)** because bytecode dispatch dominates both.
+* **Naive JIT (no hoisting):** **Noticeable (~1.5×–3× on tight memory loops)** compared to Wasm32 JITs that lower `i32.load` to a single guard-page-checked load instruction.
+* **Optimizing JIT (with loop hoisting + frame fast path):**
+  * **Array/slice loops:** Nearly matches linear memory once `base = blocks[h].data` and the range check are hoisted out of the loop.
+  * **Pointer-chasing (linked lists, trees, graphs with one `handle` per node):** Remains slower than linear memory because each hop to a new handle requires a fresh `blocks_[next_h]` lookup and bounds check. *(Arena-allocated structures—like `examples/llvm_rust/13_shared_arena_ast_eval`—avoid this because all nodes share a single arena `handle`.)*
+
+### Fundamental Tradeoff
+* **Linear memory** buys zero-indirection, guard-page-checked loads at the cost of per-module memory isolation (cross-module sharing requires copying across a boundary like the Wasm Component Model, and an OOB bug inside a module silently corrupts adjacent objects in the same linear memory).
+* **Optrich handles** pay the `blocks_[id]` indirection + per-block bounds check in exchange for **zero-copy multi-module composition** with unmodified Rust `&[T]` / C structs, **per-allocation spatial & temporal trapping**, and **zero-copy host shared buffers**.
