@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -475,6 +476,127 @@ static void testCollisionSafeMinification() {
     }
 }
 
+static void testVmPrimitives() {
+    // 1. handle.to_i32 / handle.from_i32 roundtrip + 64-bit ptrtoint/inttoptr packing
+    {
+        const char* wat = R"(
+            (module
+              (func (export "roundtrip") (result i32)
+                (local $h handle)
+                (local $packed i64)
+                (local $h2 handle)
+                (local $off2 i32)
+                (local.set $h (mem.alloc (i32.const 16)))
+                (mem.write_i32 (local.get $h) (i32.const 8) (i32.const 12345))
+                ;; ptrtoint: (handle << 32) | 8
+                (local.set $packed
+                  (i64.or
+                    (i64.shl (i64.extend_i32_u (handle.to_i32 (local.get $h))) (i64.const 32))
+                    (i64.const 8)))
+                ;; low-bit tag & untag (bits 0..1)
+                (local.set $packed (i64.and (i64.or (local.get $packed) (i64.const 1)) (i64.const -4)))
+                ;; inttoptr
+                (local.set $h2 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $packed) (i64.const 32)))))
+                (local.set $off2 (i32.wrap_i64 (local.get $packed)))
+                (mem.read_i32 (local.get $h2) (local.get $off2))
+                (mem.free (local.get $h2))
+              )
+            )
+        )";
+        Runtime rt;
+        auto& inst = rt.instantiateWat("m", wat);
+        auto res = inst.invoke("roundtrip");
+        EXPECT_EQ(res.size(), 1u);
+        EXPECT_EQ(res[0].val.i32, 12345);
+        EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
+    }
+
+    // 2. Host safety: forged handle via handle.from_i32 traps on read and free
+    {
+        const char* wat = R"(
+            (module
+              (func (export "bad_read") (result i32)
+                (mem.read_i32 (handle.from_i32 (i32.const 999)) (i32.const 0)))
+              (func (export "bad_free")
+                (mem.free (handle.from_i32 (i32.const 999))))
+            )
+        )";
+        Runtime rt;
+        auto& inst = rt.instantiateWat("m", wat);
+        bool trappedRead = false;
+        try { inst.invoke("bad_read"); } catch (const TrapError&) { trappedRead = true; }
+        EXPECT_TRUE(trappedRead);
+        bool trappedFree = false;
+        try { inst.invoke("bad_free"); } catch (const TrapError&) { trappedFree = true; }
+        EXPECT_TRUE(trappedFree);
+    }
+
+    // 3. funcref.to_i32 / funcref.from_i32 roundtrip + forged/wrong-sig call_ref traps
+    {
+        const char* wat = R"(
+            (module
+              (type $unary (func (param i32) (result i32)))
+              (type $binary (func (param i32 i32) (result i32)))
+              (func $triple (param $x i32) (result i32)
+                (i32.mul (local.get $x) (i32.const 3)))
+              (func (export "ok") (param $x i32) (result i32)
+                (local $id i32)
+                (local.set $id (funcref.to_i32 (ref.func $triple)))
+                (call_ref (type $unary) (local.get $x) (funcref.from_i32 (local.get $id))))
+              (func (export "bad_id") (result i32)
+                (call_ref (type $unary) (i32.const 5) (funcref.from_i32 (i32.const 777))))
+              (func (export "bad_sig") (result i32)
+                (local $id i32)
+                (local.set $id (funcref.to_i32 (ref.func $triple)))
+                (call_ref (type $binary) (i32.const 5) (i32.const 6) (funcref.from_i32 (local.get $id))))
+            )
+        )";
+        Runtime rt;
+        auto& inst = rt.instantiateWat("m", wat);
+        auto res = inst.invoke("ok", {TypedValue::i32(14)});
+        EXPECT_EQ(res.size(), 1u);
+        EXPECT_EQ(res[0].val.i32, 42);
+
+        bool trappedId = false;
+        try { inst.invoke("bad_id"); } catch (const TrapError&) { trappedId = true; }
+        EXPECT_TRUE(trappedId);
+
+        bool trappedSig = false;
+        try { inst.invoke("bad_sig"); } catch (const TrapError&) { trappedSig = true; }
+        EXPECT_TRUE(trappedSig);
+    }
+
+    // 4. Saturating float-to-int trunc_sat opcodes (NaN -> 0, +inf -> max, -inf -> min/0)
+    {
+        const char* wat = R"(
+            (module
+              (func (export "i32s_hi") (result i32) (i32.trunc_sat_f64_s (f64.const 1e20)))
+              (func (export "i32s_lo") (result i32) (i32.trunc_sat_f64_s (f64.const -1e20)))
+              (func (export "i32s_nan") (result i32) (i32.trunc_sat_f64_s (f64.div (f64.const 0.0) (f64.const 0.0))))
+              (func (export "i32u_neg") (result i32) (i32.trunc_sat_f32_u (f32.const -5.5)))
+              (func (export "i32u_hi") (result i32) (i32.trunc_sat_f64_u (f64.const 1e20)))
+              (func (export "i64s_hi") (result i64) (i64.trunc_sat_f64_s (f64.const 1e30)))
+              (func (export "i64s_lo") (result i64) (i64.trunc_sat_f64_s (f64.const -1e30)))
+              (func (export "i64u_neg") (result i64) (i64.trunc_sat_f64_u (f64.const -1.0)))
+              (func (export "i64u_hi") (result i64) (i64.trunc_sat_f64_u (f64.const 1e30)))
+              (func (export "i32s_norm") (result i32) (i32.trunc_sat_f64_s (f64.const -42.9)))
+            )
+        )";
+        Runtime rt;
+        auto& inst = rt.instantiateWat("m", wat);
+        EXPECT_EQ(inst.invoke("i32s_hi")[0].val.i32, std::numeric_limits<int32_t>::max());
+        EXPECT_EQ(inst.invoke("i32s_lo")[0].val.i32, std::numeric_limits<int32_t>::min());
+        EXPECT_EQ(inst.invoke("i32s_nan")[0].val.i32, 0);
+        EXPECT_EQ(inst.invoke("i32u_neg")[0].val.u32, 0u);
+        EXPECT_EQ(inst.invoke("i32u_hi")[0].val.u32, std::numeric_limits<uint32_t>::max());
+        EXPECT_EQ(inst.invoke("i64s_hi")[0].val.i64, std::numeric_limits<int64_t>::max());
+        EXPECT_EQ(inst.invoke("i64s_lo")[0].val.i64, std::numeric_limits<int64_t>::min());
+        EXPECT_EQ(inst.invoke("i64u_neg")[0].val.u64, 0ull);
+        EXPECT_EQ(inst.invoke("i64u_hi")[0].val.u64, std::numeric_limits<uint64_t>::max());
+        EXPECT_EQ(inst.invoke("i32s_norm")[0].val.i32, -42);
+    }
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
@@ -483,6 +605,7 @@ int main() {
     RUN_TEST(testImportGraphAndResolver);
     RUN_TEST(testUnifiedHostFuncsAndMemStats);
     RUN_TEST(testCollisionSafeMinification);
+    RUN_TEST(testVmPrimitives);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

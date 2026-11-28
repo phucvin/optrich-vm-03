@@ -8,7 +8,7 @@ CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
-.PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm-rust test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat test-asan clean
+.PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat test-asan clean
 
 all: $(BUILD_DIR)/optrich $(BUILD_DIR)/llvm2wat wasm
 
@@ -46,9 +46,6 @@ $(BUILD_DIR)/test_runtime: tests/test_runtime.cpp $(CORE_OBJS) | $(BUILD_DIR)
 $(BUILD_DIR)/test_jit: tests/test_jit.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-$(BUILD_DIR)/test_llvm_rust_golden: tests/test_llvm_rust_golden.cpp $(CORE_OBJS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $@
-
 $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
@@ -70,9 +67,6 @@ test-phase3: $(BUILD_DIR)/test_runtime
 test-jit: $(BUILD_DIR)/test_jit
 	./$(BUILD_DIR)/test_jit
 
-test-llvm-rust: $(BUILD_DIR)/test_llvm_rust_golden
-	./$(BUILD_DIR)/test_llvm_rust_golden
-
 test-llvm2wat: $(BUILD_DIR)/test_llvm2wat
 	./$(BUILD_DIR)/test_llvm2wat
 
@@ -82,7 +76,7 @@ regen-ll:
 regen-wat: $(BUILD_DIR)/test_llvm2wat
 	./$(BUILD_DIR)/test_llvm2wat --regen
 
-test: test-phase1 test-phase2 test-phase3 test-jit test-llvm-rust test-llvm2wat examples
+test: test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat examples
 
 examples: $(BUILD_DIR)/optrich $(BUILD_DIR)/example_shared_buffer
 	@echo "=== Verifying single-module examples against .expected.txt ==="

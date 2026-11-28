@@ -1,7 +1,7 @@
-mem.before: live_blocks=0
-rust.vec.ptr: h=1 off=0 len=20
-c.scale_slice.ptr: h=1 off=0 len=20
+mem.before: live_blocks=6 live_bytes=78 total_allocs=6 total_frees=0 peak_blocks=6 peak_bytes=78 total_bytes=78
+rust.vec.ptr: h=7 off=0 len=20
+c.scale_slice.ptr: h=7 off=0 len=20
 rust.scaled_sum: 450
 c.dot_product: 1650
-mem.after: live_blocks=0
+mem.after: live_blocks=6 live_bytes=78 total_allocs=8 total_frees=2 peak_blocks=8 peak_bytes=118 total_bytes=118
 return: 1650

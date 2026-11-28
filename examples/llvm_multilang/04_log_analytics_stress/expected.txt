@@ -1,14 +1,14 @@
-mem.before: live_blocks=0
+mem.before: live_blocks=22 live_bytes=338 total_allocs=22 total_frees=0 peak_blocks=22 peak_bytes=338 total_bytes=338
 raw.len: 7822
 comp.len: 7548
 roundtrip.ok: 1
-decomp.buf: h=1 off=0 len=7822
-rec0.path: h=1 off=48 len=7822
+decomp.buf: h=25 off=0 len=7822
+rec0.path: h=25 off=48 len=7822
 summary.total: 128
 summary.api: 64
 summary.errors: 25
 summary.p95_us: 3935
 summary.bytes: 548672
 summary.path_hash: -785154848
-mem.after: live_blocks=0
+mem.after: live_blocks=22 live_bytes=338 total_allocs=543 total_frees=521 peak_blocks=30 peak_bytes=38956 total_bytes=44204
 return: 217

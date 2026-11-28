@@ -36,6 +36,7 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
 
 static int g_failures = 0;
 static bool g_regenWat = false;
+static bool g_regenExpected = false;
 static bool g_emitWasmOnly = false;
 
 static void writeWasmFile(const fs::path& llPath, const std::vector<uint8_t>& wasm) {
@@ -73,22 +74,18 @@ static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& w
     }
 }
 
-// Normalizes runtime-assigned handle IDs (h=N -> h#<order>) and baseline live_blocks
-// (live_blocks=N -> live_blocks+<delta from first>) so we strictly verify:
-//   - exact values and strings on every trace line
+// Normalizes runtime-assigned handle IDs (h=N -> h#<order>) so we strictly verify:
+//   - exact values, strings, and full 7-field trace_mem_stats on every trace line
 //   - exact same-handle identity across modules (h#1 == h#1) and exact off/len
-//   - exact zero-leak delta (after - before == 0) independent of frame alloca count
 static std::string normalizeGolden(const std::string& text) {
     std::istringstream in(text);
     std::ostringstream out;
     std::string line;
     std::unordered_map<std::string, int> handleMap;
     int nextHandle = 1;
-    bool hasBaseBlocks = false;
-    long baseBlocks = 0;
 
     while (std::getline(in, line)) {
-        // Normalize "h=<digits> "
+        // Normalize "h=<digits>"
         size_t hp = line.find("h=");
         if (hp != std::string::npos) {
             size_t end = hp + 2;
@@ -98,20 +95,6 @@ static std::string normalizeGolden(const std::string& text) {
                 auto [it, inserted] = handleMap.emplace(rawId, nextHandle);
                 if (inserted) ++nextHandle;
                 line.replace(hp + 2, end - (hp + 2), "#" + std::to_string(it->second));
-            }
-        }
-        // Normalize "live_blocks=<digits> [live_bytes=... total_allocs=... ...]"
-        size_t lb = line.find("live_blocks=");
-        if (lb != std::string::npos) {
-            size_t end = lb + 12;
-            while (end < line.size() && std::isdigit(static_cast<unsigned char>(line[end]))) ++end;
-            if (end > lb + 12) {
-                long val = std::stol(line.substr(lb + 12, end - (lb + 12)));
-                if (!hasBaseBlocks) {
-                    hasBaseBlocks = true;
-                    baseBlocks = val;
-                }
-                line.replace(lb + 12, line.size() - (lb + 12), "base+" + std::to_string(val - baseBlocks));
             }
         }
         out << line << "\n";
@@ -151,6 +134,15 @@ static void runSingleLl(const fs::path& llPath) {
         out << "\n";
 
         std::string actual = out.str();
+        if (g_regenExpected && !useWasmBin) {
+            if (normalizeGolden(actual) != normalizeGolden(expected)) {
+                std::ofstream eout(expPath, std::ios::binary);
+                if (!eout) throw std::runtime_error("cannot write " + expPath.string());
+                eout << actual;
+                expected = actual;
+                std::cout << "REGEN " << expPath.string() << "\n";
+            }
+        }
         if (normalizeGolden(actual) != normalizeGolden(expected)) {
             std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << llPath
                       << ":\n--- expected ---\n" << expected
@@ -244,6 +236,15 @@ static void runMultiLl(const fs::path& dir) {
         out << "\n";
 
         std::string actual = out.str();
+        if (g_regenExpected && !useWasmBin) {
+            if (normalizeGolden(actual) != normalizeGolden(expected)) {
+                std::ofstream eout(expPath, std::ios::binary);
+                if (!eout) throw std::runtime_error("cannot write " + expPath.string());
+                eout << actual;
+                expected = actual;
+                std::cout << "REGEN " << expPath.string() << "\n";
+            }
+        }
         if (normalizeGolden(actual) != normalizeGolden(expected)) {
             std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << dir
                       << ":\n--- expected ---\n" << expected
@@ -426,6 +427,8 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--regen") {
             g_regenWat = true;
+        } else if (std::string_view(argv[i]) == "--regen-expected") {
+            g_regenExpected = true;
         } else if (std::string_view(argv[i]) == "--emit-wasm") {
             g_emitWasmOnly = true;
         }

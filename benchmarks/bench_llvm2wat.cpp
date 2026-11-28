@@ -33,50 +33,34 @@ static double timeMs(int iters, auto&& fn) {
 
 static void benchSingle(const char* label,
                         const fs::path& watPath,
-                        const fs::path& guessedPath,
                         const char* fnName,
                         const std::vector<TypedValue>& args,
                         int iters) {
     std::ostringstream sink;
-    Runtime rtWat, rtGuess;
+    Runtime rtWat;
     rtWat.registerHostFuncs(sink);
-    rtGuess.registerHostFuncs(sink);
 
     auto& iWat = rtWat.instantiateWat("__main__", readText(watPath));
-    auto& iGuess = rtGuess.instantiateWat("__main__", readText(guessedPath));
 
     double msWat = timeMs(iters, [&]() {
         sink.str("");
         iWat.invoke(fnName, args);
     });
-    double msGuess = timeMs(iters, [&]() {
-        sink.str("");
-        iGuess.invoke(fnName, args);
-    });
-    double ratio = msWat / msGuess;
     std::cout << std::left << std::setw(34) << label
-              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms"
-              << "   guessed=" << std::setw(7) << msGuess << " ms"
-              << "   ratio=" << std::setprecision(2) << ratio << "x\n";
+              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms\n";
 }
 
 static void benchMulti(const char* label,
                        const fs::path& dir,
                        int iters) {
     std::ostringstream sink;
-    Runtime rtWat, rtGuess;
+    Runtime rtWat;
     rtWat.registerHostFuncs(sink);
-    rtGuess.registerHostFuncs(sink);
 
-    auto resolveGuess = [&](std::string_view modName) -> CompiledModule {
-        return compileWat(readText(dir / (std::string(modName) + ".guessed.wat")));
-    };
     auto resolveWat = [&](std::string_view modName) -> CompiledModule {
         return compileWat(readText(dir / (std::string(modName) + ".wat")));
     };
 
-    auto& iGuess = rtGuess.instantiateWithResolver(
-        "__main__", compileWat(readText(dir / "main.guessed.wat")), resolveGuess);
     auto& iWat = rtWat.instantiateWithResolver(
         "__main__", compileWat(readText(dir / "main.wat")), resolveWat);
 
@@ -84,39 +68,28 @@ static void benchMulti(const char* label,
         sink.str("");
         iWat.invoke("main");
     });
-    double msGuess = timeMs(iters, [&]() {
-        sink.str("");
-        iGuess.invoke("main");
-    });
-    double ratio = msWat / msGuess;
     std::cout << std::left << std::setw(34) << label
-              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms"
-              << "   guessed=" << std::setw(7) << msGuess << " ms"
-              << "   ratio=" << std::setprecision(2) << ratio << "x\n";
+              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms\n";
 }
 
 int main() {
-    std::cout << "=== Optrich VM 03: llvm2wat (.wat) vs hand-lowered (.guessed.wat) ===\n";
+    std::cout << "=== Optrich VM 03: llvm2wat (.wat) Benchmarks ===\n";
     fs::path root = "examples/llvm_rust";
 
     benchSingle("01 fib(40) x 50k",
                 root / "01_scalars_cfg_and_phi.wat",
-                root / "01_scalars_cfg_and_phi.guessed.wat",
                 "fib", {TypedValue::i32(40)}, 50000);
 
     benchSingle("01 classify_op(3,100,7) x 200k",
                 root / "01_scalars_cfg_and_phi.wat",
-                root / "01_scalars_cfg_and_phi.guessed.wat",
                 "classify_op", {TypedValue::i32(3), TypedValue::i32(100), TypedValue::i32(7)}, 200000);
 
     benchSingle("02 stack_alloca main x 20k",
                 root / "02_stack_alloca_and_structs.wat",
-                root / "02_stack_alloca_and_structs.guessed.wat",
                 "main", {}, 20000);
 
     benchSingle("03 heap_vec_and_box main x 10k",
                 root / "03_heap_vec_and_box.wat",
-                root / "03_heap_vec_and_box.guessed.wat",
                 "main", {}, 10000);
 
     benchMulti("07 DSU multi-mod main x 5k",

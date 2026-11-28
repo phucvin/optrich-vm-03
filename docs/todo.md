@@ -17,7 +17,7 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of 64-bit TinyGo LLVM IR lowering.
 
 ### 3. Hardening & Fuzzing
-* **ASan + UBSan full-suite pass (`make test-asan`):** Extend `test-asan` to cover `test_llvm_rust_golden`, `test_llvm2wat`, and `wasm_binary` encoder/decoder tests.
+* **ASan + UBSan full-suite pass (`make test-asan`):** Extend `test-asan` to cover `test_llvm2wat` and `wasm_binary` encoder/decoder tests.
 * **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
 
 ### 4. Performance / Post-Phase 4
@@ -29,9 +29,6 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Expand peephole superinstructions in `src/compiler.cpp` for immediate-offset writes (`LocalMemWrite*Imm`), load-to-local (`LocalMemRead* + LocalSet`), and GEP offset-folded loads/stores.
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
 * **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
-
-### 5. Tooling & Cleanup
-* **Clean up legacy `.guessed.wat` files:** Now that `llvm2wat` compiles all 15 Rust examples directly from `.ll` to `.wat` and `.wasm`, evaluate removing the hand-lowered `.guessed.wat` files (and simplifying `test_llvm_rust_golden` / `bench_llvm2wat`) to reduce repo bloat.
 
 ---
 

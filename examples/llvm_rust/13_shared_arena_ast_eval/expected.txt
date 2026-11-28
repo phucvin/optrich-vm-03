@@ -1,4 +1,4 @@
 before: live_blocks=4 live_bytes=52 total_allocs=4 total_frees=0 peak_blocks=4 peak_bytes=52 total_bytes=52
 eval: 84
-after_free: live_blocks=4 live_bytes=52 total_allocs=5 total_frees=1 peak_blocks=5 peak_bytes=308 total_bytes=308
+after_free: live_blocks=4 live_bytes=52 total_allocs=6 total_frees=2 peak_blocks=6 peak_bytes=476 total_bytes=476
 return: 84

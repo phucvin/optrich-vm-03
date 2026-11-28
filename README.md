@@ -31,7 +31,7 @@ make all           # builds ./build/optrich (runs .wat, .wasm, .ll) and ./build/
 make test          # runs Phase 1–4 unit tests, 15 Rust + C/C++ golden suites (WAT + Wasm binary), and examples
 make examples      # verifies all single-module & multi-module .wat examples against expected outputs
 make bench         # runs VM micro-benchmarks
-make bench-llvm2wat # benchmarks llvm2wat output against hand-lowered .guessed.wat baselines
+make bench-llvm2wat # benchmarks llvm2wat-compiled Rust examples
 ```
 
 > **Note on Sanitizers:** Sanitizer builds (`make test-asan`) are intentionally skipped during active prototype phases because compiling the computed-goto interpreter loops with `-fsanitize=address,undefined` is very slow. Use `make test` for day-to-day verification; run `make test-asan` only when explicitly hardening.
