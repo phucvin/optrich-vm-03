@@ -38,7 +38,12 @@ MemoryStore::MemoryStore(MemoryStore&& other) noexcept
       frameStack_(std::move(other.frameStack_)),
       maxBlockSize_(other.maxBlockSize_),
       liveBlocks_(other.liveBlocks_),
-      liveBytes_(other.liveBytes_) {
+      liveBytes_(other.liveBytes_),
+      totalAllocs_(other.totalAllocs_),
+      totalFrees_(other.totalFrees_),
+      totalBytesAllocated_(other.totalBytesAllocated_),
+      peakLiveBlocks_(other.peakLiveBlocks_),
+      peakLiveBytes_(other.peakLiveBytes_) {
     other.blocks_.clear();
     other.blocks_.push_back(Block{nullptr, 0});
     other.blockIsFrame_.clear();
@@ -47,8 +52,13 @@ MemoryStore::MemoryStore(MemoryStore&& other) noexcept
     other.smallPool_.clear();
     other.frameArenaTop_ = 0;
     other.frameStack_.clear();
-    other.liveBlocks_ = 0;
-    other.liveBytes_  = 0;
+    other.liveBlocks_          = 0;
+    other.liveBytes_           = 0;
+    other.totalAllocs_         = 0;
+    other.totalFrees_          = 0;
+    other.totalBytesAllocated_ = 0;
+    other.peakLiveBlocks_      = 0;
+    other.peakLiveBytes_       = 0;
 }
 
 MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
@@ -61,16 +71,21 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
         for (uint8_t* p : smallPool_) {
             std::free(p);
         }
-        blocks_        = std::move(other.blocks_);
-        blockIsFrame_  = std::move(other.blockIsFrame_);
-        freeList_      = std::move(other.freeList_);
-        smallPool_     = std::move(other.smallPool_);
-        frameArena_    = std::move(other.frameArena_);
-        frameArenaTop_ = other.frameArenaTop_;
-        frameStack_    = std::move(other.frameStack_);
-        maxBlockSize_  = other.maxBlockSize_;
-        liveBlocks_    = other.liveBlocks_;
-        liveBytes_     = other.liveBytes_;
+        blocks_              = std::move(other.blocks_);
+        blockIsFrame_        = std::move(other.blockIsFrame_);
+        freeList_            = std::move(other.freeList_);
+        smallPool_           = std::move(other.smallPool_);
+        frameArena_          = std::move(other.frameArena_);
+        frameArenaTop_       = other.frameArenaTop_;
+        frameStack_          = std::move(other.frameStack_);
+        maxBlockSize_        = other.maxBlockSize_;
+        liveBlocks_          = other.liveBlocks_;
+        liveBytes_           = other.liveBytes_;
+        totalAllocs_         = other.totalAllocs_;
+        totalFrees_          = other.totalFrees_;
+        totalBytesAllocated_ = other.totalBytesAllocated_;
+        peakLiveBlocks_      = other.peakLiveBlocks_;
+        peakLiveBytes_       = other.peakLiveBytes_;
 
         other.blocks_.clear();
         other.blocks_.push_back(Block{nullptr, 0});
@@ -80,8 +95,13 @@ MemoryStore& MemoryStore::operator=(MemoryStore&& other) noexcept {
         other.smallPool_.clear();
         other.frameArenaTop_ = 0;
         other.frameStack_.clear();
-        other.liveBlocks_ = 0;
-        other.liveBytes_  = 0;
+        other.liveBlocks_          = 0;
+        other.liveBytes_           = 0;
+        other.totalAllocs_         = 0;
+        other.totalFrees_          = 0;
+        other.totalBytesAllocated_ = 0;
+        other.peakLiveBlocks_      = 0;
+        other.peakLiveBytes_       = 0;
     }
     return *this;
 }
@@ -145,6 +165,10 @@ HandleId MemoryStore::alloc(uint32_t size) {
 
     ++liveBlocks_;
     liveBytes_ += size;
+    ++totalAllocs_;
+    totalBytesAllocated_ += size;
+    if (liveBlocks_ > peakLiveBlocks_) peakLiveBlocks_ = liveBlocks_;
+    if (liveBytes_ > peakLiveBytes_) peakLiveBytes_ = liveBytes_;
     return id;
 }
 
@@ -185,6 +209,10 @@ HandleId MemoryStore::allocFrame(uint32_t size) {
         frameStack_.push_back(FrameEntry{id, prevTop, false});
         ++liveBlocks_;
         liveBytes_ += size;
+        ++totalAllocs_;
+        totalBytesAllocated_ += size;
+        if (liveBlocks_ > peakLiveBlocks_) peakLiveBlocks_ = liveBlocks_;
+        if (liveBytes_ > peakLiveBytes_) peakLiveBytes_ = liveBytes_;
         return id;
     }
 
@@ -234,6 +262,7 @@ void MemoryStore::free(HandleId id) {
     }
     liveBytes_ -= blk.size;
     --liveBlocks_;
+    ++totalFrees_;
     blk.data = nullptr;
     blk.size = 0;
     freeList_.push_back(id);
@@ -288,6 +317,10 @@ HandleId MemoryStore::realloc(HandleId id, uint32_t newSize) {
     }
 
     liveBytes_ = liveBytes_ - oldSize + newSize;
+    if (newSize > oldSize) {
+        totalBytesAllocated_ += (newSize - oldSize);
+    }
+    if (liveBytes_ > peakLiveBytes_) peakLiveBytes_ = liveBytes_;
     blk.data = newPtr;
     blk.size = newSize;
     return id;

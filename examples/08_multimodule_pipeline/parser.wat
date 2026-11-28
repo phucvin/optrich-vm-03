@@ -2,7 +2,7 @@
 ;; Parses "name:score,..." directly from a caller-owned (handle, off, len) slice
 ;; with zero heap allocations and zero copying.
 (module
-  (import "env" "print_str" (func $print_str (param handle i32 i32)))
+  (import "host" "print_str" (func $print_str (param handle i32 i32)))
 
   (func $parse_u32 (param $h handle) (param $off i32) (param $len i32) (result i32)
     (local $i i32)

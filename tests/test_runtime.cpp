@@ -359,12 +359,45 @@ static void testImportGraphAndResolver() {
     }
 }
 
+static void testUnifiedHostFuncsAndMemStats() {
+    const char* wat = R"(
+      (module
+        (import "host" "print_i32"       (func $print_i32 (param i32)))
+        (import "host" "print_str"       (func $print_str (param handle i32 i32)))
+        (import "host" "trace_mem_stats" (func $trace_mem (param handle i32 i32)))
+        (data $msg "hello")
+        (data $lbl "after")
+        (func (export "run")
+          (local $h handle)
+          (call $print_i32 (i32.const 7))
+          (call $print_str (mem.data $msg) (i32.const 0) (i32.const 5))
+          (local.set $h (mem.alloc (i32.const 64)))
+          (mem.free (local.get $h))
+          (call $trace_mem (mem.data $lbl) (i32.const 0) (i32.const 5)))
+      )
+    )";
+
+    std::ostringstream out;
+    Runtime rt;
+    rt.registerHostFuncs(out);
+    auto& inst = rt.instantiateWat("m", wat);
+    inst.invoke("run");
+
+    // 2 data segments (5 + 5 = 10 bytes) + 1 alloc/free (64 bytes)
+    std::string expected =
+        "7\n"
+        "hello\n"
+        "after: live_blocks=2 live_bytes=10 total_allocs=3 total_frees=1 peak_blocks=3 peak_bytes=74 total_bytes=74\n";
+    EXPECT_EQ(out.str(), expected);
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
     RUN_TEST(testCrossModuleReallocAndHostFuncRef);
     RUN_TEST(testLinkerNegativeChecks);
     RUN_TEST(testImportGraphAndResolver);
+    RUN_TEST(testUnifiedHostFuncsAndMemStats);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

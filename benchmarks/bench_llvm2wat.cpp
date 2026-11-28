@@ -39,10 +39,8 @@ static void benchSingle(const char* label,
                         int iters) {
     std::ostringstream sink;
     Runtime rtWat, rtGuess;
-    rtWat.registerDefaultHostFuncs(sink);
-    rtWat.registerTraceHostFuncs(sink);
-    rtGuess.registerDefaultHostFuncs(sink);
-    rtGuess.registerTraceHostFuncs(sink);
+    rtWat.registerHostFuncs(sink);
+    rtGuess.registerHostFuncs(sink);
 
     auto& iWat = rtWat.instantiateWat("__main__", readText(watPath));
     auto& iGuess = rtGuess.instantiateWat("__main__", readText(guessedPath));
@@ -67,10 +65,8 @@ static void benchMulti(const char* label,
                        int iters) {
     std::ostringstream sink;
     Runtime rtWat, rtGuess;
-    rtWat.registerDefaultHostFuncs(sink);
-    rtWat.registerTraceHostFuncs(sink);
-    rtGuess.registerDefaultHostFuncs(sink);
-    rtGuess.registerTraceHostFuncs(sink);
+    rtWat.registerHostFuncs(sink);
+    rtGuess.registerHostFuncs(sink);
 
     auto resolveGuess = [&](std::string_view modName) -> CompiledModule {
         return compileWat(readText(dir / (std::string(modName) + ".guessed.wat")));

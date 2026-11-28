@@ -100,7 +100,7 @@ static std::string normalizeGolden(const std::string& text) {
                 line.replace(hp + 2, end - (hp + 2), "#" + std::to_string(it->second));
             }
         }
-        // Normalize "live_blocks=<digits>"
+        // Normalize "live_blocks=<digits> [live_bytes=... total_allocs=... ...]"
         size_t lb = line.find("live_blocks=");
         if (lb != std::string::npos) {
             size_t end = lb + 12;
@@ -111,7 +111,7 @@ static std::string normalizeGolden(const std::string& text) {
                     hasBaseBlocks = true;
                     baseBlocks = val;
                 }
-                line.replace(lb + 12, end - (lb + 12), "base+" + std::to_string(val - baseBlocks));
+                line.replace(lb + 12, line.size() - (lb + 12), "base+" + std::to_string(val - baseBlocks));
             }
         }
         out << line << "\n";
@@ -137,8 +137,7 @@ static void runSingleLl(const fs::path& llPath) {
     for (bool useWasmBin : {false, true}) {
         std::ostringstream out;
         Runtime rt;
-        rt.registerDefaultHostFuncs(out);
-        rt.registerTraceHostFuncs(out);
+        rt.registerHostFuncs(out);
 
         LinkedInstance& inst = useWasmBin
             ? rt.instantiate("__main__", compileLlvmIrTextToModule(irText))
@@ -196,8 +195,7 @@ static void runMultiLl(const fs::path& dir) {
     if (g_emitWasmOnly) {
         std::ostringstream sink;
         Runtime rt;
-        rt.registerDefaultHostFuncs(sink);
-        rt.registerTraceHostFuncs(sink);
+        rt.registerHostFuncs(sink);
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
             auto bytes = compileLlvmToWasm(parsedMods.at(key), opts);
@@ -218,8 +216,7 @@ static void runMultiLl(const fs::path& dir) {
     for (bool useWasmBin : {false, true}) {
         std::ostringstream out;
         Runtime rt;
-        rt.registerDefaultHostFuncs(out);
-        rt.registerTraceHostFuncs(out);
+        rt.registerHostFuncs(out);
 
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
@@ -284,8 +281,7 @@ static void runTrapSuite(const fs::path& dir) {
         std::string expected = readText(dir / tc.expFile);
         Runtime rt;
         std::ostringstream out;
-        rt.registerDefaultHostFuncs(out);
-        rt.registerTraceHostFuncs(out);
+        rt.registerHostFuncs(out);
 
         auto& inst = rt.instantiateWat("__traps__", wat);
         bool trapped = false;

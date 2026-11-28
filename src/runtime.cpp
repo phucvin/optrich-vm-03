@@ -135,44 +135,37 @@ FuncRef Runtime::registerHostFunc(std::string_view modName,
     return id;
 }
 
-void Runtime::registerDefaultHostFuncs(std::ostream& out) {
-    registerHostFunc("env", "print_i32",
-                     FuncType{{ValType::I32}, {}},
-                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
-                         out << args[0].val.i32 << "\n";
-                         return std::vector<TypedValue>{};
-                     });
-    registerHostFunc("env", "print_i64",
-                     FuncType{{ValType::I64}, {}},
-                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
-                         out << args[0].val.i64 << "\n";
-                         return std::vector<TypedValue>{};
-                     });
-    registerHostFunc("env", "print_f64",
-                     FuncType{{ValType::F64}, {}},
-                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
-                         out << args[0].val.f64 << "\n";
-                         return std::vector<TypedValue>{};
-                     });
-    registerHostFunc("env", "print_str",
-                     FuncType{{ValType::Handle, ValType::I32, ValType::I32}, {}},
-                     [&out](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         HandleId h   = args[0].val.handle;
-                         uint32_t off = args[1].val.u32;
-                         uint32_t len = args[2].val.u32;
-                         std::string s(len, '\0');
-                         if (len > 0) mem.readBytes(h, off, s.data(), len);
-                         out << s << "\n";
-                         return std::vector<TypedValue>{};
-                     });
-}
-
-void Runtime::registerTraceHostFuncs(std::ostream& out) {
+void Runtime::registerHostFuncs(std::ostream& out) {
     auto readStr = [](MemoryStore& mem, HandleId h, uint32_t off, uint32_t len) {
         std::string s(len, '\0');
         if (len > 0) mem.readBytes(h, off, s.data(), len);
         return s;
     };
+
+    registerHostFunc("host", "print_i32",
+                     FuncType{{ValType::I32}, {}},
+                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
+                         out << args[0].val.i32 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "print_i64",
+                     FuncType{{ValType::I64}, {}},
+                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
+                         out << args[0].val.i64 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "print_f64",
+                     FuncType{{ValType::F64}, {}},
+                     [&out](MemoryStore&, const std::vector<TypedValue>& args) {
+                         out << args[0].val.f64 << "\n";
+                         return std::vector<TypedValue>{};
+                     });
+    registerHostFunc("host", "print_str",
+                     FuncType{{ValType::Handle, ValType::I32, ValType::I32}, {}},
+                     [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         out << readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32) << "\n";
+                         return std::vector<TypedValue>{};
+                     });
 
     registerHostFunc("host", "trace_i32",
                      FuncType{{ValType::Handle, ValType::I32, ValType::I32, ValType::I32}, {}},
@@ -223,7 +216,15 @@ void Runtime::registerTraceHostFuncs(std::ostream& out) {
                      FuncType{{ValType::Handle, ValType::I32, ValType::I32}, {}},
                      [&out, readStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readStr(mem, args[0].val.handle, args[1].val.u32, args[2].val.u32);
-                         out << label << ": live_blocks=" << mem.liveBlockCount() << "\n";
+                         MemoryStats st    = mem.stats();
+                         out << label
+                             << ": live_blocks=" << st.liveBlocks
+                             << " live_bytes=" << st.liveBytes
+                             << " total_allocs=" << st.totalAllocs
+                             << " total_frees=" << st.totalFrees
+                             << " peak_blocks=" << st.peakLiveBlocks
+                             << " peak_bytes=" << st.peakLiveBytes
+                             << " total_bytes=" << st.totalBytesAllocated << "\n";
                          return std::vector<TypedValue>{};
                      });
 }

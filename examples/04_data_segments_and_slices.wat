@@ -4,7 +4,7 @@
 ;;
 ;; Run: ./build/optrich examples/04_data_segments_and_slices.wat main
 (module
-  (import "env" "print_str" (func $print_str (param handle i32 i32)))
+  (import "host" "print_str" (func $print_str (param handle i32 i32)))
 
   (data $csv "alpha,beta,gamma,delta")
   (data $target "gamma")

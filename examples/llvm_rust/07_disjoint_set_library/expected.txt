@@ -1,8 +1,8 @@
-before: live_blocks=8
+before: live_blocks=8 live_bytes=224 total_allocs=8 total_frees=0 peak_blocks=8 peak_bytes=224 total_bytes=224
 merged: 6
 components: 2
 same_0_2: 1
 same_3_7: 1
 same_0_7: 0
-after_drop: live_blocks=8
+after_drop: live_blocks=8 live_bytes=224 total_allocs=10 total_frees=2 peak_blocks=10 peak_bytes=288 total_bytes=288
 return: 62

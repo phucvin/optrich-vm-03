@@ -16,6 +16,16 @@ struct Block {
 
 static_assert(sizeof(Block) == 16, "Block descriptor should be 16 bytes on 64-bit");
 
+struct MemoryStats {
+    size_t   liveBlocks          = 0;
+    size_t   liveBytes           = 0;
+    uint64_t totalAllocs         = 0;
+    uint64_t totalFrees          = 0;
+    uint64_t totalBytesAllocated = 0;
+    size_t   peakLiveBlocks      = 0;
+    size_t   peakLiveBytes       = 0;
+};
+
 class MemoryStore {
 public:
     // Default cap per single block (256 MiB) to keep guest OOM traps deterministic.
@@ -70,10 +80,19 @@ public:
     int32_t cmp(HandleId a, uint32_t aOff, HandleId b, uint32_t bOff, uint32_t len) const;
 
     // Diagnostics
-    size_t   liveBlockCount() const noexcept { return liveBlocks_; }
-    size_t   liveBytes() const noexcept      { return liveBytes_; }
-    size_t   tableSize() const noexcept      { return blocks_.size(); }
-    uint32_t frameArenaUsed() const noexcept { return frameArenaTop_; }
+    size_t      liveBlockCount() const noexcept      { return liveBlocks_; }
+    size_t      liveBytes() const noexcept           { return liveBytes_; }
+    uint64_t    totalAllocCount() const noexcept     { return totalAllocs_; }
+    uint64_t    totalFreeCount() const noexcept      { return totalFrees_; }
+    uint64_t    totalBytesAllocated() const noexcept { return totalBytesAllocated_; }
+    size_t      peakLiveBlockCount() const noexcept  { return peakLiveBlocks_; }
+    size_t      peakLiveBytes() const noexcept       { return peakLiveBytes_; }
+    MemoryStats stats() const noexcept {
+        return MemoryStats{liveBlocks_, liveBytes_, totalAllocs_, totalFrees_,
+                           totalBytesAllocated_, peakLiveBlocks_, peakLiveBytes_};
+    }
+    size_t      tableSize() const noexcept           { return blocks_.size(); }
+    uint32_t    frameArenaUsed() const noexcept      { return frameArenaTop_; }
 
     // Fast inline checked accessors for the VM hot loop
     const Block& checkedBlock(HandleId id) const {
@@ -149,8 +168,13 @@ private:
     uint32_t                   frameArenaTop_ = 0;
     std::vector<FrameEntry>    frameStack_;
     uint32_t                   maxBlockSize_;
-    size_t                     liveBlocks_ = 0;
-    size_t                     liveBytes_  = 0;
+    size_t                     liveBlocks_          = 0;
+    size_t                     liveBytes_           = 0;
+    uint64_t                   totalAllocs_         = 0;
+    uint64_t                   totalFrees_          = 0;
+    uint64_t                   totalBytesAllocated_ = 0;
+    size_t                     peakLiveBlocks_      = 0;
+    size_t                     peakLiveBytes_       = 0;
 };
 
 } // namespace optrich

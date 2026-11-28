@@ -129,8 +129,7 @@ int main(int argc, char** argv) {
 
     try {
         Runtime rt;
-        rt.registerDefaultHostFuncs(std::cout);
-        rt.registerTraceHostFuncs(std::cout);
+        rt.registerHostFuncs(std::cout);
 
         Llvm2WatOptions llvmOpts;
         bool indexedLlvmDirs = false;
@@ -211,8 +210,14 @@ int main(int argc, char** argv) {
         if (!results.empty()) std::cout << "\n";
 
         if (showMemStats) {
-            std::cout << "[mem] live_blocks=" << rt.memory().liveBlockCount()
-                      << " live_bytes=" << rt.memory().liveBytes() << "\n";
+            MemoryStats st = rt.memory().stats();
+            std::cout << "[mem] live_blocks=" << st.liveBlocks
+                      << " live_bytes=" << st.liveBytes
+                      << " total_allocs=" << st.totalAllocs
+                      << " total_frees=" << st.totalFrees
+                      << " peak_blocks=" << st.peakLiveBlocks
+                      << " peak_bytes=" << st.peakLiveBytes
+                      << " total_bytes=" << st.totalBytesAllocated << "\n";
         }
         return 0;
     } catch (const CompileError& e) {

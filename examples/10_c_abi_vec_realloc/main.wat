@@ -5,7 +5,7 @@
 ;;     --link vec=examples/10_c_abi_vec_realloc/vec.wat \
 ;;     examples/10_c_abi_vec_realloc/main.wat main
 (module
-  (import "env" "print_str" (func $print_str (param handle i32 i32)))
+  (import "host" "print_str" (func $print_str (param handle i32 i32)))
   (import "vec" "vec_new"     (func $vec_new     (result handle)))
   (import "vec" "vec_push"    (func $vec_push    (param handle i32 handle i32)))
   (import "vec" "vec_get_ptr" (func $vec_get_ptr (param handle i32) (result handle i32)))

@@ -25,7 +25,6 @@ This document tracks deferred work and future enhancements beyond the completed 
 
 ### 5. Host Interop & Binary Minification
 * **Access pre-existing host shared buffers (zero-copy):** Allow the host to expose an already-allocated host buffer (e.g., raw slice, `mmap`, or IPC shared memory) directly as a `MemoryStore` `handle` without copying, with full bounds checking, read-only/read-write control if needed, and safe revocation (preventing `mem.free`/`mem.realloc` from freeing host-owned memory and trapping after the host detaches the buffer).
-* **Consolidate `env` / `host` functions & richer `trace_mem` stats:** Unify `env.print_*` and `host.trace_*` into a single consistent host import namespace/registration API, and extend `trace_mem_stats` (and `MemoryStore` counters) to report cumulative stats such as total allocations, total frees, peak live blocks/bytes, and total bytes allocated so far.
 * **Collision-safe minification of module and function names:** Shorten module names and long mangled function names (such as Rust v0 symbols in `.wat`/`.wasm` import/export tables) to compact IDs for smaller artifacts, using a deterministic whole-graph rename table or collision-free short hash while preserving public entrypoints and host import names.
 
 ### 6. Tooling, Examples & Cleanup

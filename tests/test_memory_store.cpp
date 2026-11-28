@@ -382,6 +382,56 @@ static void testFrameArenaLifoAndSafety() {
     EXPECT_EQ(mem.liveBlockCount(), 0u);
 }
 
+static void testCumulativeMemoryStats() {
+    MemoryStore mem;
+    MemoryStats st = mem.stats();
+    EXPECT_EQ(st.liveBlocks, 0u);
+    EXPECT_EQ(st.liveBytes, 0u);
+    EXPECT_EQ(st.totalAllocs, 0u);
+    EXPECT_EQ(st.totalFrees, 0u);
+    EXPECT_EQ(st.totalBytesAllocated, 0u);
+    EXPECT_EQ(st.peakLiveBlocks, 0u);
+    EXPECT_EQ(st.peakLiveBytes, 0u);
+
+    HandleId a = mem.alloc(100);
+    HandleId b = mem.allocFrame(40);
+    st = mem.stats();
+    EXPECT_EQ(st.liveBlocks, 2u);
+    EXPECT_EQ(st.liveBytes, 140u);
+    EXPECT_EQ(st.totalAllocs, 2u);
+    EXPECT_EQ(st.totalFrees, 0u);
+    EXPECT_EQ(st.totalBytesAllocated, 140u);
+    EXPECT_EQ(st.peakLiveBlocks, 2u);
+    EXPECT_EQ(st.peakLiveBytes, 140u);
+
+    // Growing realloc increases liveBytes, peakLiveBytes, and totalBytesAllocated
+    a = mem.realloc(a, 300);
+    st = mem.stats();
+    EXPECT_EQ(st.liveBlocks, 2u);
+    EXPECT_EQ(st.liveBytes, 340u);
+    EXPECT_EQ(st.totalAllocs, 2u);
+    EXPECT_EQ(st.totalBytesAllocated, 340u);
+    EXPECT_EQ(st.peakLiveBytes, 340u);
+
+    // Shrinking realloc decreases liveBytes without changing peak or totalBytesAllocated
+    a = mem.realloc(a, 50);
+    st = mem.stats();
+    EXPECT_EQ(st.liveBytes, 90u);
+    EXPECT_EQ(st.peakLiveBytes, 340u);
+    EXPECT_EQ(st.totalBytesAllocated, 340u);
+
+    mem.freeFrame(b);
+    mem.free(a);
+    st = mem.stats();
+    EXPECT_EQ(st.liveBlocks, 0u);
+    EXPECT_EQ(st.liveBytes, 0u);
+    EXPECT_EQ(st.totalAllocs, 2u);
+    EXPECT_EQ(st.totalFrees, 2u);
+    EXPECT_EQ(st.peakLiveBlocks, 2u);
+    EXPECT_EQ(st.peakLiveBytes, 340u);
+    EXPECT_EQ(st.totalBytesAllocated, 340u);
+}
+
 int main() {
     RUN_TEST(testAllocZeroInitAndTypedRW);
     RUN_TEST(testZeroSizeAlloc);
@@ -391,6 +441,7 @@ int main() {
     RUN_TEST(testReallocPreservationAndGrowth);
     RUN_TEST(testBulkCopyFillCmp);
     RUN_TEST(testFrameArenaLifoAndSafety);
+    RUN_TEST(testCumulativeMemoryStats);
 
     std::cout << "[Phase 1] All " << gPassed << " MemoryStore host-safety tests passed!\n";
     return 0;

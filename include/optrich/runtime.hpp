@@ -61,11 +61,10 @@ public:
                              FuncType sig,
                              HostFunc fn);
 
-    // Register standard env.print_* host helpers (print_i32, print_i64, print_f64, print_str).
-    void registerDefaultHostFuncs(std::ostream& out);
-
-    // Register host.trace_* helpers for golden-test step verification.
-    void registerTraceHostFuncs(std::ostream& out);
+    // Register unified "host" built-in functions:
+    //   print_i32, print_i64, print_f64, print_str,
+    //   trace_i32, trace_i64, trace_f64, trace_str, trace_handle, trace_mem_stats.
+    void registerHostFuncs(std::ostream& out);
 
     // Compile and instantiate a WAT module, linking its imports and exporting its symbols under `name`.
     LinkedInstance& instantiateWat(std::string_view name,

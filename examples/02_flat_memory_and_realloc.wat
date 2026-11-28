@@ -4,8 +4,8 @@
 ;;
 ;; Run: ./build/optrich examples/02_flat_memory_and_realloc.wat main
 (module
-  (import "env" "print_i32" (func $print_i32 (param i32)))
-  (import "env" "print_str" (func $print_str (param handle i32 i32)))
+  (import "host" "print_i32" (func $print_i32 (param i32)))
+  (import "host" "print_str" (func $print_str (param handle i32 i32)))
 
   (func (export "main") (result i32)
     (local $buf handle)

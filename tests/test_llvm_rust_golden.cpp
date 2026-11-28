@@ -163,8 +163,7 @@ static void runSingleGolden(const fs::path& watPath) {
     std::string expected = readText(expPath);
     std::ostringstream out;
     Runtime rt;
-    rt.registerDefaultHostFuncs(out);
-    rt.registerTraceHostFuncs(out);
+    rt.registerHostFuncs(out);
 
     if (isTrap) {
         bool trapped = false;
@@ -216,8 +215,7 @@ static void runMultiGolden(const fs::path& dir) {
     std::string expected = readText(expPath);
     std::ostringstream out;
     Runtime rt;
-    rt.registerDefaultHostFuncs(out);
-    rt.registerTraceHostFuncs(out);
+    rt.registerHostFuncs(out);
 
     auto resolver = [&](std::string_view modName) -> CompiledModule {
         return compileWat(readText(dir / (std::string(modName) + ".guessed.wat")));

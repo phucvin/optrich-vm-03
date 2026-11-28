@@ -4,5 +4,5 @@ some: 77
 none: -1
 ok: 42
 err: -99
-after_free: live_blocks=7
+after_free: live_blocks=7 live_bytes=32 total_allocs=8 total_frees=1 peak_blocks=8 peak_bytes=40 total_bytes=40
 return: 121

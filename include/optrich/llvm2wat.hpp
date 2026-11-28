@@ -15,7 +15,7 @@ namespace optrich {
 struct Llvm2WatOptions {
     // Maps external symbol name (without '@') -> Optrich import module name.
     std::unordered_map<std::string, std::string> importMap;
-    std::string defaultImportModule = "env";
+    std::string defaultImportModule = "host";
 };
 
 // Lowers a parsed LlvmModule to Optrich VM 03 WAT source text.
