@@ -95,16 +95,7 @@
     (local $__t0 i32)
     (local $__t1 i64)
     (local $__t2 i32)
-    (local $__t3 i64)
-    (local $__t4 i64)
-    (local $__t5 i64)
-    (local $__t6 i64)
-    (local $__t7 i64)
-    (local $__t8 i64)
-    (local $__t9 i64)
-    (local $__t10 i64)
-    (local $__t11 i32)
-    (local $__t12 i32)
+    (local $__t3 i32)
     (block $__blk_46
       ;; 0
       (br_if $__blk_46 (i32.eqz (i32.and (i32.and (i64.ne (local.get $v_1) (i64.const 0)) (i64.ne (local.get $v_3) (i64.const 0))) (i32.const 1))))
@@ -345,9 +336,7 @@
                         (local.set $v_127 (mem.read_u8 (local.get $v_0_0) (i32.add (local.get $v_35_1) (i32.const 1))))
                         (br_if $__blk_39 (i32.eqz (i32.eq (i32.and (local.get $v_127) (i32.const 255)) (i32.const 121))))
                         ;; 129
-                        (local.set $__t3 (local.get $v_55))
-                        (local.set $__t4 (local.get $v_1))
-                        (local.set $v_130 (select (local.get $__t3) (local.get $__t4) (i64.gt_u (local.get $__t3) (local.get $__t4))))
+                        (local.set $v_130 (select (local.get $v_55) (local.get $v_1) (i64.gt_u (local.get $v_55) (local.get $v_1))))
                         (local.set $v_132 (i32.const 0))
                         (local.set $v_133 (local.get $v_55))
                         (loop $__loop_22
@@ -392,9 +381,7 @@
                       (local.set $v_105 (mem.read_u8 (local.get $v_0_0) (i32.add (local.get $v_35_1) (i32.const 1))))
                       (br_if $__blk_39 (i32.eqz (i32.eq (i32.and (local.get $v_105) (i32.const 255)) (i32.const 97))))
                       ;; 107
-                      (local.set $__t5 (local.get $v_55))
-                      (local.set $__t6 (local.get $v_1))
-                      (local.set $v_108 (select (local.get $__t5) (local.get $__t6) (i64.gt_u (local.get $__t5) (local.get $__t6))))
+                      (local.set $v_108 (select (local.get $v_55) (local.get $v_1) (i64.gt_u (local.get $v_55) (local.get $v_1))))
                       (local.set $v_110 (i32.const 0))
                       (local.set $v_111 (local.get $v_55))
                       (loop $__loop_27
@@ -439,9 +426,7 @@
                     (local.set $v_83 (mem.read_u8 (local.get $v_0_0) (i32.add (local.get $v_35_1) (i32.const 1))))
                     (br_if $__blk_39 (i32.eqz (i32.eq (i32.and (local.get $v_83) (i32.const 255)) (i32.const 116))))
                     ;; 85
-                    (local.set $__t7 (local.get $v_55))
-                    (local.set $__t8 (local.get $v_1))
-                    (local.set $v_86 (select (local.get $__t7) (local.get $__t8) (i64.gt_u (local.get $__t7) (local.get $__t8))))
+                    (local.set $v_86 (select (local.get $v_55) (local.get $v_1) (i64.gt_u (local.get $v_55) (local.get $v_1))))
                     (local.set $v_88 (i32.const 0))
                     (local.set $v_89 (local.get $v_55))
                     (loop $__loop_32
@@ -486,9 +471,7 @@
                   (local.set $v_61 (mem.read_u8 (local.get $v_0_0) (i32.add (local.get $v_35_1) (i32.const 1))))
                   (br_if $__blk_39 (i32.eqz (i32.eq (i32.and (local.get $v_61) (i32.const 255)) (i32.const 115))))
                   ;; 63
-                  (local.set $__t9 (local.get $v_55))
-                  (local.set $__t10 (local.get $v_1))
-                  (local.set $v_64 (select (local.get $__t9) (local.get $__t10) (i64.gt_u (local.get $__t9) (local.get $__t10))))
+                  (local.set $v_64 (select (local.get $v_55) (local.get $v_1) (i64.gt_u (local.get $v_55) (local.get $v_1))))
                   (local.set $v_66 (i32.const 0))
                   (local.set $v_67 (local.get $v_55))
                   (loop $__loop_37
@@ -547,8 +530,8 @@
                   (block $__blk_41
                     ;; 166
                     (local.set $v_169 (mem.read_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.wrap_i64 (local.get $v_167)))))
-                    (local.set $__t11 (i32.and (local.get $v_169) (i32.const 255)))
-                    (if (i32.eq (local.get $__t11) (i32.const 32)) (then
+                    (local.set $__t3 (i32.and (local.get $v_169) (i32.const 255)))
+                    (if (i32.eq (local.get $__t3) (i32.const 32)) (then
                       (local.set $v_174 (local.get $v_27))
                       (local.set $v_175_0 (local.get $v_26_0))
                       (local.set $v_175_1 (local.get $v_26_1))
@@ -559,7 +542,7 @@
                       (local.set $v_180 (local.get $v_167))
                       (br $__blk_42)
                     ))
-                    (if (i32.eq (local.get $__t11) (i32.const 10)) (then
+                    (if (i32.eq (local.get $__t3) (i32.const 10)) (then
                       (local.set $v_174 (local.get $v_27))
                       (local.set $v_175_0 (local.get $v_26_0))
                       (local.set $v_175_1 (local.get $v_26_1))
@@ -647,8 +630,7 @@
         (mem.write_i32 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 4)) (local.get $v_199))
         (mem.write_i32 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 8)) (local.get $v_200))
         (mem.write_i32 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 12)) (local.get $v_201))
-        (local.set $__t12 (i32.add (local.get $v_206_1) (i32.const 16)))
-        (mem.write_ptr (local.get $v_2_0) (local.get $__t12) (local.get $v_202_0) (local.get $v_202_1))
+        (mem.write_ptr (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 16)) (local.get $v_202_0) (local.get $v_202_1))
         (mem.write_i64 (local.get $v_2_0) (i32.add (local.get $v_206_1) (i32.const 24)) (local.get $v_203))
         (if (select (i64.lt_u (local.get $v_205) (local.get $v_3)) (i32.const 0) (i64.lt_u (local.get $v_204) (local.get $v_1)))
           (then

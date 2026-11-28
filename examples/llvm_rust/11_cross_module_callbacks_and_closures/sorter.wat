@@ -18,15 +18,13 @@
     (local $v__21.0 i32)
     (local $v_11_1 i32)
     (local $__frame handle)
-    (local $__t0 i32)
     (local.set $__frame (mem.frame_alloc (i32.const 8)))
     (block $__blk_8
       (block $__blk_7
         ;; start
         (br_if $__blk_7 (i32.eqz (i64.gt_u (local.get $v_arr.1) (i64.const 1))))
         ;; bb2.lr.ph
-        (local.set $__t0 (i32.add (local.get $v_cmp.1_1) (i32.const 32)))
-        (mem.read_ptr (local.get $v_cmp.1_0) (local.get $__t0))
+        (mem.read_ptr (local.get $v_cmp.1_0) (i32.add (local.get $v_cmp.1_1) (i32.const 32)))
         (local.set $v_2_1)
         (local.set $v_2_0)
         (local.set $v_i.sroa.0.020 (i64.const 1))

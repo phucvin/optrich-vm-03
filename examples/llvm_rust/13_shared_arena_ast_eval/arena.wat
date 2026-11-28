@@ -8,7 +8,6 @@
     (local $v_4_0 handle)
     (local $v_4_1 i32)
     (local $__t0 i64)
-    (local $__t1 i32)
     (block $__blk_5
       ;; start
       (if (i32.eqz (i64.gt_s (local.get $v_cap) (i64.const -1))) (then
@@ -37,8 +36,7 @@
       (local.set $v_4_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t0) (i64.const 32)))))
       (local.set $v_4_1 (i32.wrap_i64 (local.get $__t0)))
       (mem.write_i64 (local.get $v__0_0) (local.get $v__0_1) (local.get $v_cap))
-      (local.set $__t1 (i32.add (local.get $v__0_1) (i32.const 8)))
-      (mem.write_ptr (local.get $v__0_0) (local.get $__t1) (local.get $v_4_0) (local.get $v_4_1))
+      (mem.write_ptr (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 8)) (local.get $v_4_0) (local.get $v_4_1))
       (mem.write_i64 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 16)) (local.get $v_cap))
       (mem.write_i64 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 24)) (i64.const 0))
       (return)
@@ -58,7 +56,6 @@
     (local $v_3_1 i32)
     (local $v__0.sroa.0.0_0 handle)
     (local $v__0.sroa.0.0_1 i32)
-    (local $__t0 i32)
     (block $__blk_2
       ;; start
       (local.set $v_0_1 (i32.add (local.get $v_self_1) (i32.const 24)))
@@ -73,8 +70,7 @@
       ))
       ;; bb2
       (mem.write_i64 (local.get $v_self_0) (local.get $v_0_1) (local.get $v_next))
-      (local.set $__t0 (i32.add (local.get $v_self_1) (i32.const 8)))
-      (mem.read_ptr (local.get $v_self_0) (local.get $__t0))
+      (mem.read_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)))
       (local.set $v__11_1)
       (local.set $v__11_0)
       (local.set $v_3_1 (i32.add (local.get $v__11_1) (i32.wrap_i64 (local.get $v_off))))

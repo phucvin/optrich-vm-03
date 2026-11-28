@@ -21,8 +21,6 @@
     (local $v_8_1 i32)
     (local $v_9 i64)
     (local $__t0 i64)
-    (local $__t1 i64)
-    (local $__t2 i32)
     (block $__blk_13
       ;; start
       (if (i32.and (i32.and (i64.ne (local.get $v_input.1) (i64.const 0)) (i64.ne (local.get $v_out.1) (i64.const 0))) (i32.const 1))
@@ -38,9 +36,8 @@
         (block $__blk_11
           (loop $__loop_1
             ;; bb4.preheader
-            (local.set $__t0 (local.get $v_input.1))
-            (local.set $__t1 (i64.add (local.get $v_pos.sroa.0.038) (i64.const 1)))
-            (local.set $v_umax (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
+            (local.set $__t0 (i64.add (local.get $v_pos.sroa.0.038) (i64.const 1)))
+            (local.set $v_umax (select (local.get $v_input.1) (local.get $__t0) (i64.gt_u (local.get $v_input.1) (local.get $__t0))))
             (local.set $v_pos.sroa.0.127 (local.get $v_pos.sroa.0.038))
             (block $__blk_4
               (loop $__loop_2
@@ -109,8 +106,7 @@
             (local.set $v_8_1 (i32.add (local.get $v_out.0_1) (i32.mul (i32.wrap_i64 (local.get $v_count.sroa.0.039)) (i32.const 32))))
             (mem.write_ptr (local.get $v_out.0_0) (local.get $v_8_1) (local.get $v_input.0_0) (local.get $v__40_1))
             (mem.write_i64 (local.get $v_out.0_0) (i32.add (local.get $v_8_1) (i32.const 8)) (local.get $v__38))
-            (local.set $__t2 (i32.add (local.get $v_8_1) (i32.const 16)))
-            (mem.write_ptr (local.get $v_out.0_0) (local.get $__t2) (local.get $v_input.0_0) (i32.add (local.get $v_input.0_1) (i32.wrap_i64 (local.get $v_spec.select))))
+            (mem.write_ptr (local.get $v_out.0_0) (i32.add (local.get $v_8_1) (i32.const 16)) (local.get $v_input.0_0) (i32.add (local.get $v_input.0_1) (i32.wrap_i64 (local.get $v_spec.select))))
             (mem.write_i64 (local.get $v_out.0_0) (i32.add (local.get $v_8_1) (i32.const 24)) (i64.sub (local.get $v_pos.sroa.0.3.lcssa) (local.get $v_spec.select)))
             (local.set $v_9 (i64.add (local.get $v_count.sroa.0.039) (i64.const 1)))
             (if (select (i64.lt_u (local.get $v_9) (local.get $v_out.1)) (i32.const 0) (i64.lt_u (local.get $v_spec.select20) (local.get $v_input.1)))

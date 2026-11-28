@@ -13,7 +13,6 @@
     (local $v_4_0 handle)
     (local $v_4_1 i32)
     (local $__t0 i64)
-    (local $__t1 i32)
     (block $__blk_5
       ;; start
       (if (i32.eqz (i64.gt_s (local.get $v_cap) (i64.const -1))) (then
@@ -42,8 +41,7 @@
       (local.set $v_4_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t0) (i64.const 32)))))
       (local.set $v_4_1 (i32.wrap_i64 (local.get $__t0)))
       (mem.write_i64 (local.get $v__0_0) (local.get $v__0_1) (local.get $v_cap))
-      (local.set $__t1 (i32.add (local.get $v__0_1) (i32.const 8)))
-      (mem.write_ptr (local.get $v__0_0) (local.get $__t1) (local.get $v_4_0) (local.get $v_4_1))
+      (mem.write_ptr (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 8)) (local.get $v_4_0) (local.get $v_4_1))
       (mem.write_i64 (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 16)) (local.get $v_cap))
       (mem.fill (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 24)) (i32.const 0) (i32.const 24))
       (return)
@@ -68,7 +66,6 @@
     (local $v__13_0 handle)
     (local $v__13_1 i32)
     (local $v_b i32)
-    (local $__t0 i32)
     (block $__blk_4
       (block $__blk_3
         ;; start
@@ -86,8 +83,7 @@
         (br_if $__blk_4 (i32.eqz (i64.lt_u (local.get $v__5) (local.get $v__12))))
         ;; bb5
         (local.set $v__6 (i64.add (local.get $v__5) (i64.const 1)))
-        (local.set $__t0 (i32.add (local.get $v_self_1) (i32.const 8)))
-        (mem.read_ptr (local.get $v_self_0) (local.get $__t0))
+        (mem.read_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)))
         (local.set $v__13_1)
         (local.set $v__13_0)
         (local.set $v_b (mem.read_u8 (local.get $v__13_0) (i32.add (local.get $v__13_1) (i32.wrap_i64 (local.get $v__5)))))
@@ -116,7 +112,6 @@
     (local $v__17_0 handle)
     (local $v__17_1 i32)
     (local $v__8 i64)
-    (local $__t0 i32)
     (block $__blk_4
       (block $__blk_3
         ;; start
@@ -130,8 +125,7 @@
         (local.set $v__7 (mem.read_i64 (local.get $v_self_0) (local.get $v_2_1)))
         (br_if $__blk_4 (i32.eqz (i64.lt_u (local.get $v__7) (local.get $v__5))))
         ;; bb3
-        (local.set $__t0 (i32.add (local.get $v_self_1) (i32.const 8)))
-        (mem.read_ptr (local.get $v_self_0) (local.get $__t0))
+        (mem.read_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)))
         (local.set $v__17_1)
         (local.set $v__17_0)
         (mem.write_u8 (local.get $v__17_0) (i32.add (local.get $v__17_1) (i32.wrap_i64 (local.get $v__7))) (local.get $v_b))

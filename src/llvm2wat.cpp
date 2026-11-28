@@ -1339,12 +1339,18 @@ private:
             else cmp = t + ".lt_s";
             auto a = evalValue(ctx, inst.callArgs[0])[0];
             auto b = evalValue(ctx, inst.callArgs[1])[0];
-            std::string ta = ctx.allocTemp(t);
-            std::string tb = ctx.allocTemp(t);
-            body << ind << "(local.set " << ta << " " << a << ")\n";
-            body << ind << "(local.set " << tb << " " << b << ")\n";
-            body << ind << "(local.set " << dst[0] << " (select (local.get " << ta << ") (local.get "
-                 << tb << ") (" << cmp << " (local.get " << ta << ") (local.get " << tb << "))))\n";
+            if (!isCheapAtomExpr(a)) {
+                std::string ta = ctx.allocTemp(t);
+                body << ind << "(local.set " << ta << " " << a << ")\n";
+                a = "(local.get " + ta + ")";
+            }
+            if (!isCheapAtomExpr(b)) {
+                std::string tb = ctx.allocTemp(t);
+                body << ind << "(local.set " << tb << " " << b << ")\n";
+                b = "(local.get " + tb + ")";
+            }
+            body << ind << "(local.set " << dst[0] << " (select " << a << " " << b
+                 << " (" << cmp << " " << a << " " << b << ")))\n";
             return true;
         }
 
@@ -1460,7 +1466,9 @@ private:
             case LlvmOp::Load: {
                 auto ptr = evalValue(ctx, inst.operands[0]);
                 auto dst = ctx.valLocals.at(inst.result);
-                bool multiSlot = flattenType(*inst.auxType).size() > 1;
+                const LlvmType& resolvedTy = mod_.resolveType(*inst.auxType);
+                bool multiSlot = (resolvedTy.kind != LlvmType::Kind::Ptr) &&
+                                 (flattenType(resolvedTy).size() > 1);
                 std::string phExpr = ptr[0];
                 std::string poffExpr = ptr[1];
                 if (multiSlot && !isCheapAtomExpr(phExpr)) {
@@ -1481,7 +1489,9 @@ private:
             case LlvmOp::Store: {
                 auto valExprs = evalValue(ctx, inst.operands[0]);
                 auto ptr = evalValue(ctx, inst.operands[1]);
-                bool multiSlot = flattenType(*inst.auxType).size() > 1;
+                const LlvmType& resolvedTy = mod_.resolveType(*inst.auxType);
+                bool multiSlot = (resolvedTy.kind != LlvmType::Kind::Ptr) &&
+                                 (flattenType(resolvedTy).size() > 1);
                 std::string phExpr = ptr[0];
                 std::string poffExpr = ptr[1];
                 if (multiSlot && !isCheapAtomExpr(phExpr)) {

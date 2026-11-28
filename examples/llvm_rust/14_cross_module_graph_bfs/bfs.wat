@@ -79,9 +79,7 @@
     (local $__frame handle)
     (local $__t0 i64)
     (local $__t1 i32)
-    (local $__t2 i32)
-    (local $__t3 i64)
-    (local $__t4 i32)
+    (local $__t2 i64)
     (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_35
       ;; start
@@ -123,8 +121,7 @@
       (block $__blk_34
         ;; _RINvXs_NtNtCsk3r1bwIROfw_5alloc3vec14spec_from_elemlNtB5_12SpecFromElem9from_elemNtNtB9_5alloc6GlobalECs0nHRjbYMiH9_3bfs.exit
         (mem.write_i64 (local.get $v_dist_0) (local.get $v_dist_1) (local.get $v__18.sroa.4.0.i))
-        (local.set $__t2 (i32.add (local.get $v_dist_1) (i32.const 8)))
-        (mem.write_ptr (local.get $v_dist_0) (local.get $__t2) (local.get $v_5_0) (local.get $v_5_1))
+        (mem.write_ptr (local.get $v_dist_0) (i32.add (local.get $v_dist_1) (i32.const 8)) (local.get $v_5_0) (local.get $v_5_1))
         (mem.write_i64 (local.get $v_dist_0) (i32.add (local.get $v_dist_1) (i32.const 16)) (local.get $v_n))
         (local.set $v__24.0.i (i64.shl (local.get $v_n) (i64.const 3)))
         (if (i32.and (i32.or (i64.gt_u (local.get $v_n) (i64.const 2305843009213693951)) (i64.gt_u (local.get $v__24.0.i) (i64.const 9223372036854775800))) (i32.const 1)) (then
@@ -152,9 +149,9 @@
         )
         (block $__blk_33
           ;; bb15
-          (local.set $__t3 (local.get $v__39.sroa.10.0))
-          (local.set $v_11_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t3) (i64.const 32)))))
-          (local.set $v_11_1 (i32.wrap_i64 (local.get $__t3)))
+          (local.set $__t2 (local.get $v__39.sroa.10.0))
+          (local.set $v_11_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t2) (i64.const 32)))))
+          (local.set $v_11_1 (i32.wrap_i64 (local.get $__t2)))
           (mem.write_i64 (local.get $__frame) (i32.const 0) (local.get $v__39.sroa.4.0))
           (mem.write_ptr (local.get $__frame) (i32.const 8) (local.get $v_11_0) (local.get $v_11_1))
           (br_if $__blk_33 (i32.eqz (i64.lt_u (local.get $v_src) (local.get $v_n))))
@@ -167,8 +164,7 @@
           (local.set $v__32.0_1)
           (local.set $v__32.0_0)
           (local.set $v__35.1 (mem.read_i64 (local.get $v_g_0) (i32.add (local.get $v_g_1) (i32.const 24))))
-          (local.set $__t4 (i32.add (local.get $v_g_1) (i32.const 16)))
-          (mem.read_ptr (local.get $v_g_0) (local.get $__t4))
+          (mem.read_ptr (local.get $v_g_0) (i32.add (local.get $v_g_1) (i32.const 16)))
           (local.set $v__35.0_1)
           (local.set $v__35.0_0)
           (local.set $v__966 (i64.const 1))
@@ -358,15 +354,12 @@
     (local $v__36.0.i_1 i32)
     (local $__frame handle)
     (local $__t0 i64)
-    (local $__t1 i64)
-    (local $__t2 i32)
     (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_2
       ;; start
       (local.set $v__5 (mem.read_i64 (local.get $v_self_0) (local.get $v_self_1)))
       (local.set $__t0 (i64.shl (local.get $v__5) (i64.const 1)))
-      (local.set $__t1 (i64.const 4))
-      (local.set $v_0 (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
+      (local.set $v_0 (select (local.get $__t0) (i64.const 4) (i64.gt_u (local.get $__t0) (i64.const 4))))
       (call $fn_fini_X0i (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0) (i64.const 8) (i64.const 8))
       (local.set $v__35.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
       (br_if $__blk_2 (i32.and (i32.wrap_i64 (local.get $v__35.i)) (i32.const 1)))
@@ -374,8 +367,7 @@
       (mem.read_ptr (local.get $__frame) (i32.const 8))
       (local.set $v__36.0.i_1)
       (local.set $v__36.0.i_0)
-      (local.set $__t2 (i32.add (local.get $v_self_1) (i32.const 8)))
-      (mem.write_ptr (local.get $v_self_0) (local.get $__t2) (local.get $v__36.0.i_0) (local.get $v__36.0.i_1))
+      (mem.write_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)) (local.get $v__36.0.i_0) (local.get $v__36.0.i_1))
       (mem.write_i64 (local.get $v_self_0) (local.get $v_self_1) (local.get $v_0))
       (mem.frame_free (local.get $__frame))
       (return)
@@ -408,9 +400,7 @@
     (local $v_.sink i64)
     (local $__t0 i64)
     (local $__t1 i64)
-    (local $__t2 i32)
-    (local $__t3 i64)
-    (local $__t4 i32)
+    (local $__t2 i64)
     (block $__blk_9
       ;; start
       (local.set $__t0 (local.get $v_elem_layout.1))
@@ -434,8 +424,7 @@
               (br_if $__blk_3 (i64.eqz (local.get $v__32)))
               ;; bb15
               (local.set $v__33 (i64.mul (local.get $v__32) (local.get $v_elem_layout.1)))
-              (local.set $__t2 (i32.add (local.get $v_self_1) (i32.const 8)))
-              (mem.read_ptr (local.get $v_self_0) (local.get $__t2))
+              (mem.read_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)))
               (local.set $v__39_1)
               (local.set $v__39_0)
               (if (mem.is_null (local.get $v__39_0))
@@ -468,15 +457,14 @@
           (br $__blk_9)
         )
         ;; bb4.thread
-        (local.set $__t3 (local.get $v_elem_layout.0))
-        (local.set $v__13.i.i_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t3) (i64.const 32)))))
-        (local.set $v__13.i.i_1 (i32.wrap_i64 (local.get $__t3)))
+        (local.set $__t2 (local.get $v_elem_layout.0))
+        (local.set $v__13.i.i_0 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $__t2) (i64.const 32)))))
+        (local.set $v__13.i.i_1 (i32.wrap_i64 (local.get $__t2)))
         (local.set $v__0.sroa.0.0.i.i.pn11_0 (local.get $v__13.i.i_0))
         (local.set $v__0.sroa.0.0.i.i.pn11_1 (local.get $v__13.i.i_1))
       )
       ;; bb24
-      (local.set $__t4 (i32.add (local.get $v__0_1) (i32.const 8)))
-      (mem.write_ptr (local.get $v__0_0) (local.get $__t4) (local.get $v__0.sroa.0.0.i.i.pn11_0) (local.get $v__0.sroa.0.0.i.i.pn11_1))
+      (mem.write_ptr (local.get $v__0_0) (i32.add (local.get $v__0_1) (i32.const 8)) (local.get $v__0.sroa.0.0.i.i.pn11_0) (local.get $v__0.sroa.0.0.i.i.pn11_1))
       (local.set $v_.sink13 (i64.const 16))
       (local.set $v__19.0.sink (local.get $v_0_0))
       (local.set $v_.sink (i64.const 0))

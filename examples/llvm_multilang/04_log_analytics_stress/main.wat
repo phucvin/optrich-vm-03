@@ -57,8 +57,6 @@
     (local $v_34 i64)
     (local $v_35 i32)
     (local $__frame handle)
-    (local $__t0 i64)
-    (local $__t1 i64)
     (local.set $__frame (mem.frame_alloc (i32.const 10)))
     (block $__blk_18
       (block $__blk_17
@@ -144,9 +142,7 @@
           )
           ;; bb8.preheader
           (local.set $v_pos.promoted (mem.read_i64 (local.get $v_pos_0) (local.get $v_pos_1)))
-          (local.set $__t0 (local.get $v_pos.promoted))
-          (local.set $__t1 (local.get $v_buf.1))
-          (local.set $v_umax (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
+          (local.set $v_umax (select (local.get $v_pos.promoted) (local.get $v_buf.1) (i64.gt_u (local.get $v_pos.promoted) (local.get $v_buf.1))))
           (local.set $v_n.sroa.0.115 (local.get $v_.lcssa))
           (local.set $v_30 (local.get $v_pos.promoted))
           (block $__blk_14
@@ -260,7 +256,6 @@
     (local $__t0 i32)
     (local $__t1 i64)
     (local $__t2 i32)
-    (local $__t3 i32)
     (local.set $__frame (mem.frame_alloc (i32.const 128)))
     (block $__blk_20
       (block $__blk_19
@@ -454,8 +449,7 @@
             ;; bb5.i.i.preheader
             (local.set $v_n_parsed (call $fn_pars_FQT (local.get $v_27_0) (local.get $v_27_1) (local.get $v_decomp_len) (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_0) (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_1) (local.get $v__10.i)))
             (call $fn_trac_S4p (mem.data $g_alloc_e67fd6e12aa00088ec4504b69243dea9) (i32.const 0) (i32.const 10) (local.get $v_27_0) (local.get $v_27_1))
-            (local.set $__t2 (i32.add (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_1) (i32.const 16)))
-            (mem.read_ptr (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_0) (local.get $__t2))
+            (mem.read_ptr (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_0) (i32.add (local.get $v__RNvCs3BrL5760FL7_7___rustc19___rust_alloc_zeroed_1) (i32.const 16)))
             (local.set $v__40_1)
             (local.set $v__40_0)
             (call $fn_trac_S4p (mem.data $g_alloc_17daab066942400d1f314429db60f5ea) (i32.const 0) (i32.const 9) (local.get $v__40_0) (local.get $v__40_1))
@@ -485,9 +479,9 @@
           (if (i32.eqz (mem.is_null (local.get $v_21_0))) (then (mem.free (local.get $v_21_0))))
           (if (i32.eqz (mem.is_null (local.get $v_20_0))) (then (mem.free (local.get $v_20_0))))
           (call $fn_trac_grq (mem.data $g_alloc_941785b89f6c7c233f5dcfd0da80d0c4) (i32.const 0) (i32.const 9))
-          (local.set $__t3 (i32.add (i32.add (local.get $v__68) (local.get $v__66)) (local.get $v__70)))
+          (local.set $__t2 (i32.add (i32.add (local.get $v__68) (local.get $v__66)) (local.get $v__70)))
           (mem.frame_free (local.get $__frame))
-          (return (local.get $__t3))
+          (return (local.get $__t2))
         )
         ;; bb3.i
         (unreachable)

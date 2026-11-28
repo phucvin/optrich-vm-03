@@ -98,7 +98,6 @@
     (local $v_5_1 i32)
     (local $v_6_1 i32)
     (local $v_.sink i64)
-    (local $__t0 i32)
     (block $__blk_8
       (block $__blk_2
         ;; start
@@ -116,8 +115,7 @@
           (br_if $__blk_4 (i64.eqz (local.get $v__32)))
           ;; bb15
           (local.set $v__33 (i64.shl (local.get $v__32) (i64.const 2)))
-          (local.set $__t0 (i32.add (local.get $v_self_1) (i32.const 8)))
-          (mem.read_ptr (local.get $v_self_0) (local.get $__t0))
+          (mem.read_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)))
           (local.set $v__39_1)
           (local.set $v__39_0)
           (if (mem.is_null (local.get $v__39_0))
@@ -172,9 +170,6 @@
     (local $__frame handle)
     (local $__t0 i64)
     (local $__t1 i64)
-    (local $__t2 i64)
-    (local $__t3 i64)
-    (local $__t4 i32)
     (local.set $__frame (mem.frame_alloc (i32.const 24)))
     (block $__blk_3
       (block $__blk_2
@@ -183,9 +178,7 @@
         (local.set $__t0 (i64.shl (local.get $v__14) (i64.const 1)))
         (local.set $__t1 (i64.add (local.get $v_len) (i64.const 1)))
         (local.set $v_cap (select (local.get $__t0) (local.get $__t1) (i64.gt_u (local.get $__t0) (local.get $__t1))))
-        (local.set $__t2 (local.get $v_cap))
-        (local.set $__t3 (i64.const 4))
-        (local.set $v_cap1 (select (local.get $__t2) (local.get $__t3) (i64.gt_u (local.get $__t2) (local.get $__t3))))
+        (local.set $v_cap1 (select (local.get $v_cap) (i64.const 4) (i64.gt_u (local.get $v_cap) (i64.const 4))))
         (call $fn_fini_vHg (local.get $__frame) (i32.const 0) (local.get $v_self_0) (local.get $v_self_1) (local.get $v_cap1))
         (local.set $v__35 (mem.read_i64 (local.get $__frame) (i32.const 0)))
         (br_if $__blk_2 (i32.and (i32.wrap_i64 (local.get $v__35)) (i32.const 1)))
@@ -193,8 +186,7 @@
         (mem.read_ptr (local.get $__frame) (i32.const 8))
         (local.set $v__36.0_1)
         (local.set $v__36.0_0)
-        (local.set $__t4 (i32.add (local.get $v_self_1) (i32.const 8)))
-        (mem.write_ptr (local.get $v_self_0) (local.get $__t4) (local.get $v__36.0_0) (local.get $v__36.0_1))
+        (mem.write_ptr (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 8)) (local.get $v__36.0_0) (local.get $v__36.0_1))
         (mem.write_i64 (local.get $v_self_0) (local.get $v_self_1) (local.get $v_cap1))
         (local.set $v__0.sroa.5.0 (i64.const 0))
         (local.set $v__0.sroa.0.0 (i64.const -1))
