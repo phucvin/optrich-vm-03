@@ -1,0 +1,17 @@
+before: live_blocks=0
+effect.total: 50
+init.total: 50
+init.bonus: 0
+init.bonus_computes: 1
+effect.total: 60
+step1.subtotal: 60
+step1.bonus: 0
+step1.bonus_computes: 1
+effect.total: 100
+step2.subtotal: 120
+step2.discount: 20
+step2.bonus: 60
+step2.bonus_computes: 2
+effect_runs: 3
+after_drop: live_blocks=0
+return: 100

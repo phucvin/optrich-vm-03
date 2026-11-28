@@ -32,7 +32,6 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Collision-safe minification of module and function names:** Shorten module names and long mangled function names (such as Rust v0 symbols in `.wat`/`.wasm` import/export tables) to compact IDs for smaller artifacts, using a deterministic whole-graph rename table or collision-free short hash while preserving public entrypoints and host import names.
 
 ### 6. Tooling, Examples & Cleanup
-* **Real-world Rust reactive signal library example (push-pull hybrid):** Build a multi-module Rust example featuring a typed reactive `signals` library (`Signal<T>`, `Memo<T>`, `Effect` using a push-pull dirty-flag + lazy-recompute mechanism) used by intermediate Rust modules and composed together in `main` over shared memory.
 * **LLVM bitcode (`.bc`) input support:** Support reading LLVM bitcode (`.bc`) instead of or alongside textual `.ll` for faster IR ingestion, smaller intermediate artifacts, and reduced sensitivity to `.ll` text-format churn.
 * **Clean up legacy `.guessed.wat` files:** Now that `llvm2wat` compiles all 15 Rust examples directly from `.ll` to `.wat` and `.wasm`, evaluate removing the hand-lowered `.guessed.wat` files (and simplifying `test_llvm_rust_golden` / `bench_llvm2wat`) to reduce repo bloat.
 
