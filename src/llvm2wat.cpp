@@ -42,6 +42,90 @@ std::string sanitizeId(std::string_view s) {
 std::string watFuncId(std::string_view name) { return "$fn_" + sanitizeId(name); }
 std::string watDataId(std::string_view name) { return "$g_" + sanitizeId(name); }
 
+bool parseI32Const(std::string_view expr, int32_t& out) {
+    if (!expr.starts_with("(i32.const ") || !expr.ends_with(")")) return false;
+    std::string_view num = expr.substr(11, expr.size() - 12);
+    if (num.empty()) return false;
+    char* end = nullptr;
+    std::string tmp(num);
+    long long v = std::strtoll(tmp.c_str(), &end, 10);
+    if (!end || *end != '\0') return false;
+    out = static_cast<int32_t>(v);
+    return true;
+}
+
+bool parseI64Const(std::string_view expr, int64_t& out) {
+    if (!expr.starts_with("(i64.const ") || !expr.ends_with(")")) return false;
+    std::string_view num = expr.substr(11, expr.size() - 12);
+    if (num.empty()) return false;
+    char* end = nullptr;
+    std::string tmp(num);
+    long long v = std::strtoll(tmp.c_str(), &end, 10);
+    if (!end || *end != '\0') return false;
+    out = static_cast<int64_t>(v);
+    return true;
+}
+
+bool isCheapAtomExpr(std::string_view expr) {
+    if (expr.size() < 2 || expr.front() != '(' || expr.back() != ')') return false;
+    if (expr.find('(', 1) != std::string_view::npos) return false;
+    return expr.starts_with("(local.get ") ||
+           expr.starts_with("(i32.const ") ||
+           expr.starts_with("(i64.const ") ||
+           expr.starts_with("(f32.const ") ||
+           expr.starts_with("(f64.const ") ||
+           expr.starts_with("(mem.data ") ||
+           expr == "(handle.null)";
+}
+
+std::string foldWrapI64(const std::string& expr) {
+    int64_t v = 0;
+    if (parseI64Const(expr, v)) {
+        return "(i32.const " + std::to_string(static_cast<int32_t>(v)) + ")";
+    }
+    return "(i32.wrap_i64 " + expr + ")";
+}
+
+std::string foldAddI32(const std::string& lhs, const std::string& rhs) {
+    int32_t a = 0, b = 0;
+    bool lhsC = parseI32Const(lhs, a);
+    bool rhsC = parseI32Const(rhs, b);
+    if (lhsC && a == 0) return rhs;
+    if (rhsC && b == 0) return lhs;
+    if (lhsC && rhsC) {
+        return "(i32.const " + std::to_string(static_cast<int32_t>(static_cast<uint32_t>(a) + static_cast<uint32_t>(b))) + ")";
+    }
+    // Fold (i32.add X (i32.const A)) + (i32.const B) -> (i32.add X (i32.const A+B))
+    if (rhsC && lhs.starts_with("(i32.add ") && lhs.ends_with("))")) {
+        size_t pos = lhs.rfind(" (i32.const ");
+        if (pos != std::string::npos) {
+            std::string innerConst = lhs.substr(pos + 1, lhs.size() - pos - 2);
+            int32_t prev = 0;
+            if (parseI32Const(innerConst, prev)) {
+                std::string base = lhs.substr(9, pos - 9);
+                int32_t sum = static_cast<int32_t>(static_cast<uint32_t>(prev) + static_cast<uint32_t>(b));
+                if (sum == 0) return base;
+                return "(i32.add " + base + " (i32.const " + std::to_string(sum) + "))";
+            }
+        }
+    }
+    return "(i32.add " + lhs + " " + rhs + ")";
+}
+
+std::string foldAddI32Delta(const std::string& expr, int32_t delta) {
+    if (delta == 0) return expr;
+    return foldAddI32(expr, "(i32.const " + std::to_string(delta) + ")");
+}
+
+void replaceAll(std::string& s, const std::string& from, const std::string& to) {
+    if (from.empty()) return;
+    size_t pos = 0;
+    while ((pos = s.find(from, pos)) != std::string::npos) {
+        s.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+}
+
 std::string formatWatBytes(const std::vector<uint8_t>& bytes) {
     std::string out;
     out.reserve(bytes.size() * 2 + 2);
@@ -491,6 +575,14 @@ private:
         explicit FuncCtx(const LlvmFunction& f) : fn(f) {}
         // Map LLVM local name -> vector of WAT local names (1 for scalar, 2 for ptr, N for agg)
         std::unordered_map<std::string, std::vector<std::string>> valLocals;
+        // Inlined/aliased SSA values -> vector of WAT expressions
+        std::unordered_map<std::string, std::vector<std::string>> inlineExprs;
+        // PHI WAT local names (mutated on incoming edges, so not safe for cross-block aliasing)
+        std::unordered_set<std::string> phiWatLocals;
+        // Use-count analysis for safe single-use inlining & DCE
+        std::unordered_map<std::string, uint32_t> useCount;
+        std::unordered_map<std::string, uint32_t> phiUseCount;
+        std::unordered_map<std::string, int32_t> singleUseBlock;
         // All declared WAT locals (excluding params): (name, watType)
         std::vector<std::pair<std::string, std::string>> localDecls;
         std::unordered_set<std::string> declaredNames;
@@ -502,8 +594,50 @@ private:
         // Basic block label -> index
         std::unordered_map<std::string, uint32_t> blockIndex;
 
+        // Structured CFG (Stackifier) state; when active, Br/Switch emit structured branches
+        bool structuredCfg = false;
+        std::vector<int32_t> rpoPos;      // blockIndex -> RPO position (-1 if unreachable)
+        uint32_t curRpoPos = 0;           // RPO position of block currently being emitted
+        std::unordered_set<uint32_t> brTableSwitchBlocks; // block indices using br_table
+
         // Temp local counter
         uint32_t tmpCounter = 0;
+
+        bool canAliasCrossBlock(const std::string& expr) const {
+            if (!isCheapAtomExpr(expr)) return false;
+            if (expr.starts_with("(local.get ")) {
+                std::string lname = expr.substr(11, expr.size() - 12);
+                if (phiWatLocals.count(lname)) return false;
+            }
+            return true;
+        }
+
+        bool canInlineSingleUse(const std::string& res, uint32_t curBlock) const {
+            auto uit = useCount.find(res);
+            if (uit == useCount.end() || uit->second != 1) return false;
+            auto pit = phiUseCount.find(res);
+            if (pit != phiUseCount.end() && pit->second > 0) return false;
+            auto bit = singleUseBlock.find(res);
+            return bit != singleUseBlock.end() && bit->second == static_cast<int32_t>(curBlock);
+        }
+
+        uint32_t getUseCount(const std::string& res) const {
+            auto it = useCount.find(res);
+            return it == useCount.end() ? 0 : it->second;
+        }
+
+        void emitPureScalar(const std::string& res,
+                            const std::string& expr,
+                            uint32_t curBlock,
+                            std::ostringstream& body,
+                            const std::string& ind) {
+            if (getUseCount(res) == 0) return;
+            if (canAliasCrossBlock(expr) || canInlineSingleUse(res, curBlock)) {
+                inlineExprs[res] = {expr};
+                return;
+            }
+            body << ind << "(local.set " << valLocals.at(res)[0] << " " << expr << ")\n";
+        }
 
         std::string allocTemp(const std::string& watType) {
             std::string name = "$__t" + std::to_string(tmpCounter++);
@@ -542,6 +676,10 @@ private:
     // Emit WAT expression(s) for each flattened slot of an LlvmValue
     std::vector<std::string> evalValue(FuncCtx& ctx, const LlvmValue& val) {
         if (val.isLocal) {
+            auto iit = ctx.inlineExprs.find(val.localName);
+            if (iit != ctx.inlineExprs.end()) {
+                return iit->second;
+            }
             auto it = ctx.valLocals.find(val.localName);
             if (it == ctx.valLocals.end()) {
                 throw CompileError("llvm2wat: undefined local '%" + val.localName +
@@ -645,12 +783,22 @@ private:
         const LlvmType& t = mod_.resolveType(ty);
         if (t.kind != LlvmType::Kind::Int || t.intBits >= 32) return expr;
         uint32_t mask = (1u << t.intBits) - 1u;
+        int32_t cv = 0;
+        if (parseI32Const(expr, cv)) {
+            return "(i32.const " + std::to_string(static_cast<int32_t>(static_cast<uint32_t>(cv) & mask)) + ")";
+        }
         return "(i32.and " + expr + " (i32.const " + std::to_string(mask) + "))";
     }
 
     std::string extendSigned(const LlvmType& ty, const std::string& expr) const {
         const LlvmType& t = mod_.resolveType(ty);
         if (t.kind != LlvmType::Kind::Int || t.intBits >= 32) return expr;
+        int32_t cv = 0;
+        if (parseI32Const(expr, cv)) {
+            uint32_t sh = 32 - t.intBits;
+            int32_t se = static_cast<int32_t>(static_cast<uint32_t>(cv) << sh) >> sh;
+            return "(i32.const " + std::to_string(se) + ")";
+        }
         if (t.intBits == 8) return "(i32.extend8_s " + expr + ")";
         if (t.intBits == 16) return "(i32.extend16_s " + expr + ")";
         if (t.intBits == 1) return "(i32.sub (i32.const 0) (i32.and " + expr + " (i32.const 1)))";
@@ -670,8 +818,7 @@ private:
                   const std::string& ind) const {
         const LlvmType& t = mod_.resolveType(ty);
         auto addr = [&](uint32_t d) -> std::string {
-            if (d == 0) return offExpr;
-            return "(i32.add " + offExpr + " (i32.const " + std::to_string(d) + "))";
+            return foldAddI32Delta(offExpr, static_cast<int32_t>(d));
         };
 
         switch (t.kind) {
@@ -732,8 +879,7 @@ private:
                    const std::string& ind) const {
         const LlvmType& t = mod_.resolveType(ty);
         auto addr = [&](uint32_t d) -> std::string {
-            if (d == 0) return offExpr;
-            return "(i32.add " + offExpr + " (i32.const " + std::to_string(d) + "))";
+            return foldAddI32Delta(offExpr, static_cast<int32_t>(d));
         };
 
         switch (t.kind) {
@@ -802,6 +948,59 @@ private:
         return {offset, flattenType(*cur).size()};
     }
 
+    bool hasPhiCopies(const FuncCtx& ctx,
+                      const std::string& predLabel,
+                      const std::string& succLabel) const {
+        auto it = ctx.blockIndex.find(succLabel);
+        if (it == ctx.blockIndex.end()) return false;
+        const LlvmBasicBlock& succ = ctx.fn.blocks[it->second];
+        for (const auto& inst : succ.insts) {
+            if (inst.op != LlvmOp::Phi) break;
+            for (const auto& [val, lbl] : inst.phiIncoming) {
+                if (lbl == predLabel) return true;
+            }
+        }
+        return false;
+    }
+
+    std::string structuredTargetLabel(const FuncCtx& ctx, const std::string& targetLabel) const {
+        int32_t tPos = ctx.rpoPos[ctx.blockIndex.at(targetLabel)];
+        if (tPos <= static_cast<int32_t>(ctx.curRpoPos)) {
+            return "$__loop_" + std::to_string(tPos);
+        }
+        return "$__blk_" + std::to_string(tPos);
+    }
+
+    void emitStructuredJump(FuncCtx& ctx,
+                            const std::string& predLabel,
+                            const std::string& targetLabel,
+                            bool allowFallthrough,
+                            std::ostringstream& body,
+                            const std::string& ind) {
+        emitPhiCopies(ctx, predLabel, targetLabel, body, ind);
+        int32_t tPos = ctx.rpoPos[ctx.blockIndex.at(targetLabel)];
+        if (allowFallthrough && tPos == static_cast<int32_t>(ctx.curRpoPos) + 1) {
+            return; // natural fallthrough
+        }
+        body << ind << "(br " << structuredTargetLabel(ctx, targetLabel) << ")\n";
+    }
+
+    bool canUseBrTable(const FuncCtx& ctx,
+                       const LlvmBasicBlock& bb,
+                       const LlvmInst& inst) const {
+        const LlvmType& swTy = mod_.resolveType(*inst.operands[0].type);
+        if (swTy.intBits > 32) return false;
+        if (inst.switchCases.size() < 2) return false;
+        if (hasPhiCopies(ctx, bb.label, inst.trueLabel)) return false;
+        std::unordered_set<int64_t> seen;
+        for (const auto& [caseVal, target] : inst.switchCases) {
+            if (caseVal < 0 || caseVal > 63) return false;
+            if (!seen.insert(caseVal).second) return false;
+            if (hasPhiCopies(ctx, bb.label, target)) return false;
+        }
+        return true;
+    }
+
     // Emit parallel PHI copies along edge `predLabel -> succBlock`
     void emitPhiCopies(FuncCtx& ctx,
                        const std::string& predLabel,
@@ -841,16 +1040,44 @@ private:
             return;
         }
 
-        // Break any parallel copy hazards (like a, b = b, a) via temps
-        std::vector<std::string> temps;
-        temps.reserve(copies.size());
-        for (const auto& c : copies) {
-            std::string tmp = ctx.allocTemp(c.watType);
-            body << ind << "(local.set " << tmp << " " << c.srcExpr << ")\n";
-            temps.push_back(tmp);
-        }
-        for (size_t i = 0; i < copies.size(); ++i) {
-            body << ind << "(local.set " << copies[i].dst << " (local.get " << temps[i] << "))\n";
+        // Topological parallel-copy emission: only allocate a temp to break actual cycles
+        std::vector<bool> emitted(copies.size(), false);
+        size_t remaining = copies.size();
+        auto isUsedInRemaining = [&](const std::string& dstName) {
+            std::string needle = "(local.get " + dstName + ")";
+            for (size_t j = 0; j < copies.size(); ++j) {
+                if (!emitted[j] && copies[j].srcExpr.find(needle) != std::string::npos) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        while (remaining > 0) {
+            bool progress = false;
+            for (size_t i = 0; i < copies.size(); ++i) {
+                if (emitted[i]) continue;
+                if (!isUsedInRemaining(copies[i].dst)) {
+                    body << ind << "(local.set " << copies[i].dst << " " << copies[i].srcExpr << ")\n";
+                    emitted[i] = true;
+                    --remaining;
+                    progress = true;
+                }
+            }
+            if (!progress) {
+                // Break a cycle by saving one un-emitted destination to a temp
+                size_t k = 0;
+                while (emitted[k]) ++k;
+                std::string tmp = ctx.allocTemp(copies[k].watType);
+                body << ind << "(local.set " << tmp << " (local.get " << copies[k].dst << "))\n";
+                std::string oldNeedle = "(local.get " + copies[k].dst + ")";
+                std::string newNeedle = "(local.get " + tmp + ")";
+                for (size_t j = 0; j < copies.size(); ++j) {
+                    if (!emitted[j]) {
+                        replaceAll(copies[j].srcExpr, oldNeedle, newNeedle);
+                    }
+                }
+            }
         }
     }
 
@@ -886,7 +1113,7 @@ private:
             usedHostTraces_.insert(directName);
             auto a0 = evalValue(ctx, inst.callArgs[0]); // label ptr (h, off)
             auto a1 = evalValue(ctx, inst.callArgs[1]); // label len (i64 -> wrap i32)
-            std::string len0 = "(i32.wrap_i64 " + a1[0] + ")";
+            std::string len0 = foldWrapI64(a1[0]);
             if (directName == "trace_mem_stats") {
                 body << ind << "(call $__host_trace_mem_stats " << a0[0] << " " << a0[1] << " " << len0 << ")\n";
             } else if (directName == "trace_i32" || directName == "trace_i64" || directName == "trace_f64") {
@@ -901,7 +1128,7 @@ private:
                 auto a2 = evalValue(ctx, inst.callArgs[2]); // str ptr (h, off)
                 auto a3 = evalValue(ctx, inst.callArgs[3]); // str len (i64 -> wrap i32)
                 body << ind << "(call $__host_trace_str " << a0[0] << " " << a0[1] << " " << len0
-                     << " " << a2[0] << " " << a2[1] << " (i32.wrap_i64 " << a3[0] << "))\n";
+                     << " " << a2[0] << " " << a2[1] << " " << foldWrapI64(a3[0]) << ")\n";
             }
             return;
         }
@@ -912,7 +1139,7 @@ private:
                          directName == "optrich_alloc" || directName == "malloc")) {
             auto sz = evalValue(ctx, inst.callArgs[0])[0];
             auto dst = ctx.valLocals.at(inst.result);
-            body << ind << "(local.set " << dst[0] << " (mem.alloc (i32.wrap_i64 " << sz << ")))\n";
+            body << ind << "(local.set " << dst[0] << " (mem.alloc " << foldWrapI64(sz) << "))\n";
             body << ind << "(local.set " << dst[1] << " (i32.const 0))\n";
             return;
         }
@@ -930,12 +1157,12 @@ private:
             auto p = evalValue(ctx, inst.callArgs[0]);
             // __rust_realloc(ptr, old_size, align, new_size) vs realloc(ptr, new_size)
             size_t newSzIdx = (inst.callArgs.size() >= 4) ? 3 : 1;
-            auto newSz = evalValue(ctx, inst.callArgs[newSzIdx])[0];
+            auto newSz = foldWrapI64(evalValue(ctx, inst.callArgs[newSzIdx])[0]);
             auto dst = ctx.valLocals.at(inst.result);
             body << ind << "(if (mem.is_null " << p[0] << ")\n";
-            body << ind << "  (then (local.set " << dst[0] << " (mem.alloc (i32.wrap_i64 " << newSz << "))))\n";
+            body << ind << "  (then (local.set " << dst[0] << " (mem.alloc " << newSz << ")))\n";
             body << ind << "  (else (local.set " << dst[0] << " (mem.realloc " << p[0]
-                 << " (i32.wrap_i64 " << newSz << ")))))\n";
+                 << " " << newSz << "))))\n";
             body << ind << "(local.set " << dst[1] << " (i32.const 0))\n";
             return;
         }
@@ -956,30 +1183,53 @@ private:
             auto n = evalValue(ctx, inst.callArgs[2])[0];
             auto dst = ctx.valLocals.at(inst.result);
             body << ind << "(local.set " << dst[0] << " (mem.cmp " << a[0] << " " << a[1]
-                 << " " << b[0] << " " << b[1] << " (i32.wrap_i64 " << n << ")))\n";
+                 << " " << b[0] << " " << b[1] << " " << foldWrapI64(n) << "))\n";
             return;
         }
         if (isDirect && (directName.starts_with("llvm.memcpy.") || directName.starts_with("llvm.memmove."))) {
             auto dst = evalValue(ctx, inst.callArgs[0]);
             auto src = evalValue(ctx, inst.callArgs[1]);
             auto len = evalValue(ctx, inst.callArgs[2])[0];
-            std::string len32 = (inst.callArgs[2].type->intBits > 32) ? ("(i32.wrap_i64 " + len + ")") : len;
-            std::string tmpLen = ctx.allocTemp("i32");
-            body << ind << "(local.set " << tmpLen << " " << len32 << ")\n";
-            body << ind << "(if (local.get " << tmpLen << ") (then (mem.copy "
-                 << dst[0] << " " << dst[1] << " " << src[0] << " " << src[1]
-                 << " (local.get " << tmpLen << "))))\n";
+            std::string len32 = (inst.callArgs[2].type->intBits > 32) ? foldWrapI64(len) : len;
+            int32_t constLen = 0;
+            if (parseI32Const(len32, constLen)) {
+                if (constLen != 0) {
+                    body << ind << "(mem.copy " << dst[0] << " " << dst[1] << " "
+                         << src[0] << " " << src[1] << " " << len32 << ")\n";
+                }
+            } else if (isCheapAtomExpr(len32)) {
+                body << ind << "(if " << len32 << " (then (mem.copy "
+                     << dst[0] << " " << dst[1] << " " << src[0] << " " << src[1]
+                     << " " << len32 << ")))\n";
+            } else {
+                std::string tmpLen = ctx.allocTemp("i32");
+                body << ind << "(local.set " << tmpLen << " " << len32 << ")\n";
+                body << ind << "(if (local.get " << tmpLen << ") (then (mem.copy "
+                     << dst[0] << " " << dst[1] << " " << src[0] << " " << src[1]
+                     << " (local.get " << tmpLen << "))))\n";
+            }
             return;
         }
         if (isDirect && directName.starts_with("llvm.memset.")) {
             auto dst = evalValue(ctx, inst.callArgs[0]);
             auto val = evalValue(ctx, inst.callArgs[1])[0];
             auto len = evalValue(ctx, inst.callArgs[2])[0];
-            std::string len32 = (inst.callArgs[2].type->intBits > 32) ? ("(i32.wrap_i64 " + len + ")") : len;
-            std::string tmpLen = ctx.allocTemp("i32");
-            body << ind << "(local.set " << tmpLen << " " << len32 << ")\n";
-            body << ind << "(if (local.get " << tmpLen << ") (then (mem.fill "
-                 << dst[0] << " " << dst[1] << " " << val << " (local.get " << tmpLen << "))))\n";
+            std::string len32 = (inst.callArgs[2].type->intBits > 32) ? foldWrapI64(len) : len;
+            int32_t constLen = 0;
+            if (parseI32Const(len32, constLen)) {
+                if (constLen != 0) {
+                    body << ind << "(mem.fill " << dst[0] << " " << dst[1] << " "
+                         << val << " " << len32 << ")\n";
+                }
+            } else if (isCheapAtomExpr(len32)) {
+                body << ind << "(if " << len32 << " (then (mem.fill "
+                     << dst[0] << " " << dst[1] << " " << val << " " << len32 << ")))\n";
+            } else {
+                std::string tmpLen = ctx.allocTemp("i32");
+                body << ind << "(local.set " << tmpLen << " " << len32 << ")\n";
+                body << ind << "(if (local.get " << tmpLen << ") (then (mem.fill "
+                     << dst[0] << " " << dst[1] << " " << val << " (local.get " << tmpLen << "))))\n";
+            }
             return;
         }
 
@@ -1165,16 +1415,19 @@ private:
                 return; // handled on incoming edges
 
             case LlvmOp::Alloca: {
-                auto dst = ctx.valLocals.at(inst.result);
                 auto it = ctx.allocaOffsets.find(inst.result);
                 if (it != ctx.allocaOffsets.end()) {
-                    body << ind << "(local.set " << dst[0] << " (local.get $__frame))\n";
-                    body << ind << "(local.set " << dst[1] << " (i32.const " << it->second << "))\n";
+                    // Static frame alloca: zero-cost alias to ($__frame, const offset)
+                    ctx.inlineExprs[inst.result] = {
+                        "(local.get $__frame)",
+                        "(i32.const " + std::to_string(it->second) + ")"
+                    };
                 } else {
                     // Dynamic alloca fallback
+                    auto dst = ctx.valLocals.at(inst.result);
                     uint32_t esz = mod_.typeSize(*inst.auxType);
                     auto cnt = evalValue(ctx, inst.operands[0])[0];
-                    std::string cnt32 = (inst.operands[0].type->intBits > 32) ? ("(i32.wrap_i64 " + cnt + ")") : cnt;
+                    std::string cnt32 = (inst.operands[0].type->intBits > 32) ? foldWrapI64(cnt) : cnt;
                     body << ind << "(local.set " << dst[0] << " (mem.alloc (i32.mul " << cnt32
                          << " (i32.const " << esz << "))))\n";
                     body << ind << "(local.set " << dst[1] << " (i32.const 0))\n";
@@ -1185,33 +1438,49 @@ private:
             case LlvmOp::Load: {
                 auto ptr = evalValue(ctx, inst.operands[0]);
                 auto dst = ctx.valLocals.at(inst.result);
-                std::string ph = ctx.allocTemp("handle");
-                std::string poff = ctx.allocTemp("i32");
-                body << ind << "(local.set " << ph << " " << ptr[0] << ")\n";
-                body << ind << "(local.set " << poff << " " << ptr[1] << ")\n";
+                bool multiSlot = flattenType(*inst.auxType).size() > 1;
+                std::string phExpr = ptr[0];
+                std::string poffExpr = ptr[1];
+                if (multiSlot && !isCheapAtomExpr(phExpr)) {
+                    std::string ph = ctx.allocTemp("handle");
+                    body << ind << "(local.set " << ph << " " << phExpr << ")\n";
+                    phExpr = "(local.get " + ph + ")";
+                }
+                if (multiSlot && !isCheapAtomExpr(poffExpr)) {
+                    std::string poff = ctx.allocTemp("i32");
+                    body << ind << "(local.set " << poff << " " << poffExpr << ")\n";
+                    poffExpr = "(local.get " + poff + ")";
+                }
                 size_t slotIdx = 0;
-                emitLoad(*inst.auxType, "(local.get " + ph + ")", "(local.get " + poff + ")",
-                         0, dst, slotIdx, body, ind);
+                emitLoad(*inst.auxType, phExpr, poffExpr, 0, dst, slotIdx, body, ind);
                 return;
             }
 
             case LlvmOp::Store: {
                 auto valExprs = evalValue(ctx, inst.operands[0]);
                 auto ptr = evalValue(ctx, inst.operands[1]);
-                std::string ph = ctx.allocTemp("handle");
-                std::string poff = ctx.allocTemp("i32");
-                body << ind << "(local.set " << ph << " " << ptr[0] << ")\n";
-                body << ind << "(local.set " << poff << " " << ptr[1] << ")\n";
+                bool multiSlot = flattenType(*inst.auxType).size() > 1;
+                std::string phExpr = ptr[0];
+                std::string poffExpr = ptr[1];
+                if (multiSlot && !isCheapAtomExpr(phExpr)) {
+                    std::string ph = ctx.allocTemp("handle");
+                    body << ind << "(local.set " << ph << " " << phExpr << ")\n";
+                    phExpr = "(local.get " + ph + ")";
+                }
+                if (multiSlot && !isCheapAtomExpr(poffExpr)) {
+                    std::string poff = ctx.allocTemp("i32");
+                    body << ind << "(local.set " << poff << " " << poffExpr << ")\n";
+                    poffExpr = "(local.get " + poff + ")";
+                }
                 size_t slotIdx = 0;
-                emitStore(*inst.auxType, valExprs, slotIdx,
-                          "(local.get " + ph + ")", "(local.get " + poff + ")",
-                          0, body, ind);
+                emitStore(*inst.auxType, valExprs, slotIdx, phExpr, poffExpr, 0, body, ind);
                 return;
             }
 
             case LlvmOp::GetElementPtr: {
+                if (ctx.getUseCount(inst.result) == 0) return;
+                uint32_t curBlock = ctx.blockIndex.at(bb.label);
                 auto basePtr = evalValue(ctx, inst.operands[0]);
-                auto dst = ctx.valLocals.at(inst.result);
                 std::string offExpr = basePtr[1];
                 const LlvmType* curTy = &mod_.resolveType(*inst.auxType);
 
@@ -1222,22 +1491,18 @@ private:
                         if (stride == 0) continue;
                         if (!idxVal.isLocal && idxVal.constant && idxVal.constant->kind == LlvmConst::Kind::Int) {
                             int32_t delta = static_cast<int32_t>(idxVal.constant->intVal * stride);
-                            if (delta != 0) {
-                                offExpr = "(i32.add " + offExpr + " (i32.const " + std::to_string(delta) + "))";
-                            }
+                            offExpr = foldAddI32Delta(offExpr, delta);
                         } else {
                             std::string iv = evalValue(ctx, idxVal)[0];
-                            if (idxVal.type->intBits > 32) iv = "(i32.wrap_i64 " + iv + ")";
+                            if (idxVal.type->intBits > 32) iv = foldWrapI64(iv);
                             std::string term = (stride == 1) ? iv :
                                 "(i32.mul " + iv + " (i32.const " + std::to_string(stride) + "))";
-                            offExpr = "(i32.add " + offExpr + " " + term + ")";
+                            offExpr = foldAddI32(offExpr, term);
                         }
                     } else if (curTy->kind == LlvmType::Kind::Struct) {
                         uint32_t fieldIdx = static_cast<uint32_t>(idxVal.constant->intVal);
                         uint32_t foff = mod_.structFieldOffset(*curTy, fieldIdx);
-                        if (foff != 0) {
-                            offExpr = "(i32.add " + offExpr + " (i32.const " + std::to_string(foff) + "))";
-                        }
+                        offExpr = foldAddI32Delta(offExpr, static_cast<int32_t>(foff));
                         curTy = &mod_.resolveType(*curTy->fields[fieldIdx]);
                     } else if (curTy->kind == LlvmType::Kind::Array) {
                         curTy = &mod_.resolveType(*curTy->elem);
@@ -1245,21 +1510,31 @@ private:
                         if (stride != 0) {
                             if (!idxVal.isLocal && idxVal.constant && idxVal.constant->kind == LlvmConst::Kind::Int) {
                                 int32_t delta = static_cast<int32_t>(idxVal.constant->intVal * stride);
-                                if (delta != 0) {
-                                    offExpr = "(i32.add " + offExpr + " (i32.const " + std::to_string(delta) + "))";
-                                }
+                                offExpr = foldAddI32Delta(offExpr, delta);
                             } else {
                                 std::string iv = evalValue(ctx, idxVal)[0];
-                                if (idxVal.type->intBits > 32) iv = "(i32.wrap_i64 " + iv + ")";
+                                if (idxVal.type->intBits > 32) iv = foldWrapI64(iv);
                                 std::string term = (stride == 1) ? iv :
                                     "(i32.mul " + iv + " (i32.const " + std::to_string(stride) + "))";
-                                offExpr = "(i32.add " + offExpr + " " + term + ")";
+                                offExpr = foldAddI32(offExpr, term);
                             }
                         }
                     }
                 }
-                body << ind << "(local.set " << dst[0] << " " << basePtr[0] << ")\n";
-                body << ind << "(local.set " << dst[1] << " " << offExpr << ")\n";
+                if ((ctx.canAliasCrossBlock(basePtr[0]) && ctx.canAliasCrossBlock(offExpr)) ||
+                    ctx.canInlineSingleUse(inst.result, curBlock)) {
+                    ctx.inlineExprs[inst.result] = {basePtr[0], offExpr};
+                    return;
+                }
+                auto dst = ctx.valLocals.at(inst.result);
+                // Even if offExpr must be materialized, alias the handle slot if it's a cheap non-phi atom
+                if (ctx.canAliasCrossBlock(basePtr[0])) {
+                    body << ind << "(local.set " << dst[1] << " " << offExpr << ")\n";
+                    ctx.inlineExprs[inst.result] = {basePtr[0], "(local.get " + dst[1] + ")"};
+                } else {
+                    body << ind << "(local.set " << dst[0] << " " << basePtr[0] << ")\n";
+                    body << ind << "(local.set " << dst[1] << " " << offExpr << ")\n";
+                }
                 return;
             }
 
@@ -1300,7 +1575,13 @@ private:
                 }
                 std::string res = "(" + pfx + op + " " + a + " " + b + ")";
                 if (!is64 && t.intBits == 1) res = maskUnsigned(t, res);
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << res << ")\n";
+                bool canTrap = (inst.op == LlvmOp::UDiv || inst.op == LlvmOp::SDiv ||
+                                inst.op == LlvmOp::URem || inst.op == LlvmOp::SRem);
+                if (canTrap) {
+                    body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << res << ")\n";
+                } else {
+                    ctx.emitPureScalar(inst.result, res, ctx.blockIndex.at(bb.label), body, ind);
+                }
                 return;
             }
 
@@ -1315,8 +1596,8 @@ private:
                                  (inst.op == LlvmOp::FMul) ? "mul" : "div";
                 auto a = evalValue(ctx, inst.operands[0])[0];
                 auto b = evalValue(ctx, inst.operands[1])[0];
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (" << pfx << op << " " << a << " " << b << "))\n";
+                ctx.emitPureScalar(inst.result, "(" + pfx + op + " " + a + " " + b + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1324,23 +1605,22 @@ private:
                 bool isF64 = (inst.resultType->kind == LlvmType::Kind::Double);
                 std::string pfx = isF64 ? "f64." : "f32.";
                 auto a = evalValue(ctx, inst.operands[0])[0];
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (" << pfx << "neg " << a << "))\n";
+                ctx.emitPureScalar(inst.result, "(" + pfx + "neg " + a + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
             case LlvmOp::ICmp: {
                 const LlvmType& t = mod_.resolveType(*inst.operands[0].type);
-                auto dst = ctx.valLocals.at(inst.result)[0];
+                uint32_t curBlock = ctx.blockIndex.at(bb.label);
                 if (t.kind == LlvmType::Kind::Ptr) {
                     auto a = evalValue(ctx, inst.operands[0]);
                     auto b = evalValue(ctx, inst.operands[1]);
+                    std::string expr;
                     if (inst.pred == "eq") {
-                        body << ind << "(local.set " << dst << " (i32.and (mem.eq "
-                             << a[0] << " " << b[0] << ") (i32.eq " << a[1] << " " << b[1] << ")))\n";
+                        expr = "(i32.and (mem.eq " + a[0] + " " + b[0] + ") (i32.eq " + a[1] + " " + b[1] + "))";
                     } else if (inst.pred == "ne") {
-                        body << ind << "(local.set " << dst << " (i32.eqz (i32.and (mem.eq "
-                             << a[0] << " " << b[0] << ") (i32.eq " << a[1] << " " << b[1] << "))))\n";
+                        expr = "(i32.eqz (i32.and (mem.eq " + a[0] + " " + b[0] + ") (i32.eq " + a[1] + " " + b[1] + ")))";
                     } else {
                         std::string pa = "(i64.or (i64.shl (i64.extend_i32_u (handle.to_i32 " + a[0] +
                                          ")) (i64.const 32)) (i64.extend_i32_u " + a[1] + "))";
@@ -1353,8 +1633,9 @@ private:
                                          (inst.pred == "slt") ? "i64.lt_s" :
                                          (inst.pred == "sle") ? "i64.le_s" :
                                          (inst.pred == "sgt") ? "i64.gt_s" : "i64.ge_s";
-                        body << ind << "(local.set " << dst << " (" << op << " " << pa << " " << pb << "))\n";
+                        expr = "(" + op + " " + pa + " " + pb + ")";
                     }
+                    ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
                     return;
                 }
 
@@ -1377,7 +1658,15 @@ private:
                                  (inst.pred == "ult") ? "lt_u" :
                                  (inst.pred == "ule") ? "le_u" :
                                  (inst.pred == "ugt") ? "gt_u" : "ge_u";
-                body << ind << "(local.set " << dst << " (" << pfx << op << " " << a << " " << b << "))\n";
+                std::string expr;
+                if (inst.pred == "eq" && !is64 && b == "(i32.const 0)") {
+                    expr = "(i32.eqz " + a + ")";
+                } else if (inst.pred == "eq" && is64 && b == "(i64.const 0)") {
+                    expr = "(i64.eqz " + a + ")";
+                } else {
+                    expr = "(" + pfx + op + " " + a + " " + b + ")";
+                }
+                ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
                 return;
             }
 
@@ -1391,8 +1680,8 @@ private:
                                  (inst.pred == "olt" || inst.pred == "ult") ? "lt" :
                                  (inst.pred == "ole" || inst.pred == "ule") ? "le" :
                                  (inst.pred == "ogt" || inst.pred == "ugt") ? "gt" : "ge";
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (" << pfx << op << " " << a << " " << b << "))\n";
+                ctx.emitPureScalar(inst.result, "(" + pfx + op + " " + a + " " + b + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1401,10 +1690,10 @@ private:
                 const LlvmType& dstT = mod_.resolveType(*inst.resultType);
                 std::string v = evalValue(ctx, inst.operands[0])[0];
                 if (srcT.intBits > 32 && dstT.intBits <= 32) {
-                    v = "(i32.wrap_i64 " + v + ")";
+                    v = foldWrapI64(v);
                 }
                 v = maskUnsigned(dstT, v);
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << v << ")\n";
+                ctx.emitPureScalar(inst.result, v, ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1415,7 +1704,7 @@ private:
                 if (srcT.intBits <= 32 && dstT.intBits > 32) {
                     v = "(i64.extend_i32_u " + v + ")";
                 }
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << v << ")\n";
+                ctx.emitPureScalar(inst.result, v, ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1426,7 +1715,7 @@ private:
                 if (srcT.intBits <= 32 && dstT.intBits > 32) {
                     v = "(i64.extend_i32_s " + v + ")";
                 }
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << v << ")\n";
+                ctx.emitPureScalar(inst.result, v, ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1440,8 +1729,8 @@ private:
                 if (!src64) v = isSigned ? extendSigned(srcT, v) : maskUnsigned(srcT, v);
                 std::string op = std::string(dstF64 ? "f64" : "f32") + ".convert_" +
                                  (src64 ? "i64_" : "i32_") + (isSigned ? "s" : "u");
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (" << op << " " << v << "))\n";
+                ctx.emitPureScalar(inst.result, "(" + op + " " + v + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1460,15 +1749,15 @@ private:
 
             case LlvmOp::FPExt: {
                 auto v = evalValue(ctx, inst.operands[0])[0];
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (f64.promote_f32 " << v << "))\n";
+                ctx.emitPureScalar(inst.result, "(f64.promote_f32 " + v + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
             case LlvmOp::FPTrunc: {
                 auto v = evalValue(ctx, inst.operands[0])[0];
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0]
-                     << " (f32.demote_f64 " << v << "))\n";
+                ctx.emitPureScalar(inst.result, "(f32.demote_f64 " + v + ")",
+                                   ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1477,9 +1766,9 @@ private:
                 std::string packed = "(i64.or (i64.shl (i64.extend_i32_u (handle.to_i32 " + p[0] +
                                      ")) (i64.const 32)) (i64.extend_i32_u " + p[1] + "))";
                 if (inst.resultType->intBits <= 32) {
-                    packed = "(i32.wrap_i64 " + packed + ")";
+                    packed = foldWrapI64(packed);
                 }
-                body << ind << "(local.set " << ctx.valLocals.at(inst.result)[0] << " " << packed << ")\n";
+                ctx.emitPureScalar(inst.result, packed, ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
 
@@ -1530,25 +1819,46 @@ private:
             }
 
             case LlvmOp::Select: {
+                if (ctx.getUseCount(inst.result) == 0) return;
+                uint32_t curBlock = ctx.blockIndex.at(bb.label);
                 auto cond = evalValue(ctx, inst.operands[0])[0];
                 auto tv = evalValue(ctx, inst.operands[1]);
                 auto fv = evalValue(ctx, inst.operands[2]);
                 auto dst = ctx.valLocals.at(inst.result);
-                std::string tc = ctx.allocTemp("i32");
-                body << ind << "(local.set " << tc << " " << cond << ")\n";
+                if (dst.size() == 1) {
+                    std::string expr = "(select " + tv[0] + " " + fv[0] + " " + cond + ")";
+                    ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
+                    return;
+                }
+                std::string condExpr = cond;
+                if (!isCheapAtomExpr(condExpr)) {
+                    std::string tc = ctx.allocTemp("i32");
+                    body << ind << "(local.set " << tc << " " << cond << ")\n";
+                    condExpr = "(local.get " + tc + ")";
+                }
                 for (size_t i = 0; i < dst.size(); ++i) {
                     body << ind << "(local.set " << dst[i] << " (select " << tv[i] << " " << fv[i]
-                         << " (local.get " << tc << ")))\n";
+                         << " " << condExpr << "))\n";
                 }
                 return;
             }
 
             case LlvmOp::ExtractValue: {
+                if (ctx.getUseCount(inst.result) == 0) return;
                 auto agg = evalValue(ctx, inst.operands[0]);
-                auto dst = ctx.valLocals.at(inst.result);
                 auto [start, count] = aggregateSlotRange(*inst.operands[0].type, inst.aggIndices);
+                std::vector<std::string> sliced(agg.begin() + start, agg.begin() + start + count);
+                bool allAliasable = true;
+                for (const auto& s : sliced) {
+                    if (!ctx.canAliasCrossBlock(s)) { allAliasable = false; break; }
+                }
+                if (allAliasable) {
+                    ctx.inlineExprs[inst.result] = std::move(sliced);
+                    return;
+                }
+                auto dst = ctx.valLocals.at(inst.result);
                 for (size_t i = 0; i < count; ++i) {
-                    body << ind << "(local.set " << dst[i] << " " << agg[start + i] << ")\n";
+                    body << ind << "(local.set " << dst[i] << " " << sliced[i] << ")\n";
                 }
                 return;
             }
@@ -1582,15 +1892,20 @@ private:
                     auto vals = evalValue(ctx, inst.operands[0]);
                     if (ctx.frameSize > 0) {
                         auto rtypes = flattenType(*ctx.fn.retType);
-                        std::vector<std::string> rtmps;
+                        std::vector<std::string> retExprs;
+                        retExprs.reserve(vals.size());
                         for (size_t i = 0; i < vals.size(); ++i) {
-                            std::string rt = ctx.allocTemp(rtypes[i]);
-                            body << ind << "(local.set " << rt << " " << vals[i] << ")\n";
-                            rtmps.push_back(rt);
+                            if (isCheapAtomExpr(vals[i]) && vals[i] != "(local.get $__frame)") {
+                                retExprs.push_back(vals[i]);
+                            } else {
+                                std::string rt = ctx.allocTemp(rtypes[i]);
+                                body << ind << "(local.set " << rt << " " << vals[i] << ")\n";
+                                retExprs.push_back("(local.get " + rt + ")");
+                            }
                         }
                         body << ind << "(mem.free (local.get $__frame))\n";
                         body << ind << "(return";
-                        for (const auto& rt : rtmps) body << " (local.get " << rt << ")";
+                        for (const auto& re : retExprs) body << " " << re;
                         body << ")\n";
                     } else {
                         body << ind << "(return";
@@ -1602,6 +1917,49 @@ private:
             }
 
             case LlvmOp::Br: {
+                if (ctx.structuredCfg) {
+                    if (inst.falseLabel.empty()) {
+                        emitStructuredJump(ctx, bb.label, inst.trueLabel, true, body, ind);
+                    } else {
+                        auto cond = evalValue(ctx, inst.operands[0])[0];
+                        int32_t tPos = ctx.rpoPos[ctx.blockIndex.at(inst.trueLabel)];
+                        int32_t fPos = ctx.rpoPos[ctx.blockIndex.at(inst.falseLabel)];
+                        bool tFall = (tPos == static_cast<int32_t>(ctx.curRpoPos) + 1);
+                        bool fFall = (fPos == static_cast<int32_t>(ctx.curRpoPos) + 1);
+                        bool tPhi = hasPhiCopies(ctx, bb.label, inst.trueLabel);
+                        bool fPhi = hasPhiCopies(ctx, bb.label, inst.falseLabel);
+
+                        if (fFall && !fPhi) {
+                            if (!tPhi) {
+                                body << ind << "(br_if " << structuredTargetLabel(ctx, inst.trueLabel)
+                                     << " " << cond << ")\n";
+                            } else {
+                                body << ind << "(if " << cond << " (then\n";
+                                emitStructuredJump(ctx, bb.label, inst.trueLabel, false, body, ind + "  ");
+                                body << ind << "))\n";
+                            }
+                        } else if (tFall && !tPhi) {
+                            std::string negCond = "(i32.eqz " + cond + ")";
+                            if (!fPhi) {
+                                body << ind << "(br_if " << structuredTargetLabel(ctx, inst.falseLabel)
+                                     << " " << negCond << ")\n";
+                            } else {
+                                body << ind << "(if " << negCond << " (then\n";
+                                emitStructuredJump(ctx, bb.label, inst.falseLabel, false, body, ind + "  ");
+                                body << ind << "))\n";
+                            }
+                        } else {
+                            body << ind << "(if " << cond << "\n";
+                            body << ind << "  (then\n";
+                            emitStructuredJump(ctx, bb.label, inst.trueLabel, true, body, ind + "    ");
+                            body << ind << "  )\n";
+                            body << ind << "  (else\n";
+                            emitStructuredJump(ctx, bb.label, inst.falseLabel, true, body, ind + "    ");
+                            body << ind << "  ))\n";
+                        }
+                    }
+                    return;
+                }
                 if (inst.falseLabel.empty()) {
                     emitPhiCopies(ctx, bb.label, inst.trueLabel, body, ind);
                     body << ind << "(local.set $__bb (i32.const " << ctx.blockIndex.at(inst.trueLabel) << "))\n";
@@ -1626,20 +1984,50 @@ private:
                 bool is64 = (swTy.intBits > 32);
                 std::string v = evalValue(ctx, inst.operands[0])[0];
                 if (!is64) v = maskUnsigned(swTy, v);
-                std::string tv = ctx.allocTemp(is64 ? "i64" : "i32");
-                body << ind << "(local.set " << tv << " " << v << ")\n";
+
+                if (ctx.structuredCfg && ctx.brTableSwitchBlocks.count(ctx.blockIndex.at(bb.label))) {
+                    int64_t maxCase = 0;
+                    for (const auto& [cv, _] : inst.switchCases) {
+                        if (cv > maxCase) maxCase = cv;
+                    }
+                    std::string defLbl = structuredTargetLabel(ctx, inst.trueLabel);
+                    std::vector<std::string> table(static_cast<size_t>(maxCase) + 1, defLbl);
+                    for (const auto& [cv, target] : inst.switchCases) {
+                        table[static_cast<size_t>(cv)] = structuredTargetLabel(ctx, target);
+                    }
+                    body << ind << "(br_table";
+                    for (const auto& lbl : table) body << " " << lbl;
+                    body << " " << defLbl << " " << v << ")\n";
+                    return;
+                }
+
+                std::string tvExpr = v;
+                if (!isCheapAtomExpr(v)) {
+                    std::string tv = ctx.allocTemp(is64 ? "i64" : "i32");
+                    body << ind << "(local.set " << tv << " " << v << ")\n";
+                    tvExpr = "(local.get " + tv + ")";
+                }
                 for (const auto& [caseVal, target] : inst.switchCases) {
                     std::string cmp = is64
-                        ? "(i64.eq (local.get " + tv + ") (i64.const " + std::to_string(caseVal) + "))"
-                        : "(i32.eq (local.get " + tv + ") (i32.const " + std::to_string(static_cast<int32_t>(caseVal)) + "))";
+                        ? "(i64.eq " + tvExpr + " (i64.const " + std::to_string(caseVal) + "))"
+                        : "(i32.eq " + tvExpr + " (i32.const " + std::to_string(static_cast<int32_t>(caseVal)) + "))";
                     body << ind << "(if " << cmp << " (then\n";
-                    emitPhiCopies(ctx, bb.label, target, body, ind + "  ");
-                    body << ind << "  (local.set $__bb (i32.const " << ctx.blockIndex.at(target) << "))\n";
-                    body << ind << "  (br $__dispatch)))\n";
+                    if (ctx.structuredCfg) {
+                        emitStructuredJump(ctx, bb.label, target, false, body, ind + "  ");
+                    } else {
+                        emitPhiCopies(ctx, bb.label, target, body, ind + "  ");
+                        body << ind << "  (local.set $__bb (i32.const " << ctx.blockIndex.at(target) << "))\n";
+                        body << ind << "  (br $__dispatch)\n";
+                    }
+                    body << ind << "))\n";
                 }
-                emitPhiCopies(ctx, bb.label, inst.trueLabel, body, ind);
-                body << ind << "(local.set $__bb (i32.const " << ctx.blockIndex.at(inst.trueLabel) << "))\n";
-                body << ind << "(br $__dispatch)\n";
+                if (ctx.structuredCfg) {
+                    emitStructuredJump(ctx, bb.label, inst.trueLabel, true, body, ind);
+                } else {
+                    emitPhiCopies(ctx, bb.label, inst.trueLabel, body, ind);
+                    body << ind << "(local.set $__bb (i32.const " << ctx.blockIndex.at(inst.trueLabel) << "))\n";
+                    body << ind << "(br $__dispatch)\n";
+                }
                 return;
             }
 
@@ -1650,6 +2038,305 @@ private:
             default:
                 throw CompileError("llvm2wat: unhandled instruction op in @" + ctx.fn.name);
         }
+    }
+
+    // Attempt to emit a multi-block function using Stackifier structured CFG lowering.
+    // Returns false if the CFG is irreducible (caller falls back to $__dispatch).
+    bool tryEmitStructuredCfg(FuncCtx& ctx, std::ostringstream& body) {
+        const auto& blocks = ctx.fn.blocks;
+        size_t N = blocks.size();
+        if (N <= 1) return false;
+
+        // 1. Build successor lists
+        std::vector<std::vector<uint32_t>> succs(N);
+        auto addSucc = [&](size_t u, const std::string& lbl) {
+            auto it = ctx.blockIndex.find(lbl);
+            if (it == ctx.blockIndex.end()) return;
+            uint32_t v = it->second;
+            if (std::find(succs[u].begin(), succs[u].end(), v) == succs[u].end()) {
+                succs[u].push_back(v);
+            }
+        };
+        for (size_t i = 0; i < N; ++i) {
+            if (blocks[i].insts.empty()) continue;
+            const auto& term = blocks[i].insts.back();
+            if (term.op == LlvmOp::Br) {
+                addSucc(i, term.trueLabel);
+                if (!term.falseLabel.empty()) addSucc(i, term.falseLabel);
+            } else if (term.op == LlvmOp::Switch) {
+                addSucc(i, term.trueLabel);
+                for (const auto& [_, tgt] : term.switchCases) addSucc(i, tgt);
+            }
+        }
+
+        // 2. Initial DFS post-order -> RPO of reachable blocks
+        std::vector<uint8_t> visited(N, 0);
+        std::vector<uint32_t> postOrder;
+        auto dfs1 = [&](auto& self, uint32_t u) -> void {
+            visited[u] = 1;
+            for (uint32_t v : succs[u]) {
+                if (!visited[v]) self(self, v);
+            }
+            postOrder.push_back(u);
+        };
+        dfs1(dfs1, 0);
+        std::vector<uint32_t> order(postOrder.rbegin(), postOrder.rend());
+        size_t M = order.size();
+        std::vector<int32_t> pos(N, -1);
+        for (size_t i = 0; i < M; ++i) pos[order[i]] = static_cast<int32_t>(i);
+
+        // Build predecessor lists on reachable blocks
+        std::vector<std::vector<uint32_t>> preds(N);
+        for (uint32_t u : order) {
+            for (uint32_t v : succs[u]) {
+                if (pos[v] >= 0) preds[v].push_back(u);
+            }
+        }
+
+        // 3. Compute dominators on reachable blocks (indexed by initial RPO pos 0..M-1)
+        std::vector<std::vector<uint8_t>> dom(M, std::vector<uint8_t>(M, 1));
+        std::fill(dom[0].begin(), dom[0].end(), 0);
+        dom[0][0] = 1;
+        bool domChanged = true;
+        while (domChanged) {
+            domChanged = false;
+            for (size_t p = 1; p < M; ++p) {
+                uint32_t u = order[p];
+                std::vector<uint8_t> nd(M, 1);
+                for (uint32_t pr : preds[u]) {
+                    int32_t pp = pos[pr];
+                    for (size_t k = 0; k < M; ++k) nd[k] = nd[k] & dom[pp][k];
+                }
+                nd[p] = 1;
+                if (nd != dom[p]) {
+                    dom[p] = std::move(nd);
+                    domChanged = true;
+                }
+            }
+        }
+        auto dominates = [&](uint32_t a, uint32_t b) -> bool {
+            return dom[pos[b]][pos[a]] != 0;
+        };
+
+        // 4. Identify back-edges, verify reducibility, and compute natural loops
+        std::unordered_map<uint32_t, std::unordered_set<uint32_t>> loopBodies;
+        for (uint32_t u : order) {
+            for (uint32_t v : succs[u]) {
+                if (pos[v] <= pos[u]) {
+                    if (!dominates(v, u)) return false; // irreducible CFG -> fallback
+                    auto& lbody = loopBodies[v];
+                    lbody.insert(v);
+                    if (u != v && lbody.insert(u).second) {
+                        std::vector<uint32_t> wl = {u};
+                        while (!wl.empty()) {
+                            uint32_t cur = wl.back();
+                            wl.pop_back();
+                            for (uint32_t pr : preds[cur]) {
+                                if (lbody.insert(pr).second) wl.push_back(pr);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Loop-aware RPO so natural loop bodies are contiguous and cold/unreachable
+        //    blocks are placed late (allowing hot paths to fall through).
+        std::vector<uint32_t> loopDepth(N, 0);
+        for (const auto& [hdr, lbody] : loopBodies) {
+            for (uint32_t b : lbody) loopDepth[b]++;
+        }
+        auto isColdBlock = [&](uint32_t b) -> bool {
+            return !blocks[b].insts.empty() && blocks[b].insts.back().op == LlvmOp::Unreachable;
+        };
+
+        std::fill(visited.begin(), visited.end(), 0);
+        postOrder.clear();
+        auto dfs2 = [&](auto& self, uint32_t u) -> void {
+            visited[u] = 1;
+            std::vector<uint32_t> sortedSuccs = succs[u];
+            // Visit lower loop-depth (exits) and cold blocks FIRST so they appear LAST in RPO.
+            std::stable_sort(sortedSuccs.begin(), sortedSuccs.end(), [&](uint32_t a, uint32_t b) {
+                if (loopDepth[a] != loopDepth[b]) return loopDepth[a] < loopDepth[b];
+                bool ca = isColdBlock(a), cb = isColdBlock(b);
+                if (ca != cb) return ca && !cb;
+                return false;
+            });
+            for (uint32_t v : sortedSuccs) {
+                if (!visited[v]) self(self, v);
+            }
+            postOrder.push_back(u);
+        };
+        dfs2(dfs2, 0);
+        order.assign(postOrder.rbegin(), postOrder.rend());
+        M = order.size();
+        pos.assign(N, -1);
+        for (size_t i = 0; i < M; ++i) pos[order[i]] = static_cast<int32_t>(i);
+
+        // Verify back-edges and loop contiguity in final RPO
+        std::vector<int32_t> loopEnd(M, -1);
+        for (const auto& [hdr, lbody] : loopBodies) {
+            int32_t hPos = pos[hdr];
+            int32_t maxPos = hPos;
+            for (uint32_t b : lbody) {
+                if (pos[b] < hPos) return false;
+                if (pos[b] > maxPos) maxPos = pos[b];
+            }
+            for (int32_t p = hPos; p <= maxPos; ++p) {
+                if (!lbody.count(order[p])) return false; // non-contiguous loop -> fallback
+            }
+            loopEnd[hPos] = maxPos;
+        }
+        for (uint32_t u : order) {
+            for (uint32_t v : succs[u]) {
+                if (pos[v] <= pos[u] && loopEnd[pos[v]] < pos[u]) return false;
+            }
+        }
+
+        // 6. Compute forward (block $__blk_<e>) scopes [blockStart[e], e)
+        std::vector<int32_t> blockStart(M, -1);
+        auto requireBlock = [&](int32_t fromPos, int32_t toPos) {
+            if (blockStart[toPos] < 0 || fromPos < blockStart[toPos]) {
+                blockStart[toPos] = fromPos;
+            }
+        };
+
+        std::unordered_set<uint32_t> brTableBlocks;
+        for (size_t p = 0; p < M; ++p) {
+            uint32_t u = order[p];
+            bool isBrTbl = false;
+            if (!blocks[u].insts.empty() && blocks[u].insts.back().op == LlvmOp::Switch) {
+                if (canUseBrTable(ctx, blocks[u], blocks[u].insts.back())) {
+                    isBrTbl = true;
+                    brTableBlocks.insert(u);
+                }
+            }
+            for (uint32_t v : succs[u]) {
+                int32_t vp = pos[v];
+                if (vp > static_cast<int32_t>(p) + 1 || (isBrTbl && vp > static_cast<int32_t>(p))) {
+                    requireBlock(static_cast<int32_t>(p), vp);
+                }
+            }
+        }
+
+        // Widen blockStart to ensure strict proper nesting with loops and other blocks
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (size_t e = 0; e < M; ++e) {
+                if (blockStart[e] < 0) continue;
+                for (size_t h = 0; h < M; ++h) {
+                    if (loopEnd[h] < 0) continue;
+                    if (static_cast<int32_t>(h) < blockStart[e] &&
+                        blockStart[e] <= loopEnd[h] &&
+                        loopEnd[h] < static_cast<int32_t>(e)) {
+                        blockStart[e] = static_cast<int32_t>(h);
+                        changed = true;
+                    }
+                }
+            }
+            for (size_t e1 = 0; e1 < M; ++e1) {
+                if (blockStart[e1] < 0) continue;
+                for (size_t e2 = e1 + 1; e2 < M; ++e2) {
+                    if (blockStart[e2] < 0) continue;
+                    if (blockStart[e1] < blockStart[e2] && blockStart[e2] < static_cast<int32_t>(e1)) {
+                        blockStart[e2] = blockStart[e1];
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        // Final nesting sanity check: no block [s, e) may cross into a loop [h, end]
+        for (size_t e = 0; e < M; ++e) {
+            if (blockStart[e] < 0) continue;
+            for (size_t h = 0; h < M; ++h) {
+                if (loopEnd[h] < 0) continue;
+                if (blockStart[e] < static_cast<int32_t>(h) &&
+                    static_cast<int32_t>(h) < static_cast<int32_t>(e) &&
+                    static_cast<int32_t>(e) <= loopEnd[h]) {
+                    return false;
+                }
+            }
+        }
+
+        // 7. Emit structured WAT in RPO order
+        ctx.structuredCfg = true;
+        ctx.rpoPos = pos;
+        ctx.brTableSwitchBlocks = std::move(brTableBlocks);
+
+        int depth = 2; // 4 spaces base indent inside (func ...)
+        auto indentStr = [&]() { return std::string(static_cast<size_t>(depth * 2), ' '); };
+
+        bool closedLoopAtEnd = false;
+        for (size_t p = 0; p < M; ++p) {
+            // Close any block ending right before p
+            if (blockStart[p] >= 0) {
+                --depth;
+                body << indentStr() << ")\n";
+            }
+
+            // Collect blocks opening at p, sorted by descending end (outermost first)
+            std::vector<size_t> opens;
+            for (size_t e = M; e-- > p + 1;) {
+                if (blockStart[e] == static_cast<int32_t>(p)) opens.push_back(e);
+            }
+
+            if (loopEnd[p] >= 0) {
+                // Blocks ending AFTER this loop wrap outside it
+                for (size_t e : opens) {
+                    if (static_cast<int32_t>(e) > loopEnd[p]) {
+                        body << indentStr() << "(block $__blk_" << e << "\n";
+                        ++depth;
+                    }
+                }
+                body << indentStr() << "(loop $__loop_" << p << "\n";
+                ++depth;
+                // Blocks ending INSIDE this loop open inside it
+                for (size_t e : opens) {
+                    if (static_cast<int32_t>(e) <= loopEnd[p]) {
+                        body << indentStr() << "(block $__blk_" << e << "\n";
+                        ++depth;
+                    }
+                }
+            } else {
+                for (size_t e : opens) {
+                    body << indentStr() << "(block $__blk_" << e << "\n";
+                    ++depth;
+                }
+            }
+
+            uint32_t bi = order[p];
+            ctx.curRpoPos = static_cast<uint32_t>(p);
+            std::string ind = indentStr();
+            body << ind << ";; " << blocks[bi].label << "\n";
+            for (const auto& inst : blocks[bi].insts) {
+                emitInst(ctx, blocks[bi], inst, body, ind);
+            }
+
+            // Close any loops ending at p (innermost first -> descending h)
+            closedLoopAtEnd = false;
+            for (size_t h = p + 1; h-- > 0;) {
+                if (loopEnd[h] == static_cast<int32_t>(p)) {
+                    --depth;
+                    body << indentStr() << ")\n";
+                    if (p == M - 1) closedLoopAtEnd = true;
+                }
+            }
+        }
+
+        // If function returns a value and doesn't end on a top-level return/unreachable,
+        // emit trailing (unreachable) so Wasm/Optrich stack validation passes.
+        bool hasRet = !flattenType(*ctx.fn.retType).empty();
+        if (hasRet) {
+            const auto& lastInsts = blocks[order.back()].insts;
+            bool endsWithTerm = !lastInsts.empty() &&
+                (lastInsts.back().op == LlvmOp::Ret || lastInsts.back().op == LlvmOp::Unreachable);
+            if (!endsWithTerm || closedLoopAtEnd) {
+                body << "    (unreachable)\n";
+            }
+        }
+        return true;
     }
 
     std::string compileFunction(const LlvmFunction& fn) {
@@ -1670,14 +2357,29 @@ private:
             }
         }
 
-        // 3. Pre-allocate locals for all SSA results and pack static entry-block allocas
+        // 3. Pre-allocate locals for all SSA results, pack static entry-block allocas,
+        //    and run SSA use-count analysis for safe single-use inlining & DCE.
+        auto recordUse = [&](const LlvmValue& v, uint32_t bi, bool isPhi) {
+            if (!v.isLocal) return;
+            ctx.useCount[v.localName]++;
+            if (isPhi) ctx.phiUseCount[v.localName]++;
+            auto it = ctx.singleUseBlock.find(v.localName);
+            if (it == ctx.singleUseBlock.end()) {
+                ctx.singleUseBlock[v.localName] = static_cast<int32_t>(bi);
+            } else if (it->second != static_cast<int32_t>(bi)) {
+                it->second = -2;
+            }
+        };
         for (size_t bi = 0; bi < fn.blocks.size(); ++bi) {
             for (const auto& inst : fn.blocks[bi].insts) {
                 if (!inst.result.empty() && inst.resultType &&
                     inst.resultType->kind != LlvmType::Kind::Void) {
                     auto slots = flattenType(*inst.resultType);
                     if (!slots.empty()) {
-                        ctx.ensureValueLocals(inst.result, slots, false);
+                        auto names = ctx.ensureValueLocals(inst.result, slots, false);
+                        if (inst.op == LlvmOp::Phi) {
+                            for (const auto& nm : names) ctx.phiWatLocals.insert(nm);
+                        }
                     }
                 }
                 if (inst.op == LlvmOp::Alloca && bi == 0 && inst.operands.empty()) {
@@ -1687,6 +2389,16 @@ private:
                     ctx.frameSize = (ctx.frameSize + al - 1) & ~(al - 1);
                     ctx.allocaOffsets[inst.result] = ctx.frameSize;
                     ctx.frameSize += (sz == 0 ? 1 : sz);
+                }
+                for (const auto& op : inst.operands) recordUse(op, static_cast<uint32_t>(bi), false);
+                if (inst.op == LlvmOp::Call) {
+                    recordUse(inst.callee, static_cast<uint32_t>(bi), false);
+                    for (const auto& a : inst.callArgs) recordUse(a, static_cast<uint32_t>(bi), false);
+                }
+                if (inst.op == LlvmOp::Phi) {
+                    for (const auto& [pv, plbl] : inst.phiIncoming) {
+                        recordUse(pv, static_cast<uint32_t>(bi), true);
+                    }
                 }
             }
         }
@@ -1711,8 +2423,8 @@ private:
                     emitInst(ctx, fn.blocks[0], inst, body, "    ");
                 }
             }
-        } else {
-            // Stage A universal CFG dispatcher
+        } else if (!tryEmitStructuredCfg(ctx, body)) {
+            // Irreducible CFG fallback: universal $__dispatch state machine
             size_t n = fn.blocks.size();
             body << "    (loop $__dispatch\n";
             for (size_t i = n; i-- > 0;) {
@@ -1732,7 +2444,8 @@ private:
             body << "    (unreachable)\n";
         }
 
-        // 5. Assemble function header + locals + body
+        // 5. Assemble function header + used locals + body
+        std::string bodyStr = body.str();
         std::ostringstream out;
         out << "  (func " << watFuncId(fn.name);
         if (!fn.isInternal) {
@@ -1749,9 +2462,12 @@ private:
         }
         out << "\n";
         for (const auto& [lname, ltype] : ctx.localDecls) {
-            out << "    (local " << lname << " " << ltype << ")\n";
+            if (bodyStr.find(" " + lname + ")") != std::string::npos ||
+                bodyStr.find(" " + lname + " ") != std::string::npos) {
+                out << "    (local " << lname << " " << ltype << ")\n";
+            }
         }
-        out << body.str();
+        out << bodyStr;
         out << "  )\n";
         return out.str();
     }
