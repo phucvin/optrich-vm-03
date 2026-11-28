@@ -4,10 +4,10 @@ target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i6
 target triple = "aarch64-unknown-linux-gnu"
 
 @alloc_e49a8dce3195009b64f9549143de050b = private unnamed_addr constant [6 x i8] c"before", align 1, !guid !0
-@alloc_fb681ad8228c3f7ebbf1c03e060f49b7 = private unnamed_addr constant [8 x i8] c"main.rs\00", align 1, !guid !1
-@alloc_784a84b4ee4d4918d625462cdba13e22 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\00!\00\00\00" }>, align 8, !guid !2
-@alloc_a02e63e93409e24e7eeaf1308d89d182 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\00*\00\00\00" }>, align 8, !guid !3
-@alloc_72b6d9020dfd1609d9efbf3d524dc637 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\11\00\00\003\00\00\00" }>, align 8, !guid !4
+@alloc_4aaf236902d14f1efabd7c2d2806e150 = private unnamed_addr constant [53 x i8] c"examples/llvm_rust/14_cross_module_graph_bfs/main.rs\00", align 1, !guid !1
+@alloc_8b46a58aa4a10e3f8860a004a912baa3 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_4aaf236902d14f1efabd7c2d2806e150, [16 x i8] c"4\00\00\00\00\00\00\00\11\00\00\00!\00\00\00" }>, align 8, !guid !2
+@alloc_57fa14fd567d01b416326ea3eb9231c0 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_4aaf236902d14f1efabd7c2d2806e150, [16 x i8] c"4\00\00\00\00\00\00\00\11\00\00\00*\00\00\00" }>, align 8, !guid !3
+@alloc_fbc338fc00b8183188c5d6de906762c8 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_4aaf236902d14f1efabd7c2d2806e150, [16 x i8] c"4\00\00\00\00\00\00\00\11\00\00\003\00\00\00" }>, align 8, !guid !4
 @alloc_73b34e28f213f5543525aef6a15ecdee = private unnamed_addr constant [6 x i8] c"dist_0", align 1, !guid !5
 @alloc_f3ab07307ced6dbf79d2b9916da9f84e = private unnamed_addr constant [6 x i8] c"dist_3", align 1, !guid !6
 @alloc_c76f16b34ea37ac53b9c80cde0856390 = private unnamed_addr constant [6 x i8] c"dist_4", align 1, !guid !7
@@ -39,7 +39,7 @@ bb5:                                              ; preds = %start
 
 panic:                                            ; preds = %start
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_784a84b4ee4d4918d625462cdba13e22) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_8b46a58aa4a10e3f8860a004a912baa3) #7
   unreachable
 
 bb6:                                              ; preds = %bb5
@@ -48,7 +48,7 @@ bb6:                                              ; preds = %bb5
 
 panic1:                                           ; preds = %bb5
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 3, i64 noundef %_23, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a02e63e93409e24e7eeaf1308d89d182) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 3, i64 noundef %_23, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_57fa14fd567d01b416326ea3eb9231c0) #7
   unreachable
 
 bb7:                                              ; preds = %bb6
@@ -83,7 +83,7 @@ _RINvNtCscp9wYLKclqE_4core3ptr9drop_glueINtNtCseXacos5ZgoL_5alloc3vec3VeclEECsl8
 
 panic2:                                           ; preds = %bb6
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 4, i64 noundef 4, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_72b6d9020dfd1609d9efbf3d524dc637) #7
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 4, i64 noundef 4, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_fbc338fc00b8183188c5d6de906762c8) #7
   unreachable
 }
 
@@ -131,10 +131,10 @@ attributes #7 = { noreturn nounwind }
 !llvm.ident = !{!12}
 
 !0 = !{i64 4061363896469548428}
-!1 = !{i64 4189492799704499016}
-!2 = !{i64 1665382382777977007}
-!3 = !{i64 -1738885300670785003}
-!4 = !{i64 -3398673552291195851}
+!1 = !{i64 -6925206019199403894}
+!2 = !{i64 1971950222376098990}
+!3 = !{i64 1519212717896959900}
+!4 = !{i64 -151931510677577954}
 !5 = !{i64 -9047218437680179648}
 !6 = !{i64 8852629262857375572}
 !7 = !{i64 -1995904065176813086}

@@ -1,5 +1,5 @@
-; ModuleID = 'parser.c'
-source_filename = "parser.c"
+; ModuleID = 'examples/llvm_multilang/04_log_analytics_stress/parser.c'
+source_filename = "examples/llvm_multilang/04_log_analytics_stress/parser.c"
 target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
 target triple = "wasm64-unknown-unknown"
 

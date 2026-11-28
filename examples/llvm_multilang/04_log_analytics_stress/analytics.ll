@@ -3,8 +3,8 @@ source_filename = "analytics.20aee5a748892232-cgu.0"
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "aarch64-unknown-linux-gnu"
 
-@alloc_166eb291133338869fb82beeb13ef161 = private unnamed_addr constant [13 x i8] c"analytics.rs\00", align 1, !guid !0
-@alloc_d5b7be168a382993a0118a5d70ff3c14 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_166eb291133338869fb82beeb13ef161, [16 x i8] c"\0C\00\00\00\00\00\00\00I\00\00\00\12\00\00\00" }>, align 8, !guid !1
+@alloc_dc0abd0ae268541ab80c7e8d938104eb = private unnamed_addr constant [61 x i8] c"examples/llvm_multilang/04_log_analytics_stress/analytics.rs\00", align 1, !guid !0
+@alloc_ffa2dc4f3be7c2f17eb861f2981eb3da = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_dc0abd0ae268541ab80c7e8d938104eb, [16 x i8] c"<\00\00\00\00\00\00\00I\00\00\00\12\00\00\00" }>, align 8, !guid !1
 
 ; core::slice::sort::unstable::ipnsort::<u32, <u32 as core::cmp::PartialOrd>::lt>
 ; Function Attrs: noinline nounwind uwtable
@@ -1305,7 +1305,7 @@ bb30:                                             ; preds = %bb11
 
 panic:                                            ; preds = %bb11
 ; call core::panicking::panic_bounds_check
-  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %spec.select9, i64 noundef %_8274, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d5b7be168a382993a0118a5d70ff3c14) #21
+  call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %spec.select9, i64 noundef %_8274, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_ffa2dc4f3be7c2f17eb861f2981eb3da) #21
   unreachable
 
 bb15:                                             ; preds = %bb19, %bb23, %bb30
@@ -1438,8 +1438,8 @@ attributes #21 = { noreturn nounwind }
 !llvm.module.flags = !{!2, !3, !4}
 !llvm.ident = !{!5}
 
-!0 = !{i64 -3620203112868892327}
-!1 = !{i64 -1803282300527126151}
+!0 = !{i64 -1547681618878165871}
+!1 = !{i64 -2155968283202895073}
 !2 = !{i32 8, !"PIC Level", i32 2}
 !3 = !{i32 7, !"uwtable", i32 2}
 !4 = !{i32 7, !"frame-pointer", i32 1}

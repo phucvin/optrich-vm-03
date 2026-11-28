@@ -3,8 +3,8 @@ source_filename = "04_enums_niches_and_ptrtoint.b893b9485890e22b-cgu.0"
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "aarch64-unknown-linux-gnu"
 
-@alloc_7e2ed196f3971d1bca87e55f993ccc00 = private unnamed_addr constant [32 x i8] c"04_enums_niches_and_ptrtoint.rs\00", align 1, !guid !0
-@alloc_7bbda9f4af0343b6db6e8ca30dc3729e = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_7e2ed196f3971d1bca87e55f993ccc00, [16 x i8] c"\1F\00\00\00\00\00\00\00$\00\00\00&\00\00\00" }>, align 8, !guid !1
+@alloc_861a4644224d38473dffb2b66d8b6c62 = private unnamed_addr constant [51 x i8] c"examples/llvm_rust/04_enums_niches_and_ptrtoint.rs\00", align 1, !guid !0
+@alloc_6fc1678161ea951c50783c6757b8965c = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_861a4644224d38473dffb2b66d8b6c62, [16 x i8] c"2\00\00\00\00\00\00\00$\00\00\00&\00\00\00" }>, align 8, !guid !1
 @alloc_125af81ac88d8b2d4254bab0c6fa4f63 = private unnamed_addr constant [3 x i8] c"tag", align 1, !guid !2
 @alloc_e6d9f61038fd23990e7d2c096d49ff53 = private unnamed_addr constant [6 x i8] c"ptr_eq", align 1, !guid !3
 @alloc_560378e2fec5a3cd7b956944922e95fe = private unnamed_addr constant [4 x i8] c"some", align 1, !guid !4
@@ -39,7 +39,7 @@ bb3:                                              ; preds = %bb2
 
 panic:                                            ; preds = %bb2
 ; call core::panicking::panic_const::panic_const_div_overflow
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_7bbda9f4af0343b6db6e8ca30dc3729e) #9
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_6fc1678161ea951c50783c6757b8965c) #9
   unreachable
 }
 
@@ -170,8 +170,8 @@ attributes #10 = { nounwind }
 !llvm.module.flags = !{!9, !10, !11}
 !llvm.ident = !{!12}
 
-!0 = !{i64 -5240650050255083387}
-!1 = !{i64 -8482719385435018367}
+!0 = !{i64 -6117009739540152496}
+!1 = !{i64 -8125742956957674118}
 !2 = !{i64 3017329714513178002}
 !3 = !{i64 6564997704506312878}
 !4 = !{i64 5122485909199155540}

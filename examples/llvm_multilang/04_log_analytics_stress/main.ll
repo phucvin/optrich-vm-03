@@ -3,8 +3,8 @@ source_filename = "main.f63b1c95de48ad7d-cgu.0"
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "aarch64-unknown-linux-gnu"
 
-@alloc_fb681ad8228c3f7ebbf1c03e060f49b7 = private unnamed_addr constant [8 x i8] c"main.rs\00", align 1, !guid !0
-@alloc_0b406fa65762cfa180c15ccd6687c4b0 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00+\00\00\00\08\00\00\00" }>, align 8, !guid !1
+@alloc_9212fdc9c45166c555fd99d5c23bb9cf = private unnamed_addr constant [56 x i8] c"examples/llvm_multilang/04_log_analytics_stress/main.rs\00", align 1, !guid !0
+@alloc_d2dc21d58d063f430c7eb0a52d1da8d8 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9212fdc9c45166c555fd99d5c23bb9cf, [16 x i8] c"7\00\00\00\00\00\00\00+\00\00\00\08\00\00\00" }>, align 8, !guid !1
 @alloc_fbd5f466f3b72a24d0a86ca01e023c2e = private unnamed_addr constant [11 x i8] c"/api/orders", align 1, !guid !2
 @alloc_d235e0837bf0759885c30b47a093a96e = private unnamed_addr constant [10 x i8] c"/api/users", align 1, !guid !3
 @alloc_814761d592efe6cd6e7dbb2445f71aa4 = private unnamed_addr constant [7 x i8] c"/health", align 1, !guid !4
@@ -13,15 +13,15 @@ target triple = "aarch64-unknown-linux-gnu"
 @alloc_49c0c528887d905dc13ae137afb93cfd = private unnamed_addr constant [5 x i8] c" lat=", align 1, !guid !7
 @alloc_dd74528de36711d169e0d8d7053d1e6f = private unnamed_addr constant [7 x i8] c" bytes=", align 1, !guid !8
 @alloc_648ee9fe551ae1d82b1814bff7e745bc = private unnamed_addr constant [6 x i8] c" path=", align 1, !guid !9
-@alloc_f99026c52b5cfffb7f736ca4299b0071 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00^\00\00\00\0C\00\00\00" }>, align 8, !guid !10
-@alloc_a81aafebdde06f0888318fc1454c8dd1 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\003\00\00\00\09\00\00\00" }>, align 8, !guid !11
-@alloc_765aaea322d577a132ba75b5abf62f48 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00>\00\00\00\09\00\00\00" }>, align 8, !guid !12
+@alloc_74f0a82645a212d5028a462218079bb2 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9212fdc9c45166c555fd99d5c23bb9cf, [16 x i8] c"7\00\00\00\00\00\00\00^\00\00\00\0C\00\00\00" }>, align 8, !guid !10
+@alloc_4b2df6548f8c47a3a88cebb788257495 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9212fdc9c45166c555fd99d5c23bb9cf, [16 x i8] c"7\00\00\00\00\00\00\003\00\00\00\09\00\00\00" }>, align 8, !guid !11
+@alloc_ee9122ff8a7b64ec39bdd1ffb845bd1e = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9212fdc9c45166c555fd99d5c23bb9cf, [16 x i8] c"7\00\00\00\00\00\00\00>\00\00\00\09\00\00\00" }>, align 8, !guid !12
 @alloc_a8a43196faa262f01ac6eb491055d52b = private unnamed_addr constant [10 x i8] c"mem.before", align 1, !guid !13
 @alloc_2f0c92d9daf61d8be1598211ce893f3d = private unnamed_addr constant [7 x i8] c"raw.len", align 1, !guid !14
 @alloc_5d4ea2cf94c0186132bcb9a86707893d = private unnamed_addr constant [8 x i8] c"comp.len", align 1, !guid !15
 @alloc_ae554f7cddd597d78c31b1406945ed50 = private unnamed_addr constant [12 x i8] c"roundtrip.ok", align 1, !guid !16
 @alloc_e67fd6e12aa00088ec4504b69243dea9 = private unnamed_addr constant [10 x i8] c"decomp.buf", align 1, !guid !17
-@alloc_365750d0c703da06241f4c6a9dae12ed = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\8F\00\00\00'\00\00\00" }>, align 8, !guid !18
+@alloc_910e929454a624e5df0421f25cd82f6b = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9212fdc9c45166c555fd99d5c23bb9cf, [16 x i8] c"7\00\00\00\00\00\00\00\8F\00\00\00'\00\00\00" }>, align 8, !guid !18
 @alloc_17daab066942400d1f314429db60f5ea = private unnamed_addr constant [9 x i8] c"rec0.path", align 1, !guid !19
 @alloc_4a5433c92e29a2af2b9af53b2e72ea10 = private unnamed_addr constant [13 x i8] c"summary.total", align 1, !guid !20
 @alloc_6c9f4d33b96191ea7b6dfa3dccdac6a4 = private unnamed_addr constant [11 x i8] c"summary.api", align 1, !guid !21
@@ -66,7 +66,7 @@ bb2:                                              ; preds = %bb1
 
 panic:                                            ; preds = %bb1
 ; call core::panicking::panic_bounds_check
-  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %_7, i64 noundef %buf.1, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a81aafebdde06f0888318fc1454c8dd1) #12
+  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %_7, i64 noundef %buf.1, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_4b2df6548f8c47a3a88cebb788257495) #12
   unreachable
 
 bb13:                                             ; preds = %bb11, %bb2
@@ -98,7 +98,7 @@ bb11:                                             ; preds = %bb10
 
 panic2:                                           ; preds = %bb10
 ; call core::panicking::panic_bounds_check
-  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %umax, i64 noundef %buf.1, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_765aaea322d577a132ba75b5abf62f48) #12
+  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %umax, i64 noundef %buf.1, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_ee9122ff8a7b64ec39bdd1ffb845bd1e) #12
   unreachable
 
 bb5.1:                                            ; preds = %bb5.preheader
@@ -289,7 +289,7 @@ bb15.i:                                           ; preds = %bb17.i, %bb15.prehe
 
 bb3.i.i:                                          ; preds = %bb15.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %storemerge88.i, i64 noundef %end.i.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !52
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %storemerge88.i, i64 noundef %end.i.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !52
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit.i:      ; preds = %bb15.i
@@ -312,7 +312,7 @@ _RNvCsl8Gf1O6snxx_4main11write_bytes.exit.i:      ; preds = %bb15.i
 
 bb3.i10.i:                                        ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i4.i, i64 noundef %end.i5.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !67
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i4.i, i64 noundef %end.i5.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !67
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit11.i:    ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit.i
@@ -333,7 +333,7 @@ _RNvCsl8Gf1O6snxx_4main11write_bytes.exit11.i:    ; preds = %_RNvCsl8Gf1O6snxx_4
 
 bb3.i18.i:                                        ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit11.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i12.i, i64 noundef %end.i13.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !81
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i12.i, i64 noundef %end.i13.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !81
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit19.i:    ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit11.i
@@ -354,7 +354,7 @@ _RNvCsl8Gf1O6snxx_4main11write_bytes.exit19.i:    ; preds = %_RNvCsl8Gf1O6snxx_4
 
 bb3.i26.i:                                        ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit19.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i20.i, i64 noundef %end.i21.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !95
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i20.i, i64 noundef %end.i21.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !95
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit27.i:    ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit19.i
@@ -375,7 +375,7 @@ _RNvCsl8Gf1O6snxx_4main11write_bytes.exit27.i:    ; preds = %_RNvCsl8Gf1O6snxx_4
 
 bb3.i34.i:                                        ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit27.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i28.i, i64 noundef %end.i29.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !109
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %_5.i28.i, i64 noundef %end.i29.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !109
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit35.i:    ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit27.i
@@ -391,7 +391,7 @@ _RNvCsl8Gf1O6snxx_4main11write_bytes.exit35.i:    ; preds = %_RNvCsl8Gf1O6snxx_4
 
 bb3.i42.i:                                        ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit35.i
 ; call core::slice::index::slice_index_fail
-  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %end.i29.i, i64 noundef %end.i37.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_0b406fa65762cfa180c15ccd6687c4b0) #12, !noalias !120
+  tail call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef %end.i29.i, i64 noundef %end.i37.i, i64 noundef range(i64 0, -9223372036854775808) %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_d2dc21d58d063f430c7eb0a52d1da8d8) #12, !noalias !120
   unreachable
 
 _RNvCsl8Gf1O6snxx_4main11write_bytes.exit43.i:    ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit35.i
@@ -410,7 +410,7 @@ bb17.i:                                           ; preds = %_RNvCsl8Gf1O6snxx_4
 
 panic2.i:                                         ; preds = %_RNvCsl8Gf1O6snxx_4main11write_bytes.exit43.i
 ; call core::panicking::panic_bounds_check
-  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %end.i37.i, i64 noundef %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_f99026c52b5cfffb7f736ca4299b0071) #12, !noalias !35
+  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef %end.i37.i, i64 noundef %_9.i, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_74f0a82645a212d5028a462218079bb2) #12, !noalias !35
   unreachable
 
 bb3.i.i1:                                         ; preds = %bb17.i, %_RINvXs1_NtNtCseXacos5ZgoL_5alloc3vec14spec_from_elemhNtB6_12SpecFromElem9from_elemNtNtBa_5alloc6GlobalECsl8Gf1O6snxx_4main.exit.thread.i
@@ -551,7 +551,7 @@ panic.critedge:                                   ; preds = %_RINvXs1_NtNtCseXac
   %n_parsed.c = tail call noundef i64 @parse_logs(ptr noundef nonnull %27, i64 noundef %decomp_len, ptr noundef nonnull inttoptr (i64 8 to ptr), i64 noundef %_10.i) #13
   tail call void @trace_handle(ptr noundef nonnull @alloc_e67fd6e12aa00088ec4504b69243dea9, i64 noundef 10, ptr noundef nonnull %27) #13
 ; call core::panicking::panic_bounds_check
-  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_365750d0c703da06241f4c6a9dae12ed) #12
+  tail call void @_RNvNtCscp9wYLKclqE_4core9panicking18panic_bounds_check(i64 noundef 0, i64 noundef 0, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_910e929454a624e5df0421f25cd82f6b) #12
   unreachable
 }
 
@@ -648,8 +648,8 @@ attributes #13 = { nounwind }
 !llvm.module.flags = !{!27, !28, !29}
 !llvm.ident = !{!30}
 
-!0 = !{i64 4189492799704499016}
-!1 = !{i64 -7954080468403430780}
+!0 = !{i64 -2799467138641907856}
+!1 = !{i64 -3965128772935905952}
 !2 = !{i64 8661337322028436485}
 !3 = !{i64 1814517300645673962}
 !4 = !{i64 5524693528370698177}
@@ -658,15 +658,15 @@ attributes #13 = { nounwind }
 !7 = !{i64 -7505947047486445843}
 !8 = !{i64 775591440072560633}
 !9 = !{i64 -7011023725178870133}
-!10 = !{i64 6766469705800718190}
-!11 = !{i64 -3810112238894363744}
-!12 = !{i64 -5625151778376612239}
+!10 = !{i64 7546455929137069838}
+!11 = !{i64 4223774388792979542}
+!12 = !{i64 9048964532763677456}
 !13 = !{i64 4159111297984090041}
 !14 = !{i64 121735716734990135}
 !15 = !{i64 -7007736351885339508}
 !16 = !{i64 5771618191739711236}
 !17 = !{i64 -8275922590410231015}
-!18 = !{i64 -146005117008599799}
+!18 = !{i64 -8751519143410136491}
 !19 = !{i64 -7737142590077119666}
 !20 = !{i64 -4335647856978920915}
 !21 = !{i64 4650843328702311513}

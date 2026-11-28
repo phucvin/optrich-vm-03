@@ -8,7 +8,7 @@ CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
-.PHONY: all llvm2wat test test-phase1 test-phase2 test-phase3 test-llvm-rust test-llvm2wat regen-wat examples bench bench-llvm2wat test-asan clean
+.PHONY: all llvm2wat test test-phase1 test-phase2 test-phase3 test-llvm-rust test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat test-asan clean
 
 all: $(BUILD_DIR)/optrich $(BUILD_DIR)/llvm2wat
 
@@ -61,6 +61,9 @@ test-llvm-rust: $(BUILD_DIR)/test_llvm_rust_golden
 
 test-llvm2wat: $(BUILD_DIR)/test_llvm2wat
 	./$(BUILD_DIR)/test_llvm2wat
+
+regen-ll:
+	bash scripts/regen_ll.sh
 
 regen-wat: $(BUILD_DIR)/test_llvm2wat
 	./$(BUILD_DIR)/test_llvm2wat --regen

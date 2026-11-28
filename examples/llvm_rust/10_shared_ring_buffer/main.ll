@@ -9,9 +9,9 @@ target triple = "aarch64-unknown-linux-gnu"
 @alloc_70028b330e13b7e9eab46c5dc0aa7bbd = private unnamed_addr constant [4 x i8] c"msg2", align 1, !guid !3
 @alloc_ec25e53efb4aaa414a3b48068ceef085 = private unnamed_addr constant [13 x i8] c"total_written", align 1, !guid !4
 @alloc_decea407de3debb676303f6cb9bf4ebf = private unnamed_addr constant [9 x i8] c"remaining", align 1, !guid !5
-@alloc_fb681ad8228c3f7ebbf1c03e060f49b7 = private unnamed_addr constant [8 x i8] c"main.rs\00", align 1, !guid !6
-@alloc_ed66c943e2f7361510c4689430321bd8 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\17\00\00\00\1D\00\00\00" }>, align 8, !guid !7
-@alloc_112300d979a8aafcaed4a687b73927d0 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_fb681ad8228c3f7ebbf1c03e060f49b7, [16 x i8] c"\07\00\00\00\00\00\00\00\13\00\00\00\1D\00\00\00" }>, align 8, !guid !8
+@alloc_8abeb8acaca9c7bdf4da675679bb5682 = private unnamed_addr constant [49 x i8] c"examples/llvm_rust/10_shared_ring_buffer/main.rs\00", align 1, !guid !6
+@alloc_bd025b58d98869eec7195b1d59817194 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_8abeb8acaca9c7bdf4da675679bb5682, [16 x i8] c"0\00\00\00\00\00\00\00\17\00\00\00\1D\00\00\00" }>, align 8, !guid !7
+@alloc_26904a5a50f32530f42cf978f4fc4eef = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_8abeb8acaca9c7bdf4da675679bb5682, [16 x i8] c"0\00\00\00\00\00\00\00\13\00\00\00\1D\00\00\00" }>, align 8, !guid !8
 
 ; Function Attrs: nounwind uwtable
 define noundef range(i32 0, 17) i32 @main() unnamed_addr #0 !guid !13 {
@@ -32,7 +32,7 @@ start:
 
 bb9:                                              ; preds = %start
 ; call core::slice::index::slice_index_fail
-  call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef 0, i64 noundef %r1, i64 noundef 8, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_112300d979a8aafcaed4a687b73927d0) #7
+  call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef 0, i64 noundef %r1, i64 noundef 8, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_26904a5a50f32530f42cf978f4fc4eef) #7
   unreachable
 
 bb8:                                              ; preds = %start
@@ -46,7 +46,7 @@ bb8:                                              ; preds = %start
 
 bb14:                                             ; preds = %bb8
 ; call core::slice::index::slice_index_fail
-  call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef 0, i64 noundef %r2, i64 noundef 8, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_ed66c943e2f7361510c4689430321bd8) #7
+  call void @_RNvNtNtCscp9wYLKclqE_4core5slice5index16slice_index_fail(i64 noundef 0, i64 noundef %r2, i64 noundef 8, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_bd025b58d98869eec7195b1d59817194) #7
   unreachable
 
 bb13:                                             ; preds = %bb8
@@ -139,9 +139,9 @@ attributes #7 = { noreturn nounwind }
 !3 = !{i64 3894007855371101921}
 !4 = !{i64 80141160016957487}
 !5 = !{i64 714546993560553924}
-!6 = !{i64 4189492799704499016}
-!7 = !{i64 2767851331406075296}
-!8 = !{i64 -2015552703012060987}
+!6 = !{i64 -1966421159997340709}
+!7 = !{i64 5854730536047271318}
+!8 = !{i64 7885063234081485515}
 !9 = !{i32 8, !"PIC Level", i32 2}
 !10 = !{i32 7, !"uwtable", i32 2}
 !11 = !{i32 7, !"frame-pointer", i32 1}
