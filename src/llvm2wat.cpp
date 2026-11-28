@@ -219,7 +219,8 @@ bool isPanicHelper(std::string_view name) {
            name.find("panic_on_ord_violation") != std::string_view::npos ||
            name.find("panic_already_borrowed") != std::string_view::npos ||
            name.find("panic_already_mutably_borrowed") != std::string_view::npos ||
-           name.find("13assert_failed") != std::string_view::npos;
+           name.find("13assert_failed") != std::string_view::npos ||
+           name.find("13unwrap_failed") != std::string_view::npos;
 }
 
 bool isIgnoredDecl(std::string_view name) {

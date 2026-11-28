@@ -1,568 +1,528 @@
 (module
-  (type $__sig_0 (func (param handle i32)))
-  (type $__sig_1 (func (param handle i32) (result i32)))
+  (type $__sig_0 (func (param handle i32) (result i32)))
+  (type $__sig_1 (func (param handle i32)))
   (data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER "\00\00\00\00\00\00\00\00")
+  (func $fn__RNvCs9fI7AFi5XNT_7signals10track_node (export "_RNvCs9fI7AFi5XNT_7signals10track_node") (param $v_node_0 handle) (param $v_node_1 i32)
+    (call $fn__RNvCs9fI7AFi5XNT_7signals17record_dependency (local.get $v_node_0) (local.get $v_node_1))
+    (return)
+  )
+  (func $fn__RNvCs9fI7AFi5XNT_7signals11notify_node (export "_RNvCs9fI7AFi5XNT_7signals11notify_node") (param $v_node_0 handle) (param $v_node_1 i32)
+    (local $v__16_0 handle)
+    (local $v__16_1 i32)
+    (local $v__21 i64)
+    (local $v_1_1 i32)
+    (local $v_2 i32)
+    (local $v__9 i64)
+    (local $v__5.i.i.pre_0 handle)
+    (local $v__5.i.i.pre_1 i32)
+    (local $v__7.sroa.0.04.i.i i64)
+    (local $v__8.i.i_1 i32)
+    (local $v_6 i64)
+    (local $v__5.i.i.i.i_0 handle)
+    (local $v__5.i.i.i.i_1 i32)
+    (local $v__7.i.i.i.i i64)
+    (local $v__6.i.i.i.i i64)
+    (local $v__9.i.i.i.i i64)
+    (local $v_i.sroa.0.011 i64)
+    (local $v_eff_1 i32)
+    (local $v__37_0 handle)
+    (local $v__37_1 i32)
+    (local $v__43 i64)
+    (local $v_10 i32)
+    (local $v_11 i64)
+    (local $__frame handle)
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
+    (block $__blk_14
+      ;; start
+      (local.set $v__16_0 (mem.read_handle (local.get $v_node_0) (i32.add (local.get $v_node_1) (i32.const 4))))
+      (local.set $v__16_1 (mem.read_i32 (local.get $v_node_0) (local.get $v_node_1)))
+      (local.set $v__21 (mem.read_i64 (local.get $v__16_0) (i32.add (local.get $v__16_1) (i32.const 16))))
+      (br_if $__blk_14 (i32.eqz (i64.eqz (local.get $v__21))))
+      (block $__blk_11
+        ;; bb13
+        (local.set $v_1_1 (i32.add (local.get $v__16_1) (i32.const 88)))
+        (local.set $v_2 (mem.read_i32 (local.get $v__16_0) (local.get $v_1_1)))
+        (mem.write_i32 (local.get $v__16_0) (local.get $v_1_1) (i32.add (local.get $v_2) (i32.const 1)))
+        (mem.write_i64 (local.get $__frame) (i32.const 0) (i64.const 0))
+        (mem.write_i32 (local.get $__frame) (i32.const 8) (i32.const 8))
+        (mem.write_handle (local.get $__frame) (i32.const 12) (handle.from_i32 (i32.const 0)))
+        (mem.write_i64 (local.get $__frame) (i32.const 16) (i64.const 0))
+        (call $fn__RNvCs9fI7AFi5XNT_7signals15propagate_dirty (local.get $v_node_0) (local.get $v_node_1) (i32.const 1) (local.get $__frame) (i32.const 0))
+        (local.set $v__9 (mem.read_i64 (local.get $__frame) (i32.const 16)))
+        (local.set $v__5.i.i.pre_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
+        (local.set $v__5.i.i.pre_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
+        (if (i64.eqz (local.get $v__9))
+          (then
+            (br $__blk_11)
+          )
+          (else
+            (local.set $v_i.sroa.0.011 (i64.const 0))
+          ))
+        (block $__blk_10
+          (loop $__loop_2
+            ;; bb14
+            (local.set $v_eff_1 (i32.add (local.get $v__5.i.i.pre_1) (i32.mul (i32.wrap_i64 (local.get $v_i.sroa.0.011)) (i32.const 8))))
+            (local.set $v__37_0 (mem.read_handle (local.get $v__5.i.i.pre_0) (i32.add (local.get $v_eff_1) (i32.const 4))))
+            (local.set $v__37_1 (mem.read_i32 (local.get $v__5.i.i.pre_0) (local.get $v_eff_1)))
+            (local.set $v__43 (mem.read_i64 (local.get $v__37_0) (i32.add (local.get $v__37_1) (i32.const 16))))
+            (br_if $__blk_10 (i32.eqz (i64.lt_u (local.get $v__43) (i64.const 9223372036854775807))))
+            (block $__blk_5
+              ;; bb15
+              (local.set $v_10 (mem.read_u8 (local.get $v__37_0) (i32.add (local.get $v__37_1) (i32.const 97))))
+              (br_if $__blk_5 (i32.eqz (i32.and (local.get $v_10) (i32.const 255))))
+              ;; bb5
+              (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $v__5.i.i.pre_0) (local.get $v_eff_1))
+            )
+            ;; bb9
+            (local.set $v_11 (i64.add (local.get $v_i.sroa.0.011) (i64.const 1)))
+            (if (i32.eqz (i64.eq (local.get $v_11) (local.get $v__9))) (then
+              (local.set $v_i.sroa.0.011 (local.get $v_11))
+              (br $__loop_2)
+            ))
+          )
+          ;; bb2.i.i.preheader
+          (local.set $v__7.sroa.0.04.i.i (i64.const 0))
+          (loop $__loop_7
+            (block $__blk_9
+              ;; bb2.i.i
+              (local.set $v__8.i.i_1 (i32.add (local.get $v__5.i.i.pre_1) (i32.mul (i32.wrap_i64 (local.get $v__7.sroa.0.04.i.i)) (i32.const 8))))
+              (local.set $v_6 (i64.add (local.get $v__7.sroa.0.04.i.i) (i64.const 1)))
+              (local.set $v__5.i.i.i.i_0 (mem.read_handle (local.get $v__5.i.i.pre_0) (i32.add (local.get $v__8.i.i_1) (i32.const 4))))
+              (local.set $v__5.i.i.i.i_1 (mem.read_i32 (local.get $v__5.i.i.pre_0) (local.get $v__8.i.i_1)))
+              (local.set $v__7.i.i.i.i (mem.read_i64 (local.get $v__5.i.i.i.i_0) (local.get $v__5.i.i.i.i_1)))
+              (local.set $v__6.i.i.i.i (i64.add (local.get $v__7.i.i.i.i) (i64.const -1)))
+              (mem.write_i64 (local.get $v__5.i.i.i.i_0) (local.get $v__5.i.i.i.i_1) (local.get $v__6.i.i.i.i))
+              (br_if $__blk_9 (i32.eqz (i64.eqz (local.get $v__6.i.i.i.i))))
+              ;; bb1.i.i.i.i
+              (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__5.i.i.pre_0) (local.get $v__8.i.i_1))
+            )
+            ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit.i.i
+            (if (i64.eq (local.get $v__9) (local.get $v_6))
+              (then
+                (br $__blk_11)
+              )
+              (else
+                (local.set $v__7.sroa.0.04.i.i (local.get $v_6))
+                (br $__loop_7)
+              ))
+          )
+        )
+        ;; bb16
+        (unreachable)
+        (unreachable)
+      )
+      (block $__blk_13
+        ;; _RNvXsq_NtCsk3r1bwIROfw_5alloc3vecINtB5_3VecINtNtNtB7_3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEENtNtNtCs3BrL5760FL7_4core3ops4drop4Drop4dropB11_.exit.i
+        (local.set $v__9.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
+        (br_if $__blk_13 (i64.eqz (local.get $v__9.i.i.i.i)))
+        ;; bb6.i.i.i.i
+        (if (i32.eqz (mem.is_null (local.get $v__5.i.i.pre_0))) (then (mem.free (local.get $v__5.i.i.pre_0))))
+      )
+      ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecINtNtNtBG_3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEEB1u_.exit
+      (mem.frame_free (local.get $__frame))
+      (return)
+    )
+    ;; bb12
+    (unreachable)
+    (unreachable)
+  )
   (func $fn__RNvCs9fI7AFi5XNT_7signals11update_node (param $v_node_0 handle) (param $v_node_1 i32)
-    (local $v__59_0 handle)
-    (local $v__59_1 i32)
-    (local $v__61_1 i32)
-    (local $v__65 i64)
+    (local $v__43_0 handle)
+    (local $v__43_1 i32)
+    (local $v__45_1 i32)
+    (local $v__49 i64)
     (local $v_0_1 i32)
     (local $v_state i32)
     (local $v_1_1 i32)
     (local $v_dep_count i64)
     (local $v_2_1 i32)
-    (local $v__101 i64)
-    (local $v_i.sroa.0.098 i64)
-    (local $v__151 i64)
-    (local $v__113 i64)
-    (local $v__114_0 handle)
-    (local $v__114_1 i32)
-    (local $v_edge_1 i32)
-    (local $v__118_0 handle)
-    (local $v__118_1 i32)
-    (local $v__119 i64)
-    (local $v__121 i64)
-    (local $v__116_0 handle)
-    (local $v__116_1 i32)
-    (local $v_seen_ver i32)
-    (local $v_borrow.i.i.i27 i64)
+    (local $v__85 i64)
+    (local $v_i.sroa.0.070 i64)
     (local $v__135 i64)
+    (local $v__97 i64)
+    (local $v__98_0 handle)
+    (local $v__98_1 i32)
+    (local $v_edge_1 i32)
+    (local $v__102_0 handle)
+    (local $v__102_1 i32)
+    (local $v__103 i64)
+    (local $v__105 i64)
+    (local $v__100_0 handle)
+    (local $v__100_1 i32)
+    (local $v_seen_ver i32)
+    (local $v_borrow.i.i.i16 i64)
+    (local $v__119 i64)
     (local $v_cur_ver i32)
     (local $v_7 i64)
     (local $v__7.i.i i64)
     (local $v__6.i.i i64)
-    (local $v__151.pre i64)
-    (local $v__7.i.i33 i64)
-    (local $v__6.i.i34 i64)
-    (local $v__166 i64)
-    (local $v__182 i64)
+    (local $v__135.pre i64)
+    (local $v__7.i.i22 i64)
+    (local $v__6.i.i23 i64)
+    (local $v__150 i64)
     (local $v_kind i32)
-    (local $v_12 i32)
-    (local $v_13_1 i32)
-    (local $v_14_0 handle)
-    (local $v_14_1 i32)
-    (local $v_15_1 i32)
-    (local $v_16_0 handle)
+    (local $v_13 i32)
+    (local $v_kind51 i32)
+    (local $v_kind5458 i32)
     (local $v_16_1 i32)
-    (local $v__230_0 handle)
-    (local $v__230_1 i32)
+    (local $v_17_0 handle)
+    (local $v_17_1 i32)
     (local $v_18_1 i32)
-    (local $v__229 i64)
-    (local $v__231.sroa.0.0102 i64)
-    (local $v__232_1 i32)
-    (local $v_19 i64)
+    (local $v_19_0 handle)
+    (local $v_19_1 i32)
+    (local $v__212_0 handle)
+    (local $v__212_1 i32)
+    (local $v_21_1 i32)
+    (local $v__211 i64)
+    (local $v__213.sroa.0.072 i64)
+    (local $v__214_1 i32)
+    (local $v_22 i64)
     (local $v__5.i.i.i_0 handle)
     (local $v__5.i.i.i_1 i32)
     (local $v__7.i.i.i i64)
     (local $v__6.i.i.i i64)
-    (local $v_borrow.i.i.i47.pre i64)
-    (local $v_21 i64)
-    (local $v_borrow.i.i.i47 i64)
+    (local $v_borrow.i.i.i36.pre i64)
+    (local $v_24 i64)
+    (local $v_borrow.i.i.i36 i64)
     (local $v__32_0 handle)
     (local $v__32_1 i32)
-    (local $v_24_0 handle)
-    (local $v_24_1 i32)
-    (local $v_next_val i32)
-    (local $v__247 i64)
-    (local $v_borrow.i.i.i55 i64)
-    (local $v__3.i.i.i56 i64)
     (local $v_27_0 handle)
     (local $v_27_1 i32)
+    (local $v_value_changed i32)
+    (local $v__229 i64)
+    (local $v_borrow.i.i.i44 i64)
+    (local $v__3.i.i.i45 i64)
+    (local $v_30_0 handle)
+    (local $v_30_1 i32)
     (local $v__6.1.i.i_0 handle)
     (local $v__6.1.i.i_1 i32)
-    (local $v_29_0 handle)
-    (local $v_29_1 i32)
-    (local $v__7.i.i.i52 i64)
+    (local $v_32_0 handle)
+    (local $v_32_1 i32)
+    (local $v__7.i.i.i41 i64)
     (local $v__9.i.i.i i64)
-    (local $v_33_1 i32)
-    (local $v_34 i32)
     (local $v_36_1 i32)
+    (local $v_37 i32)
+    (local $v_40_1 i32)
     (local $v__40 i32)
-    (local $v__42 i32)
-    (local $v_41_1 i32)
-    (local $v_42_0 handle)
-    (local $v_42_1 i32)
-    (local $v_43_1 i32)
-    (local $v_44_0 handle)
-    (local $v_44_1 i32)
-    (local $v__300_0 handle)
-    (local $v__300_1 i32)
-    (local $v_46_1 i32)
-    (local $v__299 i64)
-    (local $v__301.sroa.0.0100 i64)
-    (local $v__302_1 i32)
-    (local $v_47 i64)
-    (local $v__5.i.i.i60_0 handle)
-    (local $v__5.i.i.i60_1 i32)
-    (local $v__7.i.i.i61 i64)
-    (local $v__6.i.i.i62 i64)
-    (local $v_borrow.i.i.i66.pre i64)
-    (local $v_49 i64)
-    (local $v_borrow.i.i.i66 i64)
-    (local $v__49_0 handle)
-    (local $v__49_1 i32)
-    (local $v_52_0 handle)
-    (local $v_52_1 i32)
-    (local $v__317 i64)
-    (local $v_54_1 i32)
-    (local $v_55 i32)
-    (local $v_borrow.i.i.i81 i64)
-    (local $v__3.i.i.i82 i64)
-    (local $v_58_0 handle)
-    (local $v_58_1 i32)
-    (local $v__6.1.i.i73_0 handle)
-    (local $v__6.1.i.i73_1 i32)
-    (local $v_60_0 handle)
-    (local $v_60_1 i32)
-    (local $v__7.i.i.i77 i64)
-    (local $v__9.i.i.i79 i64)
     (local $__frame handle)
     (local $__t0 i32)
     (local $__t1 i32)
-    (local $__t2 i32)
-    (local $__t3 i32)
-    (local $__t4 i32)
-    (local.set $__frame (mem.frame_alloc (i32.const 40)))
-    (block $__blk_66
+    (local.set $__frame (mem.frame_alloc (i32.const 24)))
+    (block $__blk_48
       ;; start
-      (local.set $v__59_0 (mem.read_handle (local.get $v_node_0) (i32.add (local.get $v_node_1) (i32.const 4))))
-      (local.set $v__59_1 (mem.read_i32 (local.get $v_node_0) (local.get $v_node_1)))
-      (local.set $v__61_1 (i32.add (local.get $v__59_1) (i32.const 16)))
-      (local.set $v__65 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-      (br_if $__blk_66 (i32.eqz (i64.lt_u (local.get $v__65) (i64.const 9223372036854775807))))
-      (block $__blk_65
-        (block $__blk_64
-          (block $__blk_63
-            (block $__blk_62
-              (block $__blk_23
-                (block $__blk_2
-                  ;; bb52
-                  (local.set $v_0_1 (i32.add (local.get $v__59_1) (i32.const 117)))
-                  (local.set $v_state (mem.read_u8 (local.get $v__59_0) (local.get $v_0_1)))
-                  (local.set $__t0 (i32.and (local.get $v_state) (i32.const 255)))
-                  (if (i32.eq (local.get $__t0) (i32.const 0)) (then
-                    (br $__blk_63)
-                  ))
-                  (if (i32.eq (local.get $__t0) (i32.const 1)) (then
-                    (br $__blk_2)
-                  ))
-                  (local.set $v__182 (local.get $v__65))
-                  (br $__blk_23)
-                )
-                (block $__blk_21
-                  ;; bb54
-                  (local.set $v_1_1 (i32.add (local.get $v__59_1) (i32.const 40)))
-                  (local.set $v_dep_count (mem.read_i64 (local.get $v__59_0) (local.get $v_1_1)))
-                  (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v__65))
-                  (if (i64.eqz (local.get $v_dep_count)) (then
-                    (local.set $v__151 (local.get $v__65))
-                    (br $__blk_21)
-                  ))
-                  ;; bb7.lr.ph
-                  (local.set $v_2_1 (i32.add (local.get $v__59_1) (i32.const 32)))
-                  (local.set $v__101 (local.get $v__65))
-                  (local.set $v_i.sroa.0.098 (i64.const 0))
-                  (block $__blk_20
-                    (block $__blk_19
-                      (block $__blk_18
-                        (block $__blk_17
-                          (block $__blk_12
-                            (loop $__loop_4
-                              ;; bb7
-                              (br_if $__blk_17 (i32.eqz (i64.lt_u (local.get $v__101) (i64.const 9223372036854775807))))
-                              ;; bb56
-                              (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.add (local.get $v__101) (i64.const 1)))
-                              (local.set $v__113 (mem.read_i64 (local.get $v__59_0) (local.get $v_1_1)))
-                              (br_if $__blk_20 (i32.eqz (i64.lt_u (local.get $v_i.sroa.0.098) (local.get $v__113))))
-                              ;; bb58
-                              (local.set $v__114_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_2_1) (i32.const 4))))
-                              (local.set $v__114_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_2_1)))
-                              (local.set $v_edge_1 (i32.add (local.get $v__114_1) (i32.mul (i32.wrap_i64 (local.get $v_i.sroa.0.098)) (i32.const 16))))
-                              (local.set $v__118_0 (mem.read_handle (local.get $v__114_0) (i32.add (local.get $v_edge_1) (i32.const 4))))
-                              (local.set $v__118_1 (mem.read_i32 (local.get $v__114_0) (local.get $v_edge_1)))
-                              (local.set $v__119 (mem.read_i64 (local.get $v__118_0) (local.get $v__118_1)))
-                              (local.set $v__121 (i64.add (local.get $v__119) (i64.const 1)))
-                              (mem.write_i64 (local.get $v__118_0) (local.get $v__118_1) (local.get $v__121))
-                              (br_if $__blk_19 (i64.eqz (local.get $v__121)))
-                              ;; bb61
-                              (local.set $v__116_0 (mem.read_handle (local.get $v__114_0) (i32.add (local.get $v_edge_1) (i32.const 4))))
-                              (local.set $v__116_1 (mem.read_i32 (local.get $v__114_0) (local.get $v_edge_1)))
-                              (local.set $v_seen_ver (mem.read_i32 (local.get $v__114_0) (i32.add (local.get $v_edge_1) (i32.const 8))))
-                              (local.set $v_borrow.i.i.i27 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                              (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.add (local.get $v_borrow.i.i.i27) (i64.const -1)))
-                              (mem.write_i32 (local.get $__frame) (i32.const 32) (local.get $v__116_1))
-                              (mem.write_handle (local.get $__frame) (i32.const 36) (local.get $v__116_0))
-                              (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $__frame) (i32.const 32))
-                              (local.set $v__135 (mem.read_i64 (local.get $v__116_0) (i32.add (local.get $v__116_1) (i32.const 16))))
-                              (br_if $__blk_18 (i32.eqz (i64.lt_u (local.get $v__135) (i64.const 9223372036854775807))))
-                              ;; bb62
-                              (local.set $v_cur_ver (mem.read_i32 (local.get $v__116_0) (i32.add (local.get $v__116_1) (i32.const 108))))
-                              (br_if $__blk_12 (i32.eqz (i32.eq (local.get $v_seen_ver) (local.get $v_cur_ver))))
-                              (block $__blk_11
-                                ;; bb12
-                                (local.set $v_7 (i64.add (local.get $v_i.sroa.0.098) (i64.const 1)))
-                                (local.set $v__7.i.i (mem.read_i64 (local.get $v__116_0) (local.get $v__116_1)))
-                                (local.set $v__6.i.i (i64.add (local.get $v__7.i.i) (i64.const -1)))
-                                (mem.write_i64 (local.get $v__116_0) (local.get $v__116_1) (local.get $v__6.i.i))
-                                (br_if $__blk_11 (i32.eqz (i64.eqz (local.get $v__6.i.i))))
-                                ;; bb1.i.i
-                                (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $__frame) (i32.const 32))
-                              )
-                              ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit
-                              (local.set $v__151.pre (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                              (if (i64.eq (local.get $v_7) (local.get $v_dep_count))
-                                (then
-                                  (local.set $v__151 (local.get $v__151.pre))
-                                  (br $__blk_21)
+      (local.set $v__43_0 (mem.read_handle (local.get $v_node_0) (i32.add (local.get $v_node_1) (i32.const 4))))
+      (local.set $v__43_1 (mem.read_i32 (local.get $v_node_0) (local.get $v_node_1)))
+      (local.set $v__45_1 (i32.add (local.get $v__43_1) (i32.const 16)))
+      (local.set $v__49 (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+      (br_if $__blk_48 (i32.eqz (i64.lt_u (local.get $v__49) (i64.const 9223372036854775807))))
+      (block $__blk_47
+        (block $__blk_46
+          (block $__blk_45
+            (block $__blk_44
+              (block $__blk_43
+                (block $__blk_25
+                  (block $__blk_23
+                    (block $__blk_2
+                      ;; bb42
+                      (local.set $v_0_1 (i32.add (local.get $v__43_1) (i32.const 97)))
+                      (local.set $v_state (mem.read_u8 (local.get $v__43_0) (local.get $v_0_1)))
+                      (br_table $__blk_46 $__blk_2 $__blk_23 (i32.and (local.get $v_state) (i32.const 255)))
+                    )
+                    (block $__blk_21
+                      ;; bb44
+                      (local.set $v_1_1 (i32.add (local.get $v__43_1) (i32.const 40)))
+                      (local.set $v_dep_count (mem.read_i64 (local.get $v__43_0) (local.get $v_1_1)))
+                      (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (local.get $v__49))
+                      (if (i64.eqz (local.get $v_dep_count)) (then
+                        (local.set $v__135 (local.get $v__49))
+                        (br $__blk_21)
+                      ))
+                      ;; bb7.lr.ph
+                      (local.set $v_2_1 (i32.add (local.get $v__43_1) (i32.const 32)))
+                      (local.set $v__85 (local.get $v__49))
+                      (local.set $v_i.sroa.0.070 (i64.const 0))
+                      (block $__blk_20
+                        (block $__blk_19
+                          (block $__blk_18
+                            (block $__blk_17
+                              (block $__blk_12
+                                (loop $__loop_4
+                                  ;; bb7
+                                  (br_if $__blk_17 (i32.eqz (i64.lt_u (local.get $v__85) (i64.const 9223372036854775807))))
+                                  ;; bb46
+                                  (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (i64.add (local.get $v__85) (i64.const 1)))
+                                  (local.set $v__97 (mem.read_i64 (local.get $v__43_0) (local.get $v_1_1)))
+                                  (br_if $__blk_20 (i32.eqz (i64.lt_u (local.get $v_i.sroa.0.070) (local.get $v__97))))
+                                  ;; bb48
+                                  (local.set $v__98_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $v_2_1) (i32.const 4))))
+                                  (local.set $v__98_1 (mem.read_i32 (local.get $v__43_0) (local.get $v_2_1)))
+                                  (local.set $v_edge_1 (i32.add (local.get $v__98_1) (i32.mul (i32.wrap_i64 (local.get $v_i.sroa.0.070)) (i32.const 16))))
+                                  (local.set $v__102_0 (mem.read_handle (local.get $v__98_0) (i32.add (local.get $v_edge_1) (i32.const 4))))
+                                  (local.set $v__102_1 (mem.read_i32 (local.get $v__98_0) (local.get $v_edge_1)))
+                                  (local.set $v__103 (mem.read_i64 (local.get $v__102_0) (local.get $v__102_1)))
+                                  (local.set $v__105 (i64.add (local.get $v__103) (i64.const 1)))
+                                  (mem.write_i64 (local.get $v__102_0) (local.get $v__102_1) (local.get $v__105))
+                                  (br_if $__blk_19 (i64.eqz (local.get $v__105)))
+                                  ;; bb51
+                                  (local.set $v__100_0 (mem.read_handle (local.get $v__98_0) (i32.add (local.get $v_edge_1) (i32.const 4))))
+                                  (local.set $v__100_1 (mem.read_i32 (local.get $v__98_0) (local.get $v_edge_1)))
+                                  (local.set $v_seen_ver (mem.read_i32 (local.get $v__98_0) (i32.add (local.get $v_edge_1) (i32.const 8))))
+                                  (local.set $v_borrow.i.i.i16 (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                                  (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (i64.add (local.get $v_borrow.i.i.i16) (i64.const -1)))
+                                  (mem.write_i32 (local.get $__frame) (i32.const 16) (local.get $v__100_1))
+                                  (mem.write_handle (local.get $__frame) (i32.const 20) (local.get $v__100_0))
+                                  (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $__frame) (i32.const 16))
+                                  (local.set $v__119 (mem.read_i64 (local.get $v__100_0) (i32.add (local.get $v__100_1) (i32.const 16))))
+                                  (br_if $__blk_18 (i32.eqz (i64.lt_u (local.get $v__119) (i64.const 9223372036854775807))))
+                                  ;; bb52
+                                  (local.set $v_cur_ver (mem.read_i32 (local.get $v__100_0) (i32.add (local.get $v__100_1) (i32.const 88))))
+                                  (br_if $__blk_12 (i32.eqz (i32.eq (local.get $v_seen_ver) (local.get $v_cur_ver))))
+                                  (block $__blk_11
+                                    ;; bb12
+                                    (local.set $v_7 (i64.add (local.get $v_i.sroa.0.070) (i64.const 1)))
+                                    (local.set $v__7.i.i (mem.read_i64 (local.get $v__100_0) (local.get $v__100_1)))
+                                    (local.set $v__6.i.i (i64.add (local.get $v__7.i.i) (i64.const -1)))
+                                    (mem.write_i64 (local.get $v__100_0) (local.get $v__100_1) (local.get $v__6.i.i))
+                                    (br_if $__blk_11 (i32.eqz (i64.eqz (local.get $v__6.i.i))))
+                                    ;; bb1.i.i
+                                    (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $__frame) (i32.const 16))
+                                  )
+                                  ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit
+                                  (local.set $v__135.pre (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                                  (if (i64.eq (local.get $v_7) (local.get $v_dep_count))
+                                    (then
+                                      (local.set $v__135 (local.get $v__135.pre))
+                                      (br $__blk_21)
+                                    )
+                                    (else
+                                      (local.set $v__85 (local.get $v__135.pre))
+                                      (local.set $v_i.sroa.0.070 (local.get $v_7))
+                                      (br $__loop_4)
+                                    ))
                                 )
-                                (else
-                                  (local.set $v__101 (local.get $v__151.pre))
-                                  (local.set $v_i.sroa.0.098 (local.get $v_7))
-                                  (br $__loop_4)
-                                ))
+                              )
+                              (block $__blk_14
+                                ;; bb11
+                                (local.set $v__7.i.i22 (mem.read_i64 (local.get $v__100_0) (local.get $v__100_1)))
+                                (local.set $v__6.i.i23 (i64.add (local.get $v__7.i.i22) (i64.const -1)))
+                                (mem.write_i64 (local.get $v__100_0) (local.get $v__100_1) (local.get $v__6.i.i23))
+                                (br_if $__blk_14 (i32.eqz (i64.eqz (local.get $v__6.i.i23))))
+                                ;; bb1.i.i24
+                                (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $__frame) (i32.const 16))
+                              )
+                              (block $__blk_16
+                                ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit25
+                                (local.set $v__150 (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                                (br_if $__blk_16 (i32.eqz (i64.eqz (local.get $v__150))))
+                                ;; bb58.thread
+                                (mem.write_u8 (local.get $v__43_0) (local.get $v_0_1) (i32.const 2))
+                                (local.set $v_kind51 (mem.read_u8 (local.get $v__43_0) (i32.add (local.get $v__43_1) (i32.const 96))))
+                                (if (i32.eqz (i32.and (local.get $v_kind51) (i32.const 255)))
+                                  (then
+                                    (br $__blk_45)
+                                  )
+                                  (else
+                                    (local.set $v_kind5458 (local.get $v_kind51))
+                                    (br $__blk_25)
+                                  ))
+                              )
+                              ;; bb56
+                              (unreachable)
+                              (unreachable)
                             )
+                            ;; bb47
+                            (unreachable)
+                            (unreachable)
                           )
-                          (block $__blk_14
-                            ;; bb11
-                            (local.set $v__7.i.i33 (mem.read_i64 (local.get $v__116_0) (local.get $v__116_1)))
-                            (local.set $v__6.i.i34 (i64.add (local.get $v__7.i.i33) (i64.const -1)))
-                            (mem.write_i64 (local.get $v__116_0) (local.get $v__116_1) (local.get $v__6.i.i34))
-                            (br_if $__blk_14 (i32.eqz (i64.eqz (local.get $v__6.i.i34))))
-                            ;; bb1.i.i35
-                            (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $__frame) (i32.const 32))
-                          )
-                          (block $__blk_16
-                            ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit36
-                            (local.set $v__166 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                            (br_if $__blk_16 (i32.eqz (i64.eqz (local.get $v__166))))
-                            ;; bb67
-                            (mem.write_u8 (local.get $v__59_0) (local.get $v_0_1) (i32.const 2))
-                            (local.set $v__182 (i64.const 0))
-                            (br $__blk_23)
-                          )
-                          ;; bb66
+                          ;; bb53
                           (unreachable)
                           (unreachable)
                         )
-                        ;; bb57
+                        ;; bb49
                         (unreachable)
                         (unreachable)
                       )
-                      ;; bb63
+                      ;; panic
                       (unreachable)
                       (unreachable)
                     )
-                    ;; bb59
+                    ;; bb16
+                    (br_if $__blk_45 (i64.eqz (local.get $v__135)))
+                    ;; bb54
                     (unreachable)
                     (unreachable)
                   )
-                  ;; panic
-                  (unreachable)
-                  (unreachable)
+                  ;; bb58
+                  (local.set $v_kind (mem.read_u8 (local.get $v__43_0) (i32.add (local.get $v__43_1) (i32.const 96))))
+                  (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (local.get $v__49))
+                  (local.set $v_13 (i64.eqz (local.get $v__49)))
+                  (br_if $__blk_44 (i32.eqz (i32.and (local.get $v_kind) (i32.const 255))))
+                  ;; bb23
+                  (if (local.get $v_13)
+                    (then
+                      (local.set $v_kind5458 (local.get $v_kind))
+                    )
+                    (else
+                      (br $__blk_43)
+                    ))
                 )
-                ;; bb16
-                (br_if $__blk_62 (i64.eqz (local.get $v__151)))
-                ;; bb64
-                (unreachable)
-                (unreachable)
-              )
-              (block $__blk_61
-                (block $__blk_41
-                  (block $__blk_24
-                    ;; bb68
-                    (local.set $v_kind (mem.read_u8 (local.get $v__59_0) (i32.add (local.get $v__59_1) (i32.const 116))))
-                    (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v__182))
-                    (local.set $v_12 (i64.eqz (local.get $v__182)))
-                    (br_table $__blk_61 $__blk_41 $__blk_24 $__blk_65 (i32.and (local.get $v_kind) (i32.const 255)))
+                ;; bb63
+                (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (i64.const -1))
+                (local.set $v_16_1 (i32.add (local.get $v__43_1) (i32.const 72)))
+                (local.set $v_17_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $v_16_1) (i32.const 4))))
+                (local.set $v_17_1 (mem.read_i32 (local.get $v__43_0) (local.get $v_16_1)))
+                (local.set $v_18_1 (i32.add (local.get $v__43_1) (i32.const 80)))
+                (local.set $v_19_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $v_18_1) (i32.const 4))))
+                (local.set $v_19_1 (mem.read_i32 (local.get $v__43_0) (local.get $v_18_1)))
+                (mem.write_i32 (local.get $v__43_0) (local.get $v_16_1) (i32.const 0))
+                (mem.write_handle (local.get $v__43_0) (i32.add (local.get $v_16_1) (i32.const 4)) (handle.null))
+                (br_if $__blk_45 (i32.and (mem.eq (local.get $v_17_0) (handle.null)) (i32.eq (local.get $v_17_1) (i32.const 0))))
+                (block $__blk_31
+                  ;; bb26
+                  (local.set $__t0 (i32.add (local.get $v__43_1) (i32.const 32)))
+                  (local.set $v__212_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $__t0) (i32.const 4))))
+                  (local.set $v__212_1 (mem.read_i32 (local.get $v__43_0) (local.get $__t0)))
+                  (local.set $v_21_1 (i32.add (local.get $v__43_1) (i32.const 40)))
+                  (local.set $v__211 (mem.read_i64 (local.get $v__43_0) (local.get $v_21_1)))
+                  (mem.write_i64 (local.get $v__43_0) (local.get $v_21_1) (i64.const 0))
+                  (if (i64.eqz (local.get $v__211))
+                    (then
+                      (local.set $v_borrow.i.i.i36 (i64.const 0))
+                      (br $__blk_31)
+                    )
+                    (else
+                      (local.set $v__213.sroa.0.072 (i64.const 0))
+                    ))
+                  (loop $__loop_27
+                    (block $__blk_29
+                      ;; bb65
+                      (local.set $v__214_1 (i32.add (local.get $v__212_1) (i32.mul (i32.wrap_i64 (local.get $v__213.sroa.0.072)) (i32.const 16))))
+                      (local.set $v_22 (i64.add (local.get $v__213.sroa.0.072) (i64.const 1)))
+                      (local.set $v__5.i.i.i_0 (mem.read_handle (local.get $v__212_0) (i32.add (local.get $v__214_1) (i32.const 4))))
+                      (local.set $v__5.i.i.i_1 (mem.read_i32 (local.get $v__212_0) (local.get $v__214_1)))
+                      (local.set $v__7.i.i.i (mem.read_i64 (local.get $v__5.i.i.i_0) (local.get $v__5.i.i.i_1)))
+                      (local.set $v__6.i.i.i (i64.add (local.get $v__7.i.i.i) (i64.const -1)))
+                      (mem.write_i64 (local.get $v__5.i.i.i_0) (local.get $v__5.i.i.i_1) (local.get $v__6.i.i.i))
+                      (br_if $__blk_29 (i32.eqz (i64.eqz (local.get $v__6.i.i.i))))
+                      ;; bb1.i.i.i
+                      (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__212_0) (local.get $v__214_1))
+                    )
+                    ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9fI7AFi5XNT_7signals7DepEdgeEBD_.exit
+                    (if (i32.eqz (i64.eq (local.get $v__211) (local.get $v_22))) (then
+                      (local.set $v__213.sroa.0.072 (local.get $v_22))
+                      (br $__loop_27)
+                    ))
+                  )
+                  ;; bb29.loopexit
+                  (local.set $v_borrow.i.i.i36.pre (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                  (local.set $v_24 (i64.add (local.get $v_borrow.i.i.i36.pre) (i64.const 1)))
+                  (local.set $v_borrow.i.i.i36 (local.get $v_24))
+                )
+                (block $__blk_42
+                  ;; bb29
+                  (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (local.get $v_borrow.i.i.i36))
+                  (local.set $v__32_0 (mem.read_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4)))
+                  (local.set $v__32_1 (mem.read_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0)))
+                  (mem.write_i32 (local.get $__frame) (i32.const 0) (local.get $v_node_1))
+                  (mem.write_handle (local.get $__frame) (i32.const 4) (local.get $v_node_0))
+                  (mem.write_i32 (local.get $__frame) (i32.const 8) (local.get $v__32_1))
+                  (mem.write_handle (local.get $__frame) (i32.const 12) (local.get $v__32_0))
+                  (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (i32.const 0))
+                  (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $__frame))
+                  (local.set $__t1 (i32.add (local.get $v_19_1) (i32.const 32)))
+                  (local.set $v_27_0 (mem.read_handle (local.get $v_19_0) (i32.add (local.get $__t1) (i32.const 4))))
+                  (local.set $v_27_1 (mem.read_i32 (local.get $v_19_0) (local.get $__t1)))
+                  (local.set $v_value_changed (call_ref (type $__sig_0) (local.get $v_17_0) (local.get $v_17_1) (funcref.from_i32 (local.get $v_27_1))))
+                  (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (local.get $v__32_1))
+                  (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $v__32_0))
+                  (local.set $v__229 (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                  (br_if $__blk_42 (i32.eqz (i64.eqz (local.get $v__229))))
+                  (block $__blk_37
+                    ;; bb70
+                    (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (i64.const -1))
+                    (local.set $v_30_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $v_16_1) (i32.const 4))))
+                    (local.set $v_30_1 (mem.read_i32 (local.get $v__43_0) (local.get $v_16_1)))
+                    (br_if $__blk_37 (i32.and (mem.eq (local.get $v_30_0) (handle.null)) (i32.eq (local.get $v_30_1) (i32.const 0))))
+                    (block $__blk_35
+                      ;; bb2.i
+                      (local.set $v__6.1.i.i_0 (mem.read_handle (local.get $v__43_0) (i32.add (local.get $v_18_1) (i32.const 4))))
+                      (local.set $v__6.1.i.i_1 (mem.read_i32 (local.get $v__43_0) (local.get $v_18_1)))
+                      (local.set $v_32_0 (mem.read_handle (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 4))))
+                      (local.set $v_32_1 (mem.read_i32 (local.get $v__6.1.i.i_0) (local.get $v__6.1.i.i_1)))
+                      (br_if $__blk_35 (i32.and (mem.eq (local.get $v_32_0) (handle.null)) (i32.eq (local.get $v_32_1) (i32.const 0))))
+                      ;; is_not_null.i.i
+                      (call_ref (type $__sig_1) (local.get $v_30_0) (local.get $v_30_1) (funcref.from_i32 (local.get $v_32_1)))
+                    )
+                    ;; bb2.i.i
+                    (local.set $v__7.i.i.i41 (mem.read_i64 (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 8))))
+                    (br_if $__blk_37 (i64.eqz (local.get $v__7.i.i.i41)))
+                    ;; bb1.i.i.i42
+                    (local.set $v__9.i.i.i (mem.read_i64 (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 16))))
+                    (if (i32.eqz (mem.is_null (local.get $v_30_0))) (then (mem.free (local.get $v_30_0))))
                   )
                   (block $__blk_40
-                    ;; bb23
-                    (br_if $__blk_40 (i32.eqz (local.get $v_12)))
-                    ;; bb84
-                    (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.const -1))
-                    (local.set $v_41_1 (i32.add (local.get $v__59_1) (i32.const 88)))
-                    (local.set $v_42_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_41_1) (i32.const 4))))
-                    (local.set $v_42_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_41_1)))
-                    (local.set $v_43_1 (i32.add (local.get $v__59_1) (i32.const 96)))
-                    (local.set $v_44_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_43_1) (i32.const 4))))
-                    (local.set $v_44_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_43_1)))
-                    (mem.write_i32 (local.get $v__59_0) (local.get $v_41_1) (i32.const 0))
-                    (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_41_1) (i32.const 4)) (handle.null))
-                    (br_if $__blk_62 (i32.and (mem.eq (local.get $v_42_0) (handle.null)) (i32.eq (local.get $v_42_1) (i32.const 0))))
-                    (block $__blk_31
-                      ;; bb41
-                      (local.set $__t1 (i32.add (local.get $v__59_1) (i32.const 32)))
-                      (local.set $v__300_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $__t1) (i32.const 4))))
-                      (local.set $v__300_1 (mem.read_i32 (local.get $v__59_0) (local.get $__t1)))
-                      (local.set $v_46_1 (i32.add (local.get $v__59_1) (i32.const 40)))
-                      (local.set $v__299 (mem.read_i64 (local.get $v__59_0) (local.get $v_46_1)))
-                      (mem.write_i64 (local.get $v__59_0) (local.get $v_46_1) (i64.const 0))
-                      (if (i64.eqz (local.get $v__299))
-                        (then
-                          (local.set $v_borrow.i.i.i66 (i64.const 0))
-                          (br $__blk_31)
-                        )
-                        (else
-                          (local.set $v__301.sroa.0.0100 (i64.const 0))
-                        ))
-                      (loop $__loop_27
-                        (block $__blk_29
-                          ;; bb86
-                          (local.set $v__302_1 (i32.add (local.get $v__300_1) (i32.mul (i32.wrap_i64 (local.get $v__301.sroa.0.0100)) (i32.const 16))))
-                          (local.set $v_47 (i64.add (local.get $v__301.sroa.0.0100) (i64.const 1)))
-                          (local.set $v__5.i.i.i60_0 (mem.read_handle (local.get $v__300_0) (i32.add (local.get $v__302_1) (i32.const 4))))
-                          (local.set $v__5.i.i.i60_1 (mem.read_i32 (local.get $v__300_0) (local.get $v__302_1)))
-                          (local.set $v__7.i.i.i61 (mem.read_i64 (local.get $v__5.i.i.i60_0) (local.get $v__5.i.i.i60_1)))
-                          (local.set $v__6.i.i.i62 (i64.add (local.get $v__7.i.i.i61) (i64.const -1)))
-                          (mem.write_i64 (local.get $v__5.i.i.i60_0) (local.get $v__5.i.i.i60_1) (local.get $v__6.i.i.i62))
-                          (br_if $__blk_29 (i32.eqz (i64.eqz (local.get $v__6.i.i.i62))))
-                          ;; bb1.i.i.i63
-                          (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__300_0) (local.get $v__302_1))
-                        )
-                        ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9fI7AFi5XNT_7signals7DepEdgeEBD_.exit64
-                        (if (i32.eqz (i64.eq (local.get $v__299) (local.get $v_47))) (then
-                          (local.set $v__301.sroa.0.0100 (local.get $v_47))
-                          (br $__loop_27)
-                        ))
-                      )
-                      ;; bb44.loopexit
-                      (local.set $v_borrow.i.i.i66.pre (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                      (local.set $v_49 (i64.add (local.get $v_borrow.i.i.i66.pre) (i64.const 1)))
-                      (local.set $v_borrow.i.i.i66 (local.get $v_49))
-                    )
-                    (block $__blk_39
-                      ;; bb44
-                      (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v_borrow.i.i.i66))
-                      (local.set $v__49_0 (mem.read_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4)))
-                      (local.set $v__49_1 (mem.read_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0)))
-                      (mem.write_i32 (local.get $__frame) (i32.const 0) (local.get $v_node_1))
-                      (mem.write_handle (local.get $__frame) (i32.const 4) (local.get $v_node_0))
-                      (mem.write_i32 (local.get $__frame) (i32.const 8) (local.get $v__49_1))
-                      (mem.write_handle (local.get $__frame) (i32.const 12) (local.get $v__49_0))
-                      (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (i32.const 0))
-                      (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $__frame))
-                      (local.set $__t2 (i32.add (local.get $v_44_1) (i32.const 32)))
-                      (local.set $v_52_0 (mem.read_handle (local.get $v_44_0) (i32.add (local.get $__t2) (i32.const 4))))
-                      (local.set $v_52_1 (mem.read_i32 (local.get $v_44_0) (local.get $__t2)))
-                      (call_ref (type $__sig_0) (local.get $v_42_0) (local.get $v_42_1) (funcref.from_i32 (local.get $v_52_1)))
-                      (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (local.get $v__49_1))
-                      (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $v__49_0))
-                      (local.set $v__317 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                      (br_if $__blk_39 (i32.eqz (i64.eqz (local.get $v__317))))
-                      (block $__blk_37
-                        ;; bb91
-                        (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.const -1))
-                        (local.set $v_58_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_41_1) (i32.const 4))))
-                        (local.set $v_58_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_41_1)))
-                        (br_if $__blk_37 (i32.and (mem.eq (local.get $v_58_0) (handle.null)) (i32.eq (local.get $v_58_1) (i32.const 0))))
-                        (block $__blk_35
-                          ;; bb2.i72
-                          (local.set $v__6.1.i.i73_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_43_1) (i32.const 4))))
-                          (local.set $v__6.1.i.i73_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_43_1)))
-                          (local.set $v_60_0 (mem.read_handle (local.get $v__6.1.i.i73_0) (i32.add (local.get $v__6.1.i.i73_1) (i32.const 4))))
-                          (local.set $v_60_1 (mem.read_i32 (local.get $v__6.1.i.i73_0) (local.get $v__6.1.i.i73_1)))
-                          (br_if $__blk_35 (i32.and (mem.eq (local.get $v_60_0) (handle.null)) (i32.eq (local.get $v_60_1) (i32.const 0))))
-                          ;; is_not_null.i.i75
-                          (call_ref (type $__sig_0) (local.get $v_58_0) (local.get $v_58_1) (funcref.from_i32 (local.get $v_60_1)))
-                        )
-                        ;; bb2.i.i76
-                        (local.set $v__7.i.i.i77 (mem.read_i64 (local.get $v__6.1.i.i73_0) (i32.add (local.get $v__6.1.i.i73_1) (i32.const 8))))
-                        (br_if $__blk_37 (i64.eqz (local.get $v__7.i.i.i77)))
-                        ;; bb1.i.i.i78
-                        (local.set $v__9.i.i.i79 (mem.read_i64 (local.get $v__6.1.i.i73_0) (i32.add (local.get $v__6.1.i.i73_1) (i32.const 16))))
-                        (if (i32.eqz (mem.is_null (local.get $v_58_0))) (then (mem.free (local.get $v_58_0))))
-                      )
-                      ;; bb47
-                      (mem.write_i32 (local.get $v__59_0) (local.get $v_41_1) (local.get $v_42_1))
-                      (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_41_1) (i32.const 4)) (local.get $v_42_0))
-                      (mem.write_i32 (local.get $v__59_0) (local.get $v_43_1) (local.get $v_44_1))
-                      (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_43_1) (i32.const 4)) (local.get $v_44_0))
-                      (local.set $v_54_1 (i32.add (local.get $v__59_1) (i32.const 112)))
-                      (local.set $v_55 (mem.read_i32 (local.get $v__59_0) (local.get $v_54_1)))
-                      (mem.write_i32 (local.get $v__59_0) (local.get $v_54_1) (i32.add (local.get $v_55) (i32.const 1)))
-                      (local.set $v_borrow.i.i.i81 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                      (local.set $v__3.i.i.i82 (i64.add (local.get $v_borrow.i.i.i81) (i64.const 1)))
-                      (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v__3.i.i.i82))
-                      (br_if $__blk_62 (i64.eqz (local.get $v__3.i.i.i82)))
-                      ;; bb92
-                      (unreachable)
-                      (unreachable)
-                    )
-                    ;; bb90
-                    (unreachable)
-                    (unreachable)
+                    ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxDINtNtNtB4_3ops8function5FnMutuEp6OutputbEL_EEECs9fI7AFi5XNT_7signals.exit
+                    (mem.write_i32 (local.get $v__43_0) (local.get $v_16_1) (local.get $v_17_1))
+                    (mem.write_handle (local.get $v__43_0) (i32.add (local.get $v_16_1) (i32.const 4)) (local.get $v_17_0))
+                    (mem.write_i32 (local.get $v__43_0) (local.get $v_18_1) (local.get $v_19_1))
+                    (mem.write_handle (local.get $v__43_0) (i32.add (local.get $v_18_1) (i32.const 4)) (local.get $v_19_0))
+                    (local.set $v_36_1 (i32.add (local.get $v__43_1) (i32.const 92)))
+                    (local.set $v_37 (mem.read_i32 (local.get $v__43_0) (local.get $v_36_1)))
+                    (mem.write_i32 (local.get $v__43_0) (local.get $v_36_1) (i32.add (local.get $v_37) (i32.const 1)))
+                    (br_if $__blk_40 (i32.eqz (i32.eq (i32.and (local.get $v_kind5458) (i32.const 255)) (i32.const 1))))
+                    ;; bb31
+                    (local.set $v_40_1 (i32.add (local.get $v__43_1) (i32.const 88)))
+                    (local.set $v__40 (mem.read_i32 (local.get $v__43_0) (local.get $v_40_1)))
+                    (br_if $__blk_40 (i32.eqz (i32.and (i32.or (local.get $v_value_changed) (i32.eqz (local.get $v__40))) (i32.const 1))))
+                    ;; bb34
+                    (mem.write_i32 (local.get $v__43_0) (local.get $v_40_1) (i32.add (local.get $v__40) (i32.const 1)))
                   )
-                  ;; bb83
+                  ;; bb37
+                  (local.set $v_borrow.i.i.i44 (mem.read_i64 (local.get $v__43_0) (local.get $v__45_1)))
+                  (local.set $v__3.i.i.i45 (i64.add (local.get $v_borrow.i.i.i44) (i64.const 1)))
+                  (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (local.get $v__3.i.i.i45))
+                  (br_if $__blk_45 (i64.eqz (local.get $v__3.i.i.i45)))
+                  ;; bb71
                   (unreachable)
                   (unreachable)
                 )
-                (block $__blk_60
-                  ;; bb24
-                  (br_if $__blk_60 (i32.eqz (local.get $v_12)))
-                  ;; bb73
-                  (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.const -1))
-                  (local.set $v_13_1 (i32.add (local.get $v__59_1) (i32.const 72)))
-                  (local.set $v_14_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_13_1) (i32.const 4))))
-                  (local.set $v_14_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_13_1)))
-                  (local.set $v_15_1 (i32.add (local.get $v__59_1) (i32.const 80)))
-                  (local.set $v_16_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_15_1) (i32.const 4))))
-                  (local.set $v_16_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_15_1)))
-                  (mem.write_i32 (local.get $v__59_0) (local.get $v_13_1) (i32.const 0))
-                  (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_13_1) (i32.const 4)) (handle.null))
-                  (br_if $__blk_62 (i32.and (mem.eq (local.get $v_14_0) (handle.null)) (i32.eq (local.get $v_14_1) (i32.const 0))))
-                  (block $__blk_48
-                    ;; bb27
-                    (local.set $__t3 (i32.add (local.get $v__59_1) (i32.const 32)))
-                    (local.set $v__230_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $__t3) (i32.const 4))))
-                    (local.set $v__230_1 (mem.read_i32 (local.get $v__59_0) (local.get $__t3)))
-                    (local.set $v_18_1 (i32.add (local.get $v__59_1) (i32.const 40)))
-                    (local.set $v__229 (mem.read_i64 (local.get $v__59_0) (local.get $v_18_1)))
-                    (mem.write_i64 (local.get $v__59_0) (local.get $v_18_1) (i64.const 0))
-                    (if (i64.eqz (local.get $v__229))
-                      (then
-                        (local.set $v_borrow.i.i.i47 (i64.const 0))
-                        (br $__blk_48)
-                      )
-                      (else
-                        (local.set $v__231.sroa.0.0102 (i64.const 0))
-                      ))
-                    (loop $__loop_44
-                      (block $__blk_46
-                        ;; bb75
-                        (local.set $v__232_1 (i32.add (local.get $v__230_1) (i32.mul (i32.wrap_i64 (local.get $v__231.sroa.0.0102)) (i32.const 16))))
-                        (local.set $v_19 (i64.add (local.get $v__231.sroa.0.0102) (i64.const 1)))
-                        (local.set $v__5.i.i.i_0 (mem.read_handle (local.get $v__230_0) (i32.add (local.get $v__232_1) (i32.const 4))))
-                        (local.set $v__5.i.i.i_1 (mem.read_i32 (local.get $v__230_0) (local.get $v__232_1)))
-                        (local.set $v__7.i.i.i (mem.read_i64 (local.get $v__5.i.i.i_0) (local.get $v__5.i.i.i_1)))
-                        (local.set $v__6.i.i.i (i64.add (local.get $v__7.i.i.i) (i64.const -1)))
-                        (mem.write_i64 (local.get $v__5.i.i.i_0) (local.get $v__5.i.i.i_1) (local.get $v__6.i.i.i))
-                        (br_if $__blk_46 (i32.eqz (i64.eqz (local.get $v__6.i.i.i))))
-                        ;; bb1.i.i.i
-                        (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__230_0) (local.get $v__232_1))
-                      )
-                      ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9fI7AFi5XNT_7signals7DepEdgeEBD_.exit
-                      (if (i32.eqz (i64.eq (local.get $v__229) (local.get $v_19))) (then
-                        (local.set $v__231.sroa.0.0102 (local.get $v_19))
-                        (br $__loop_44)
-                      ))
-                    )
-                    ;; bb30.loopexit
-                    (local.set $v_borrow.i.i.i47.pre (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                    (local.set $v_21 (i64.add (local.get $v_borrow.i.i.i47.pre) (i64.const 1)))
-                    (local.set $v_borrow.i.i.i47 (local.get $v_21))
-                  )
-                  (block $__blk_59
-                    ;; bb30
-                    (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v_borrow.i.i.i47))
-                    (local.set $v__32_0 (mem.read_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4)))
-                    (local.set $v__32_1 (mem.read_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0)))
-                    (mem.write_i32 (local.get $__frame) (i32.const 16) (local.get $v_node_1))
-                    (mem.write_handle (local.get $__frame) (i32.const 20) (local.get $v_node_0))
-                    (mem.write_i32 (local.get $__frame) (i32.const 24) (local.get $v__32_1))
-                    (mem.write_handle (local.get $__frame) (i32.const 28) (local.get $v__32_0))
-                    (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (i32.const 16))
-                    (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $__frame))
-                    (local.set $__t4 (i32.add (local.get $v_16_1) (i32.const 32)))
-                    (local.set $v_24_0 (mem.read_handle (local.get $v_16_0) (i32.add (local.get $__t4) (i32.const 4))))
-                    (local.set $v_24_1 (mem.read_i32 (local.get $v_16_0) (local.get $__t4)))
-                    (local.set $v_next_val (call_ref (type $__sig_1) (local.get $v_14_0) (local.get $v_14_1) (funcref.from_i32 (local.get $v_24_1))))
-                    (mem.write_i32 (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 0) (local.get $v__32_1))
-                    (mem.write_handle (mem.data $g__RNvCs9fI7AFi5XNT_7signals16CURRENT_OBSERVER) (i32.const 4) (local.get $v__32_0))
-                    (local.set $v__247 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                    (br_if $__blk_59 (i32.eqz (i64.eqz (local.get $v__247))))
-                    (block $__blk_54
-                      ;; bb80
-                      (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.const -1))
-                      (local.set $v_27_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_13_1) (i32.const 4))))
-                      (local.set $v_27_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_13_1)))
-                      (br_if $__blk_54 (i32.and (mem.eq (local.get $v_27_0) (handle.null)) (i32.eq (local.get $v_27_1) (i32.const 0))))
-                      (block $__blk_52
-                        ;; bb2.i
-                        (local.set $v__6.1.i.i_0 (mem.read_handle (local.get $v__59_0) (i32.add (local.get $v_15_1) (i32.const 4))))
-                        (local.set $v__6.1.i.i_1 (mem.read_i32 (local.get $v__59_0) (local.get $v_15_1)))
-                        (local.set $v_29_0 (mem.read_handle (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 4))))
-                        (local.set $v_29_1 (mem.read_i32 (local.get $v__6.1.i.i_0) (local.get $v__6.1.i.i_1)))
-                        (br_if $__blk_52 (i32.and (mem.eq (local.get $v_29_0) (handle.null)) (i32.eq (local.get $v_29_1) (i32.const 0))))
-                        ;; is_not_null.i.i
-                        (call_ref (type $__sig_0) (local.get $v_27_0) (local.get $v_27_1) (funcref.from_i32 (local.get $v_29_1)))
-                      )
-                      ;; bb2.i.i
-                      (local.set $v__7.i.i.i52 (mem.read_i64 (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 8))))
-                      (br_if $__blk_54 (i64.eqz (local.get $v__7.i.i.i52)))
-                      ;; bb1.i.i.i53
-                      (local.set $v__9.i.i.i (mem.read_i64 (local.get $v__6.1.i.i_0) (i32.add (local.get $v__6.1.i.i_1) (i32.const 16))))
-                      (if (i32.eqz (mem.is_null (local.get $v_27_0))) (then (mem.free (local.get $v_27_0))))
-                    )
-                    (block $__blk_57
-                      (block $__blk_56
-                        ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxDINtNtNtB4_3ops8function5FnMutuEp6OutputlEL_EEECs9fI7AFi5XNT_7signals.exit
-                        (mem.write_i32 (local.get $v__59_0) (local.get $v_13_1) (local.get $v_14_1))
-                        (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_13_1) (i32.const 4)) (local.get $v_14_0))
-                        (mem.write_i32 (local.get $v__59_0) (local.get $v_15_1) (local.get $v_16_1))
-                        (mem.write_handle (local.get $v__59_0) (i32.add (local.get $v_15_1) (i32.const 4)) (local.get $v_16_0))
-                        (local.set $v_33_1 (i32.add (local.get $v__59_1) (i32.const 112)))
-                        (local.set $v_34 (mem.read_i32 (local.get $v__59_0) (local.get $v_33_1)))
-                        (mem.write_i32 (local.get $v__59_0) (local.get $v_33_1) (i32.add (local.get $v_34) (i32.const 1)))
-                        (local.set $v_36_1 (i32.add (local.get $v__59_1) (i32.const 108)))
-                        (local.set $v__40 (mem.read_i32 (local.get $v__59_0) (local.get $v_36_1)))
-                        (br_if $__blk_56 (i32.eqz (local.get $v__40)))
-                        ;; bb33
-                        (local.set $v__42 (mem.read_i32 (local.get $v__59_0) (i32.add (local.get $v__59_1) (i32.const 104))))
-                        (br_if $__blk_57 (i32.eq (local.get $v_next_val) (local.get $v__42)))
-                      )
-                      ;; bb35
-                      (mem.write_i32 (local.get $v__59_0) (i32.add (local.get $v__59_1) (i32.const 104)) (local.get $v_next_val))
-                      (mem.write_i32 (local.get $v__59_0) (local.get $v_36_1) (i32.add (local.get $v__40) (i32.const 1)))
-                    )
-                    ;; bb39
-                    (local.set $v_borrow.i.i.i55 (mem.read_i64 (local.get $v__59_0) (local.get $v__61_1)))
-                    (local.set $v__3.i.i.i56 (i64.add (local.get $v_borrow.i.i.i55) (i64.const 1)))
-                    (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (local.get $v__3.i.i.i56))
-                    (br_if $__blk_62 (i64.eqz (local.get $v__3.i.i.i56)))
-                    ;; bb81
-                    (unreachable)
-                    (unreachable)
-                  )
-                  ;; bb79
-                  (unreachable)
-                  (unreachable)
-                )
-                ;; bb72
+                ;; bb69
                 (unreachable)
                 (unreachable)
               )
-              ;; bb25
-              (br_if $__blk_64 (i32.eqz (local.get $v_12)))
+              ;; bb62
+              (unreachable)
+              (unreachable)
             )
-            ;; bb51.sink.split
-            (mem.write_u8 (local.get $v__59_0) (local.get $v_0_1) (i32.const 0))
-            (mem.write_i64 (local.get $v__59_0) (local.get $v__61_1) (i64.const 0))
+            ;; bb24
+            (br_if $__blk_47 (i32.eqz (local.get $v_13)))
           )
-          ;; bb51
-          (mem.frame_free (local.get $__frame))
-          (return)
+          ;; bb41.sink.split
+          (mem.write_u8 (local.get $v__43_0) (local.get $v_0_1) (i32.const 0))
+          (mem.write_i64 (local.get $v__43_0) (local.get $v__45_1) (i64.const 0))
         )
-        ;; bb70
-        (unreachable)
-        (unreachable)
+        ;; bb41
+        (mem.frame_free (local.get $__frame))
+        (return)
       )
-      ;; default.unreachable126
+      ;; bb60
+      (unreachable)
       (unreachable)
     )
-    ;; bb53
+    ;; bb43
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvCs9fI7AFi5XNT_7signals13create_signal (export "_RNvCs9fI7AFi5XNT_7signals13create_signal") (param $v_initial i32) (result handle i32)
+  (func $fn__RNvCs9fI7AFi5XNT_7signals13new_memo_node (export "_RNvCs9fI7AFi5XNT_7signals13new_memo_node") (param $v_recompute.0_0 handle) (param $v_recompute.0_1 i32) (param $v_recompute.1_0 handle) (param $v_recompute.1_1 i32) (result handle i32)
     (local $v_0_0 handle)
     (local $v_0_1 i32)
     (local $__t0 i32)
     (local $__t1 i32)
     (local $__t2 i32)
+    (local $__t3 i32)
     (block $__blk_2
       ;; start
-      (local.set $v_0_0 (mem.alloc (i32.const 120)))
+      (local.set $v_0_0 (mem.alloc (i32.const 104)))
       (local.set $v_0_1 (i32.const 0))
       (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
       ;; _RNvMs7_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE3newBL_.exit
@@ -576,15 +536,95 @@
       (local.set $__t1 (i32.add (local.get $v_0_1) (i32.const 56)))
       (mem.write_i32 (local.get $v_0_0) (local.get $__t1) (i32.const 8))
       (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t1) (i32.const 4)) (handle.from_i32 (i32.const 0)))
-      (local.set $__t2 (i32.add (local.get $v_0_1) (i32.const 88)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t2) (i32.const 0))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t2) (i32.const 4)) (handle.null))
+      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 64)) (i64.const 0))
+      (local.set $__t2 (i32.add (local.get $v_0_1) (i32.const 72)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t2) (local.get $v_recompute.0_1))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_recompute.0_0))
+      (local.set $__t3 (i32.add (local.get $v_0_1) (i32.const 80)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t3) (local.get $v_recompute.1_1))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t3) (i32.const 4)) (local.get $v_recompute.1_0))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 88)) (i32.const 0))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 92)) (i32.const 0))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 96)) (i32.const 1))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 97)) (i32.const 2))
+      (return (local.get $v_0_0) (local.get $v_0_1))
+    )
+    ;; bb4.i.i
+    (unreachable)
+    (unreachable)
+  )
+  (func $fn__RNvCs9fI7AFi5XNT_7signals15new_effect_node (export "_RNvCs9fI7AFi5XNT_7signals15new_effect_node") (param $v_recompute.0_0 handle) (param $v_recompute.0_1 i32) (param $v_recompute.1_0 handle) (param $v_recompute.1_1 i32) (result handle i32)
+    (local $v_0_0 handle)
+    (local $v_0_1 i32)
+    (local $__frame handle)
+    (local $__t0 i32)
+    (local $__t1 i32)
+    (local $__t2 i32)
+    (local $__t3 i32)
+    (local.set $__frame (mem.frame_alloc (i32.const 8)))
+    (block $__blk_2
+      ;; start
+      (local.set $v_0_0 (mem.alloc (i32.const 104)))
+      (local.set $v_0_1 (i32.const 0))
+      (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
+      ;; _RNvMs7_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE3newBL_.exit
+      (mem.write_i64 (local.get $v_0_0) (local.get $v_0_1) (i64.const 1))
+      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 8)) (i64.const 1))
+      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 16)) (i32.const 0) (i32.const 16))
+      (local.set $__t0 (i32.add (local.get $v_0_1) (i32.const 32)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t0) (i32.const 8))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t0) (i32.const 4)) (handle.from_i32 (i32.const 0)))
+      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 40)) (i32.const 0) (i32.const 16))
+      (local.set $__t1 (i32.add (local.get $v_0_1) (i32.const 56)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t1) (i32.const 8))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t1) (i32.const 4)) (handle.from_i32 (i32.const 0)))
+      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 64)) (i64.const 0))
+      (local.set $__t2 (i32.add (local.get $v_0_1) (i32.const 72)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t2) (local.get $v_recompute.0_1))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_recompute.0_0))
+      (local.set $__t3 (i32.add (local.get $v_0_1) (i32.const 80)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t3) (local.get $v_recompute.1_1))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t3) (i32.const 4)) (local.get $v_recompute.1_0))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 88)) (i32.const 0))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 92)) (i32.const 0))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 96)) (i32.const 2))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 97)) (i32.const 2))
+      (mem.write_i32 (local.get $__frame) (i32.const 0) (local.get $v_0_1))
+      (mem.write_handle (local.get $__frame) (i32.const 4) (local.get $v_0_0))
+      (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $__frame) (i32.const 0))
+      (mem.frame_free (local.get $__frame))
+      (return (local.get $v_0_0) (local.get $v_0_1))
+    )
+    ;; bb4.i.i
+    (unreachable)
+    (unreachable)
+  )
+  (func $fn__RNvCs9fI7AFi5XNT_7signals15new_signal_node (export "_RNvCs9fI7AFi5XNT_7signals15new_signal_node") (result handle i32)
+    (local $v_0_0 handle)
+    (local $v_0_1 i32)
+    (local $__t0 i32)
+    (local $__t1 i32)
+    (block $__blk_2
+      ;; start
+      (local.set $v_0_0 (mem.alloc (i32.const 104)))
+      (local.set $v_0_1 (i32.const 0))
+      (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
+      ;; _RNvMs7_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE3newBL_.exit
+      (mem.write_i64 (local.get $v_0_0) (local.get $v_0_1) (i64.const 1))
+      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 8)) (i64.const 1))
+      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 16)) (i32.const 0) (i32.const 16))
+      (local.set $__t0 (i32.add (local.get $v_0_1) (i32.const 32)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t0) (i32.const 8))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t0) (i32.const 4)) (handle.from_i32 (i32.const 0)))
+      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 40)) (i32.const 0) (i32.const 16))
+      (local.set $__t1 (i32.add (local.get $v_0_1) (i32.const 56)))
+      (mem.write_i32 (local.get $v_0_0) (local.get $__t1) (i32.const 8))
+      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t1) (i32.const 4)) (handle.from_i32 (i32.const 0)))
       (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 64)) (i32.const 0) (i32.const 16))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 104)) (local.get $v_initial))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 108)) (i32.const 1))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 112)) (i32.const 0))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 116)) (i32.const 0))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 117)) (i32.const 0))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 88)) (i32.const 1))
+      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 92)) (i32.const 0))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 96)) (i32.const 0))
+      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 97)) (i32.const 0))
       (return (local.get $v_0_0) (local.get $v_0_1))
     )
     ;; bb4.i.i
@@ -820,7 +860,7 @@
                         (block $__blk_20
                           (block $__blk_19
                             ;; bb38
-                            (local.set $v_12_1 (i32.add (local.get $v__73_1) (i32.const 117)))
+                            (local.set $v_12_1 (i32.add (local.get $v__73_1) (i32.const 97)))
                             (local.set $v_cur (mem.read_u8 (local.get $v__73_0) (local.get $v_12_1)))
                             (br_table $__blk_20 $__blk_19 $__blk_26 $__blk_32 (i32.and (local.get $v_cur) (i32.const 255)))
                           )
@@ -830,7 +870,7 @@
                         (block $__blk_25
                           ;; bb20
                           (mem.write_u8 (local.get $v__73_0) (local.get $v_12_1) (local.get $v_.))
-                          (local.set $v_14 (mem.read_u8 (local.get $v__73_0) (i32.add (local.get $v__73_1) (i32.const 116))))
+                          (local.set $v_14 (mem.read_u8 (local.get $v__73_0) (i32.add (local.get $v__73_1) (i32.const 96))))
                           (br_if $__blk_25 (i32.eqz (i32.eq (i32.and (local.get $v_14) (i32.const 255)) (i32.const 2))))
                           ;; bb24
                           (local.set $v__94_0 (mem.read_handle (local.get $v__5.i.i.pre.pre_0) (i32.add (local.get $v_sub_1) (i32.const 4))))
@@ -935,51 +975,6 @@
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvCs9fI7AFi5XNT_7signals17create_memo_boxed (export "_RNvCs9fI7AFi5XNT_7signals17create_memo_boxed") (param $v_f.0_0 handle) (param $v_f.0_1 i32) (param $v_f.1_0 handle) (param $v_f.1_1 i32) (result handle i32)
-    (local $v_0_0 handle)
-    (local $v_0_1 i32)
-    (local $__t0 i32)
-    (local $__t1 i32)
-    (local $__t2 i32)
-    (local $__t3 i32)
-    (local $__t4 i32)
-    (block $__blk_2
-      ;; start
-      (local.set $v_0_0 (mem.alloc (i32.const 120)))
-      (local.set $v_0_1 (i32.const 0))
-      (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
-      ;; _RNvMs7_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE3newBL_.exit
-      (mem.write_i64 (local.get $v_0_0) (local.get $v_0_1) (i64.const 1))
-      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 8)) (i64.const 1))
-      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 16)) (i32.const 0) (i32.const 16))
-      (local.set $__t0 (i32.add (local.get $v_0_1) (i32.const 32)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t0) (i32.const 8))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t0) (i32.const 4)) (handle.from_i32 (i32.const 0)))
-      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 40)) (i32.const 0) (i32.const 16))
-      (local.set $__t1 (i32.add (local.get $v_0_1) (i32.const 56)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t1) (i32.const 8))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t1) (i32.const 4)) (handle.from_i32 (i32.const 0)))
-      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 64)) (i64.const 0))
-      (local.set $__t2 (i32.add (local.get $v_0_1) (i32.const 72)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t2) (local.get $v_f.0_1))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_f.0_0))
-      (local.set $__t3 (i32.add (local.get $v_0_1) (i32.const 80)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t3) (local.get $v_f.1_1))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t3) (i32.const 4)) (local.get $v_f.1_0))
-      (local.set $__t4 (i32.add (local.get $v_0_1) (i32.const 88)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t4) (i32.const 0))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t4) (i32.const 4)) (handle.null))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 104)) (i32.const 0))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 108)) (i32.const 0))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 112)) (i32.const 0))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 116)) (i32.const 1))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 117)) (i32.const 2))
-      (return (local.get $v_0_0) (local.get $v_0_1))
-    )
-    ;; bb4.i.i
-    (unreachable)
-    (unreachable)
-  )
   (func $fn__RNvCs9fI7AFi5XNT_7signals17record_dependency (param $v_dep_0 handle) (param $v_dep_1 i32)
     (local $v_frame_ptr_0 handle)
     (local $v_frame_ptr_1 i32)
@@ -1068,7 +1063,7 @@
         (br_if $__blk_37 (i32.eqz (i64.lt_u (local.get $v__51) (i64.const 9223372036854775807))))
         (block $__blk_36
           ;; bb28
-          (local.set $v_dep_ver (mem.read_i32 (local.get $v__45_0) (i32.add (local.get $v__45_1) (i32.const 108))))
+          (local.set $v_dep_ver (mem.read_i32 (local.get $v__45_0) (i32.add (local.get $v__45_1) (i32.const 88))))
           (local.set $v__62_0 (mem.read_handle (local.get $v_obs_0) (i32.add (local.get $v_obs_1) (i32.const 4))))
           (local.set $v__62_1 (mem.read_i32 (local.get $v_obs_0) (local.get $v_obs_1)))
           (local.set $v__64_1 (i32.add (local.get $v__62_1) (i32.const 16)))
@@ -1292,261 +1287,34 @@
     ;; bb26
     (return)
   )
-  (func $fn__RNvCs9fI7AFi5XNT_7signals19create_effect_boxed (export "_RNvCs9fI7AFi5XNT_7signals19create_effect_boxed") (param $v_f.0_0 handle) (param $v_f.0_1 i32) (param $v_f.1_0 handle) (param $v_f.1_1 i32) (result handle i32)
-    (local $v_0_0 handle)
-    (local $v_0_1 i32)
-    (local $__frame handle)
-    (local $__t0 i32)
-    (local $__t1 i32)
-    (local $__t2 i32)
-    (local $__t3 i32)
-    (local.set $__frame (mem.frame_alloc (i32.const 8)))
-    (block $__blk_2
-      ;; start
-      (local.set $v_0_0 (mem.alloc (i32.const 120)))
-      (local.set $v_0_1 (i32.const 0))
-      (br_if $__blk_2 (i32.and (mem.eq (local.get $v_0_0) (handle.null)) (i32.eq (local.get $v_0_1) (i32.const 0))))
-      ;; _RNvMs7_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE3newBL_.exit
-      (mem.write_i64 (local.get $v_0_0) (local.get $v_0_1) (i64.const 1))
-      (mem.write_i64 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 8)) (i64.const 1))
-      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 16)) (i32.const 0) (i32.const 16))
-      (local.set $__t0 (i32.add (local.get $v_0_1) (i32.const 32)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t0) (i32.const 8))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t0) (i32.const 4)) (handle.from_i32 (i32.const 0)))
-      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 40)) (i32.const 0) (i32.const 16))
-      (local.set $__t1 (i32.add (local.get $v_0_1) (i32.const 56)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t1) (i32.const 8))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t1) (i32.const 4)) (handle.from_i32 (i32.const 0)))
-      (mem.fill (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 64)) (i32.const 0) (i32.const 16))
-      (local.set $__t2 (i32.add (local.get $v_0_1) (i32.const 88)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t2) (local.get $v_f.0_1))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t2) (i32.const 4)) (local.get $v_f.0_0))
-      (local.set $__t3 (i32.add (local.get $v_0_1) (i32.const 96)))
-      (mem.write_i32 (local.get $v_0_0) (local.get $__t3) (local.get $v_f.1_1))
-      (mem.write_handle (local.get $v_0_0) (i32.add (local.get $__t3) (i32.const 4)) (local.get $v_f.1_0))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 104)) (i32.const 0))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 108)) (i32.const 0))
-      (mem.write_i32 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 112)) (i32.const 0))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 116)) (i32.const 2))
-      (mem.write_u8 (local.get $v_0_0) (i32.add (local.get $v_0_1) (i32.const 117)) (i32.const 2))
-      (mem.write_i32 (local.get $__frame) (i32.const 0) (local.get $v_0_1))
-      (mem.write_handle (local.get $__frame) (i32.const 4) (local.get $v_0_0))
-      (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $__frame) (i32.const 0))
-      (mem.frame_free (local.get $__frame))
-      (return (local.get $v_0_0) (local.get $v_0_1))
-    )
-    ;; bb4.i.i
-    (unreachable)
-    (unreachable)
-  )
-  (func $fn__RNvMs0_Cs9fI7AFi5XNT_7signalsINtB5_6SignallE3get (export "_RNvMs0_Cs9fI7AFi5XNT_7signalsINtB5_6SignallE3get") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
-    (local $v__6_0 handle)
-    (local $v__6_1 i32)
-    (local $v__12 i64)
-    (local $v__0 i32)
-    (block $__blk_2
-      ;; start
-      (call $fn__RNvCs9fI7AFi5XNT_7signals17record_dependency (local.get $v_self_0) (local.get $v_self_1))
-      (local.set $v__6_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
-      (local.set $v__6_1 (mem.read_i32 (local.get $v_self_0) (local.get $v_self_1)))
-      (local.set $v__12 (mem.read_i64 (local.get $v__6_0) (i32.add (local.get $v__6_1) (i32.const 16))))
-      (br_if $__blk_2 (i32.eqz (i64.lt_u (local.get $v__12) (i64.const 9223372036854775807))))
-      ;; bb3
-      (local.set $v__0 (mem.read_i32 (local.get $v__6_0) (i32.add (local.get $v__6_1) (i32.const 104))))
-      (return (local.get $v__0))
-    )
-    ;; bb4
-    (unreachable)
-    (unreachable)
-  )
-  (func $fn__RNvMs0_Cs9fI7AFi5XNT_7signalsINtB5_6SignallE3set (export "_RNvMs0_Cs9fI7AFi5XNT_7signalsINtB5_6SignallE3set") (param $v_self_0 handle) (param $v_self_1 i32) (param $v_val i32)
-    (local $v__21_0 handle)
-    (local $v__21_1 i32)
-    (local $v__26 i64)
-    (local $v_1_1 i32)
-    (local $v__6 i32)
-    (local $v_2_1 i32)
-    (local $v_3 i32)
-    (local $v__14 i64)
-    (local $v__5.i.i.pre_0 handle)
-    (local $v__5.i.i.pre_1 i32)
-    (local $v__7.sroa.0.04.i.i i64)
-    (local $v__8.i.i_1 i32)
-    (local $v_7 i64)
-    (local $v__5.i.i.i.i_0 handle)
-    (local $v__5.i.i.i.i_1 i32)
-    (local $v__7.i.i.i.i i64)
-    (local $v__6.i.i.i.i i64)
-    (local $v__9.i.i.i.i i64)
-    (local $v_i.sroa.0.014 i64)
-    (local $v_eff_1 i32)
-    (local $v__46_0 handle)
-    (local $v__46_1 i32)
-    (local $v__52 i64)
-    (local $v_11 i32)
-    (local $v_12 i64)
-    (local $__frame handle)
-    (local.set $__frame (mem.frame_alloc (i32.const 24)))
-    (block $__blk_16
-      ;; start
-      (local.set $v__21_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
-      (local.set $v__21_1 (mem.read_i32 (local.get $v_self_0) (local.get $v_self_1)))
-      (local.set $v__26 (mem.read_i64 (local.get $v__21_0) (i32.add (local.get $v__21_1) (i32.const 16))))
-      (br_if $__blk_16 (i32.eqz (i64.eqz (local.get $v__26))))
-      (block $__blk_15
-        ;; bb15
-        (local.set $v_1_1 (i32.add (local.get $v__21_1) (i32.const 104)))
-        (local.set $v__6 (mem.read_i32 (local.get $v__21_0) (local.get $v_1_1)))
-        (br_if $__blk_15 (i32.eq (local.get $v_val) (local.get $v__6)))
-        (block $__blk_12
-          ;; bb2
-          (mem.write_i32 (local.get $v__21_0) (local.get $v_1_1) (local.get $v_val))
-          (local.set $v_2_1 (i32.add (local.get $v__21_1) (i32.const 108)))
-          (local.set $v_3 (mem.read_i32 (local.get $v__21_0) (local.get $v_2_1)))
-          (mem.write_i32 (local.get $v__21_0) (local.get $v_2_1) (i32.add (local.get $v_3) (i32.const 1)))
-          (mem.write_i64 (local.get $__frame) (i32.const 0) (i64.const 0))
-          (mem.write_i32 (local.get $__frame) (i32.const 8) (i32.const 8))
-          (mem.write_handle (local.get $__frame) (i32.const 12) (handle.from_i32 (i32.const 0)))
-          (mem.write_i64 (local.get $__frame) (i32.const 16) (i64.const 0))
-          (call $fn__RNvCs9fI7AFi5XNT_7signals15propagate_dirty (local.get $v_self_0) (local.get $v_self_1) (i32.const 1) (local.get $__frame) (i32.const 0))
-          (local.set $v__14 (mem.read_i64 (local.get $__frame) (i32.const 16)))
-          (local.set $v__5.i.i.pre_0 (mem.read_handle (local.get $__frame) (i32.const 12)))
-          (local.set $v__5.i.i.pre_1 (mem.read_i32 (local.get $__frame) (i32.const 8)))
-          (if (i64.eqz (local.get $v__14))
-            (then
-              (br $__blk_12)
-            )
-            (else
-              (local.set $v_i.sroa.0.014 (i64.const 0))
-            ))
-          (block $__blk_11
-            (loop $__loop_3
-              ;; bb16
-              (local.set $v_eff_1 (i32.add (local.get $v__5.i.i.pre_1) (i32.mul (i32.wrap_i64 (local.get $v_i.sroa.0.014)) (i32.const 8))))
-              (local.set $v__46_0 (mem.read_handle (local.get $v__5.i.i.pre_0) (i32.add (local.get $v_eff_1) (i32.const 4))))
-              (local.set $v__46_1 (mem.read_i32 (local.get $v__5.i.i.pre_0) (local.get $v_eff_1)))
-              (local.set $v__52 (mem.read_i64 (local.get $v__46_0) (i32.add (local.get $v__46_1) (i32.const 16))))
-              (br_if $__blk_11 (i32.eqz (i64.lt_u (local.get $v__52) (i64.const 9223372036854775807))))
-              (block $__blk_6
-                ;; bb17
-                (local.set $v_11 (mem.read_u8 (local.get $v__46_0) (i32.add (local.get $v__46_1) (i32.const 117))))
-                (br_if $__blk_6 (i32.eqz (i32.and (local.get $v_11) (i32.const 255))))
-                ;; bb6
-                (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $v__5.i.i.pre_0) (local.get $v_eff_1))
-              )
-              ;; bb10
-              (local.set $v_12 (i64.add (local.get $v_i.sroa.0.014) (i64.const 1)))
-              (if (i32.eqz (i64.eq (local.get $v_12) (local.get $v__14))) (then
-                (local.set $v_i.sroa.0.014 (local.get $v_12))
-                (br $__loop_3)
-              ))
-            )
-            ;; bb2.i.i.preheader
-            (local.set $v__7.sroa.0.04.i.i (i64.const 0))
-            (loop $__loop_8
-              (block $__blk_10
-                ;; bb2.i.i
-                (local.set $v__8.i.i_1 (i32.add (local.get $v__5.i.i.pre_1) (i32.mul (i32.wrap_i64 (local.get $v__7.sroa.0.04.i.i)) (i32.const 8))))
-                (local.set $v_7 (i64.add (local.get $v__7.sroa.0.04.i.i) (i64.const 1)))
-                (local.set $v__5.i.i.i.i_0 (mem.read_handle (local.get $v__5.i.i.pre_0) (i32.add (local.get $v__8.i.i_1) (i32.const 4))))
-                (local.set $v__5.i.i.i.i_1 (mem.read_i32 (local.get $v__5.i.i.pre_0) (local.get $v__8.i.i_1)))
-                (local.set $v__7.i.i.i.i (mem.read_i64 (local.get $v__5.i.i.i.i_0) (local.get $v__5.i.i.i.i_1)))
-                (local.set $v__6.i.i.i.i (i64.add (local.get $v__7.i.i.i.i) (i64.const -1)))
-                (mem.write_i64 (local.get $v__5.i.i.i.i_0) (local.get $v__5.i.i.i.i_1) (local.get $v__6.i.i.i.i))
-                (br_if $__blk_10 (i32.eqz (i64.eqz (local.get $v__6.i.i.i.i))))
-                ;; bb1.i.i.i.i
-                (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__5.i.i.pre_0) (local.get $v__8.i.i_1))
-              )
-              ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit.i.i
-              (if (i64.eq (local.get $v__14) (local.get $v_7))
-                (then
-                  (br $__blk_12)
-                )
-                (else
-                  (local.set $v__7.sroa.0.04.i.i (local.get $v_7))
-                  (br $__loop_8)
-                ))
-            )
-          )
-          ;; bb18
-          (unreachable)
-          (unreachable)
-        )
-        (block $__blk_14
-          ;; _RNvXsq_NtCsk3r1bwIROfw_5alloc3vecINtB5_3VecINtNtNtB7_3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEENtNtNtCs3BrL5760FL7_4core3ops4drop4Drop4dropB11_.exit.i
-          (local.set $v__9.i.i.i.i (mem.read_i64 (local.get $__frame) (i32.const 0)))
-          (br_if $__blk_14 (i64.eqz (local.get $v__9.i.i.i.i)))
-          ;; bb6.i.i.i.i
-          (if (i32.eqz (mem.is_null (local.get $v__5.i.i.pre_0))) (then (mem.free (local.get $v__5.i.i.pre_0))))
-        )
-        ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc3vec3VecINtNtNtBG_3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEEB1u_.exit
-      )
-      ;; bb13
-      (mem.frame_free (local.get $__frame))
-      (return)
-    )
-    ;; bb14
-    (unreachable)
-    (unreachable)
-  )
-  (func $fn__RNvMs1_Cs9fI7AFi5XNT_7signalsINtB5_4MemolE3get (export "_RNvMs1_Cs9fI7AFi5XNT_7signalsINtB5_4MemolE3get") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
-    (local $v__8_0 handle)
-    (local $v__8_1 i32)
-    (local $v__14 i64)
-    (local $v__0 i32)
-    (block $__blk_2
-      ;; start
-      (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $v_self_0) (local.get $v_self_1))
-      (call $fn__RNvCs9fI7AFi5XNT_7signals17record_dependency (local.get $v_self_0) (local.get $v_self_1))
-      (local.set $v__8_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
-      (local.set $v__8_1 (mem.read_i32 (local.get $v_self_0) (local.get $v_self_1)))
-      (local.set $v__14 (mem.read_i64 (local.get $v__8_0) (i32.add (local.get $v__8_1) (i32.const 16))))
-      (br_if $__blk_2 (i32.eqz (i64.lt_u (local.get $v__14) (i64.const 9223372036854775807))))
-      ;; bb4
-      (local.set $v__0 (mem.read_i32 (local.get $v__8_0) (i32.add (local.get $v__8_1) (i32.const 104))))
-      (return (local.get $v__0))
-    )
-    ;; bb5
-    (unreachable)
-    (unreachable)
-  )
-  (func $fn__RNvMs1_Cs9fI7AFi5XNT_7signalsINtB5_4MemolE8computes (export "_RNvMs1_Cs9fI7AFi5XNT_7signalsINtB5_4MemolE8computes") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
+  (func $fn__RNvCs9fI7AFi5XNT_7signals18node_compute_count (export "_RNvCs9fI7AFi5XNT_7signals18node_compute_count") (param $v_node_0 handle) (param $v_node_1 i32) (result i32)
     (local $v__4_0 handle)
     (local $v__4_1 i32)
     (local $v__10 i64)
     (local $v__0 i32)
     (block $__blk_2
       ;; start
-      (local.set $v__4_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
-      (local.set $v__4_1 (mem.read_i32 (local.get $v_self_0) (local.get $v_self_1)))
+      (local.set $v__4_0 (mem.read_handle (local.get $v_node_0) (i32.add (local.get $v_node_1) (i32.const 4))))
+      (local.set $v__4_1 (mem.read_i32 (local.get $v_node_0) (local.get $v_node_1)))
       (local.set $v__10 (mem.read_i64 (local.get $v__4_0) (i32.add (local.get $v__4_1) (i32.const 16))))
       (br_if $__blk_2 (i32.eqz (i64.lt_u (local.get $v__10) (i64.const 9223372036854775807))))
       ;; bb2
-      (local.set $v__0 (mem.read_i32 (local.get $v__4_0) (i32.add (local.get $v__4_1) (i32.const 112))))
+      (local.set $v__0 (mem.read_i32 (local.get $v__4_0) (i32.add (local.get $v__4_1) (i32.const 92))))
       (return (local.get $v__0))
     )
     ;; bb3
     (unreachable)
     (unreachable)
   )
-  (func $fn__RNvMs2_Cs9fI7AFi5XNT_7signalsNtB5_6Effect4runs (export "_RNvMs2_Cs9fI7AFi5XNT_7signalsNtB5_6Effect4runs") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
-    (local $v__4_0 handle)
-    (local $v__4_1 i32)
-    (local $v__10 i64)
+  (func $fn__RNvCs9fI7AFi5XNT_7signals9pull_node (export "_RNvCs9fI7AFi5XNT_7signals9pull_node") (param $v_node_0 handle) (param $v_node_1 i32)
+    (call $fn__RNvCs9fI7AFi5XNT_7signals11update_node (local.get $v_node_0) (local.get $v_node_1))
+    (call $fn__RNvCs9fI7AFi5XNT_7signals17record_dependency (local.get $v_node_0) (local.get $v_node_1))
+    (return)
+  )
+  (func $fn__RNvMs4_Cs9fI7AFi5XNT_7signalsNtB5_6Effect4runs (export "_RNvMs4_Cs9fI7AFi5XNT_7signalsNtB5_6Effect4runs") (param $v_self_0 handle) (param $v_self_1 i32) (result i32)
     (local $v__0 i32)
-    (block $__blk_2
-      ;; start
-      (local.set $v__4_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
-      (local.set $v__4_1 (mem.read_i32 (local.get $v_self_0) (local.get $v_self_1)))
-      (local.set $v__10 (mem.read_i64 (local.get $v__4_0) (i32.add (local.get $v__4_1) (i32.const 16))))
-      (br_if $__blk_2 (i32.eqz (i64.lt_u (local.get $v__10) (i64.const 9223372036854775807))))
-      ;; bb2
-      (local.set $v__0 (mem.read_i32 (local.get $v__4_0) (i32.add (local.get $v__4_1) (i32.const 112))))
-      (return (local.get $v__0))
-    )
-    ;; bb3
-    (unreachable)
-    (unreachable)
+    (local.set $v__0 (call $fn__RNvCs9fI7AFi5XNT_7signals18node_compute_count (local.get $v_self_0) (local.get $v_self_1)))
+    (return (local.get $v__0))
   )
   (func $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (export "_RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_") (param $v_self_0 handle) (param $v_self_1 i32)
     (local $v__3_0 handle)
@@ -1560,31 +1328,23 @@
     (local $v_5_1 i32)
     (local $v__7.i.i.i.i i64)
     (local $v__9.i.i.i.i i64)
-    (local $v_10_0 handle)
-    (local $v_10_1 i32)
-    (local $v__6.1.i.i2.i_0 handle)
-    (local $v__6.1.i.i2.i_1 i32)
-    (local $v_13_0 handle)
-    (local $v_13_1 i32)
-    (local $v__7.i.i.i6.i i64)
-    (local $v__9.i.i.i8.i i64)
     (local $v__5.i.i_0 handle)
     (local $v__5.i.i_1 i32)
     (local $v__4.i.i i64)
     (local $v__7.sroa.0.0.i.i5 i64)
     (local $v__8.i.i_1 i32)
-    (local $v_19 i64)
+    (local $v_11 i64)
     (local $v__5.i.i1_0 handle)
     (local $v__5.i.i1_1 i32)
     (local $v__7.i.i i64)
     (local $v__6.i.i i64)
-    (local $v__9.i.i.i10.i i64)
-    (local $v_22_1 i32)
+    (local $v__9.i.i.i2.i i64)
+    (local $v_14_1 i32)
     (local $v__5.i.i.i_0 handle)
     (local $v__5.i.i.i_1 i32)
     (local $v__4.i.i.i i64)
     (local $v__7.sroa.0.04.i.i.i i64)
-    (local $v_25 i64)
+    (local $v_17 i64)
     (local $v__13.i.i.i.i.i_0 handle)
     (local $v__13.i.i.i.i.i_1 i32)
     (local $v__18.i.i.i.i.i_1 i32)
@@ -1599,8 +1359,6 @@
     (local $__t2 i32)
     (local $__t3 i32)
     (local $__t4 i32)
-    (local $__t5 i32)
-    (local $__t6 i32)
     (block $__blk_5
       ;; start
       (local.set $v__3_0 (mem.read_handle (local.get $v_self_0) (i32.add (local.get $v_self_1) (i32.const 4))))
@@ -1619,7 +1377,7 @@
         (local.set $v_5_1 (mem.read_i32 (local.get $v__6.1.i.i.i_0) (local.get $v__6.1.i.i.i_1)))
         (br_if $__blk_3 (i32.and (mem.eq (local.get $v_5_0) (handle.null)) (i32.eq (local.get $v_5_1) (i32.const 0))))
         ;; is_not_null.i.i.i
-        (call_ref (type $__sig_0) (local.get $v_2_0) (local.get $v_2_1) (funcref.from_i32 (local.get $v_5_1)))
+        (call_ref (type $__sig_1) (local.get $v_2_0) (local.get $v_2_1) (funcref.from_i32 (local.get $v_5_1)))
       )
       ;; bb2.i.i.i
       (local.set $v__7.i.i.i.i (mem.read_i64 (local.get $v__6.1.i.i.i_0) (i32.add (local.get $v__6.1.i.i.i_1) (i32.const 8))))
@@ -1628,125 +1386,101 @@
       (local.set $v__9.i.i.i.i (mem.read_i64 (local.get $v__6.1.i.i.i_0) (i32.add (local.get $v__6.1.i.i.i_1) (i32.const 16))))
       (if (i32.eqz (mem.is_null (local.get $v_2_0))) (then (mem.free (local.get $v_2_0))))
     )
-    (block $__blk_10
-      ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxDINtNtNtB4_3ops8function5FnMutuEp6OutputlEL_EEECs9fI7AFi5XNT_7signals.exit.i
-      (local.set $__t2 (i32.add (local.get $v__3_1) (i32.const 88)))
-      (local.set $v_10_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t2) (i32.const 4))))
-      (local.set $v_10_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t2)))
-      (br_if $__blk_10 (i32.and (mem.eq (local.get $v_10_0) (handle.null)) (i32.eq (local.get $v_10_1) (i32.const 0))))
-      (block $__blk_8
-        ;; bb2.i1.i
-        (local.set $__t3 (i32.add (local.get $v__3_1) (i32.const 96)))
-        (local.set $v__6.1.i.i2.i_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t3) (i32.const 4))))
-        (local.set $v__6.1.i.i2.i_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t3)))
-        (local.set $v_13_0 (mem.read_handle (local.get $v__6.1.i.i2.i_0) (i32.add (local.get $v__6.1.i.i2.i_1) (i32.const 4))))
-        (local.set $v_13_1 (mem.read_i32 (local.get $v__6.1.i.i2.i_0) (local.get $v__6.1.i.i2.i_1)))
-        (br_if $__blk_8 (i32.and (mem.eq (local.get $v_13_0) (handle.null)) (i32.eq (local.get $v_13_1) (i32.const 0))))
-        ;; is_not_null.i.i4.i
-        (call_ref (type $__sig_0) (local.get $v_10_0) (local.get $v_10_1) (funcref.from_i32 (local.get $v_13_1)))
-      )
-      ;; bb2.i.i5.i
-      (local.set $v__7.i.i.i6.i (mem.read_i64 (local.get $v__6.1.i.i2.i_0) (i32.add (local.get $v__6.1.i.i2.i_1) (i32.const 8))))
-      (br_if $__blk_10 (i64.eqz (local.get $v__7.i.i.i6.i)))
-      ;; bb1.i.i.i7.i
-      (local.set $v__9.i.i.i8.i (mem.read_i64 (local.get $v__6.1.i.i2.i_0) (i32.add (local.get $v__6.1.i.i2.i_1) (i32.const 16))))
-      (if (i32.eqz (mem.is_null (local.get $v_10_0))) (then (mem.free (local.get $v_10_0))))
-    )
-    (block $__blk_14
-      ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxDINtNtNtB4_3ops8function5FnMutuEp6OutputuEL_EEECs9fI7AFi5XNT_7signals.exit.i
-      (local.set $__t4 (i32.add (local.get $v__3_1) (i32.const 32)))
-      (local.set $v__5.i.i_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t4) (i32.const 4))))
-      (local.set $v__5.i.i_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t4)))
+    (block $__blk_9
+      ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCsk3r1bwIROfw_5alloc5boxed3BoxDINtNtNtB4_3ops8function5FnMutuEp6OutputbEL_EEECs9fI7AFi5XNT_7signals.exit.i
+      (local.set $__t2 (i32.add (local.get $v__3_1) (i32.const 32)))
+      (local.set $v__5.i.i_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t2) (i32.const 4))))
+      (local.set $v__5.i.i_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t2)))
       (local.set $v__4.i.i (mem.read_i64 (local.get $v__3_0) (i32.add (local.get $v__3_1) (i32.const 40))))
       (if (i64.eqz (local.get $v__4.i.i))
         (then
-          (br $__blk_14)
+          (br $__blk_9)
         )
         (else
           (local.set $v__7.sroa.0.0.i.i5 (i64.const 0))
         ))
-      (loop $__loop_11
-        (block $__blk_13
-          ;; bb2.i11.i
+      (loop $__loop_6
+        (block $__blk_8
+          ;; bb2.i3.i
           (local.set $v__8.i.i_1 (i32.add (local.get $v__5.i.i_1) (i32.mul (i32.wrap_i64 (local.get $v__7.sroa.0.0.i.i5)) (i32.const 16))))
-          (local.set $v_19 (i64.add (local.get $v__7.sroa.0.0.i.i5) (i64.const 1)))
+          (local.set $v_11 (i64.add (local.get $v__7.sroa.0.0.i.i5) (i64.const 1)))
           (local.set $v__5.i.i1_0 (mem.read_handle (local.get $v__5.i.i_0) (i32.add (local.get $v__8.i.i_1) (i32.const 4))))
           (local.set $v__5.i.i1_1 (mem.read_i32 (local.get $v__5.i.i_0) (local.get $v__8.i.i_1)))
           (local.set $v__7.i.i (mem.read_i64 (local.get $v__5.i.i1_0) (local.get $v__5.i.i1_1)))
           (local.set $v__6.i.i (i64.add (local.get $v__7.i.i) (i64.const -1)))
           (mem.write_i64 (local.get $v__5.i.i1_0) (local.get $v__5.i.i1_1) (local.get $v__6.i.i))
-          (br_if $__blk_13 (i32.eqz (i64.eqz (local.get $v__6.i.i))))
+          (br_if $__blk_8 (i32.eqz (i64.eqz (local.get $v__6.i.i))))
           ;; bb1.i.i3
           (call $fn__RNvMs6_NtNtCsk3r1bwIROfw_5alloc3rcs2rcINtB5_2RcNtCs9fI7AFi5XNT_7signals4NodeE9drop_slowBL_ (local.get $v__5.i.i_0) (local.get $v__8.i.i_1))
         )
         ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc2RcNtCs9fI7AFi5XNT_7signals4NodeEEB1e_.exit
-        (if (i32.eqz (i64.eq (local.get $v__4.i.i) (local.get $v_19))) (then
-          (local.set $v__7.sroa.0.0.i.i5 (local.get $v_19))
-          (br $__loop_11)
+        (if (i32.eqz (i64.eq (local.get $v__4.i.i) (local.get $v_11))) (then
+          (local.set $v__7.sroa.0.0.i.i5 (local.get $v_11))
+          (br $__loop_6)
         ))
       )
     )
-    (block $__blk_16
+    (block $__blk_11
       ;; _RNvXsq_NtCsk3r1bwIROfw_5alloc3vecINtB5_3VecNtCs9fI7AFi5XNT_7signals7DepEdgeENtNtNtCs3BrL5760FL7_4core3ops4drop4Drop4dropBH_.exit.i
-      (local.set $v__9.i.i.i10.i (mem.read_i64 (local.get $v__3_0) (local.get $v_0_1)))
-      (br_if $__blk_16 (i64.eqz (local.get $v__9.i.i.i10.i)))
+      (local.set $v__9.i.i.i2.i (mem.read_i64 (local.get $v__3_0) (local.get $v_0_1)))
+      (br_if $__blk_11 (i64.eqz (local.get $v__9.i.i.i2.i)))
       ;; bb6.i.i.i.i
       (if (i32.eqz (mem.is_null (local.get $v__5.i.i_0))) (then (mem.free (local.get $v__5.i.i_0))))
     )
-    (block $__blk_21
+    (block $__blk_16
       ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtCsk3r1bwIROfw_5alloc7raw_vec6RawVecNtCs9fI7AFi5XNT_7signals7DepEdgeEEB1h_.exit.i
-      (local.set $v_22_1 (i32.add (local.get $v__3_1) (i32.const 48)))
-      (local.set $__t5 (i32.add (local.get $v__3_1) (i32.const 56)))
-      (local.set $v__5.i.i.i_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t5) (i32.const 4))))
-      (local.set $v__5.i.i.i_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t5)))
+      (local.set $v_14_1 (i32.add (local.get $v__3_1) (i32.const 48)))
+      (local.set $__t3 (i32.add (local.get $v__3_1) (i32.const 56)))
+      (local.set $v__5.i.i.i_0 (mem.read_handle (local.get $v__3_0) (i32.add (local.get $__t3) (i32.const 4))))
+      (local.set $v__5.i.i.i_1 (mem.read_i32 (local.get $v__3_0) (local.get $__t3)))
       (local.set $v__4.i.i.i (mem.read_i64 (local.get $v__3_0) (i32.add (local.get $v__3_1) (i32.const 64))))
       (if (i64.eqz (local.get $v__4.i.i.i))
         (then
-          (br $__blk_21)
+          (br $__blk_16)
         )
         (else
           (local.set $v__7.sroa.0.04.i.i.i (i64.const 0))
         ))
-      (loop $__loop_17
-        (block $__blk_20
-          ;; bb2.i.i9.i
-          (local.set $v_25 (i64.add (local.get $v__7.sroa.0.04.i.i.i) (i64.const 1)))
-          (local.set $__t6 (i32.add (local.get $v__5.i.i.i_1) (i32.mul (i32.wrap_i64 (local.get $v__7.sroa.0.04.i.i.i)) (i32.const 8))))
-          (local.set $v__13.i.i.i.i.i_0 (mem.read_handle (local.get $v__5.i.i.i_0) (i32.add (local.get $__t6) (i32.const 4))))
-          (local.set $v__13.i.i.i.i.i_1 (mem.read_i32 (local.get $v__5.i.i.i_0) (local.get $__t6)))
-          (br_if $__blk_20 (i32.and (mem.eq (local.get $v__13.i.i.i.i.i_0) (handle.from_i32 (i32.const -1))) (i32.eq (local.get $v__13.i.i.i.i.i_1) (i32.const -1))))
+      (loop $__loop_12
+        (block $__blk_15
+          ;; bb2.i.i1.i
+          (local.set $v_17 (i64.add (local.get $v__7.sroa.0.04.i.i.i) (i64.const 1)))
+          (local.set $__t4 (i32.add (local.get $v__5.i.i.i_1) (i32.mul (i32.wrap_i64 (local.get $v__7.sroa.0.04.i.i.i)) (i32.const 8))))
+          (local.set $v__13.i.i.i.i.i_0 (mem.read_handle (local.get $v__5.i.i.i_0) (i32.add (local.get $__t4) (i32.const 4))))
+          (local.set $v__13.i.i.i.i.i_1 (mem.read_i32 (local.get $v__5.i.i.i_0) (local.get $__t4)))
+          (br_if $__blk_15 (i32.and (mem.eq (local.get $v__13.i.i.i.i.i_0) (handle.from_i32 (i32.const -1))) (i32.eq (local.get $v__13.i.i.i.i.i_1) (i32.const -1))))
           ;; bb7.i.i.i.i.i
           (local.set $v__18.i.i.i.i.i_1 (i32.add (local.get $v__13.i.i.i.i.i_1) (i32.const 8)))
           (local.set $v__22.i.i.i.i.i (mem.read_i64 (local.get $v__13.i.i.i.i.i_0) (local.get $v__18.i.i.i.i.i_1)))
           (local.set $v__21.i.i.i.i.i (i64.add (local.get $v__22.i.i.i.i.i) (i64.const -1)))
           (mem.write_i64 (local.get $v__13.i.i.i.i.i_0) (local.get $v__18.i.i.i.i.i_1) (local.get $v__21.i.i.i.i.i))
-          (br_if $__blk_20 (i32.eqz (i64.eqz (local.get $v__21.i.i.i.i.i))))
+          (br_if $__blk_15 (i32.eqz (i64.eqz (local.get $v__21.i.i.i.i.i))))
           ;; bb1.i.i.i.i.i
           (if (i32.eqz (mem.is_null (local.get $v__13.i.i.i.i.i_0))) (then (mem.free (local.get $v__13.i.i.i.i.i_0))))
         )
         ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueINtNtNtCsk3r1bwIROfw_5alloc3rcs2rc4WeakNtCs9fI7AFi5XNT_7signals4NodeEEB1g_.exit.i.i.i
-        (if (i32.eqz (i64.eq (local.get $v__4.i.i.i) (local.get $v_25))) (then
-          (local.set $v__7.sroa.0.04.i.i.i (local.get $v_25))
-          (br $__loop_17)
+        (if (i32.eqz (i64.eq (local.get $v__4.i.i.i) (local.get $v_17))) (then
+          (local.set $v__7.sroa.0.04.i.i.i (local.get $v_17))
+          (br $__loop_12)
         ))
       )
     )
-    (block $__blk_23
+    (block $__blk_18
       ;; _RNvXsq_NtCsk3r1bwIROfw_5alloc3vecINtB5_3VecINtNtNtB7_3rcs2rc4WeakNtCs9fI7AFi5XNT_7signals4NodeEENtNtNtCs3BrL5760FL7_4core3ops4drop4Drop4dropB13_.exit.i.i
-      (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $v__3_0) (local.get $v_22_1)))
-      (br_if $__blk_23 (i64.eqz (local.get $v__9.i.i.i.i.i)))
+      (local.set $v__9.i.i.i.i.i (mem.read_i64 (local.get $v__3_0) (local.get $v_14_1)))
+      (br_if $__blk_18 (i64.eqz (local.get $v__9.i.i.i.i.i)))
       ;; bb6.i.i.i.i.i
       (if (i32.eqz (mem.is_null (local.get $v__5.i.i.i_0))) (then (mem.free (local.get $v__5.i.i.i_0))))
     )
-    (block $__blk_26
+    (block $__blk_21
       ;; _RINvNtCs3BrL5760FL7_4core3ptr9drop_glueNtCs9fI7AFi5XNT_7signals9NodeInnerEBD_.exit
-      (br_if $__blk_26 (i32.and (mem.eq (local.get $v__3_0) (handle.from_i32 (i32.const -1))) (i32.eq (local.get $v__3_1) (i32.const -1))))
+      (br_if $__blk_21 (i32.and (mem.eq (local.get $v__3_0) (handle.from_i32 (i32.const -1))) (i32.eq (local.get $v__3_1) (i32.const -1))))
       ;; bb7.i.i
       (local.set $v__18.i.i_1 (i32.add (local.get $v__3_1) (i32.const 8)))
       (local.set $v__22.i.i (mem.read_i64 (local.get $v__3_0) (local.get $v__18.i.i_1)))
       (local.set $v__21.i.i (i64.add (local.get $v__22.i.i) (i64.const -1)))
       (mem.write_i64 (local.get $v__3_0) (local.get $v__18.i.i_1) (local.get $v__21.i.i))
-      (br_if $__blk_26 (i32.eqz (i64.eqz (local.get $v__21.i.i))))
+      (br_if $__blk_21 (i32.eqz (i64.eqz (local.get $v__21.i.i))))
       ;; bb1.i.i
       (if (i32.eqz (mem.is_null (local.get $v__3_0))) (then (mem.free (local.get $v__3_0))))
     )

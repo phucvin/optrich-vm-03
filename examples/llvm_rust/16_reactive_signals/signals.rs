@@ -6,7 +6,6 @@ use alloc::boxed::Box;
 use alloc::rc::{Rc, Weak};
 use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
-use core::marker::PhantomData;
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub enum State {
@@ -30,16 +29,14 @@ struct DepEdge {
 struct NodeInner {
     kind: NodeKind,
     state: State,
-    value: i32,
     version: u32,
     compute_count: u32,
-    compute_fn: Option<Box<dyn FnMut() -> i32>>,
-    effect_fn: Option<Box<dyn FnMut()>>,
+    recompute: Option<Box<dyn FnMut() -> bool>>,
     deps: Vec<DepEdge>,
     subs: Vec<Weak<Node>>,
 }
 
-struct Node {
+pub struct Node {
     inner: RefCell<NodeInner>,
 }
 
@@ -66,16 +63,32 @@ impl Drop for ObserverGuard {
     }
 }
 
-#[derive(Clone)]
 pub struct Signal<T> {
     node: Rc<Node>,
-    _marker: PhantomData<T>,
+    value: Rc<RefCell<T>>,
 }
 
-#[derive(Clone)]
+impl<T> Clone for Signal<T> {
+    fn clone(&self) -> Self {
+        Self {
+            node: Rc::clone(&self.node),
+            value: Rc::clone(&self.value),
+        }
+    }
+}
+
 pub struct Memo<T> {
     node: Rc<Node>,
-    _marker: PhantomData<T>,
+    value: Rc<RefCell<Option<T>>>,
+}
+
+impl<T> Clone for Memo<T> {
+    fn clone(&self) -> Self {
+        Self {
+            node: Rc::clone(&self.node),
+            value: Rc::clone(&self.value),
+        }
+    }
 }
 
 pub struct Effect {
@@ -217,10 +230,10 @@ fn update_node(node: &Rc<Node>) {
         NodeKind::Signal => {
             node.inner.borrow_mut().state = State::Clean;
         }
-        NodeKind::Memo => {
+        NodeKind::Memo | NodeKind::Effect => {
             let maybe_fn = {
                 let mut inner = node.inner.borrow_mut();
-                let f = inner.compute_fn.take();
+                let f = inner.recompute.take();
                 if f.is_some() {
                     inner.deps.clear();
                 }
@@ -233,166 +246,186 @@ fn update_node(node: &Rc<Node>) {
                 };
                 CURRENT_OBSERVER.0.set(&frame as *const ObserverFrame);
                 let _guard = ObserverGuard { prev: frame.prev };
-                let next_val = f();
+                let value_changed = f();
                 drop(_guard);
 
                 let mut inner = node.inner.borrow_mut();
-                inner.compute_fn = Some(f);
+                inner.recompute = Some(f);
                 inner.compute_count += 1;
-                if inner.version == 0 || inner.value != next_val {
-                    inner.value = next_val;
+                if kind == NodeKind::Memo && (inner.version == 0 || value_changed) {
                     inner.version += 1;
                 }
             }
             node.inner.borrow_mut().state = State::Clean;
         }
-        NodeKind::Effect => {
-            let maybe_fn = {
-                let mut inner = node.inner.borrow_mut();
-                let f = inner.effect_fn.take();
-                if f.is_some() {
-                    inner.deps.clear();
-                }
-                f
-            };
-            if let Some(mut f) = maybe_fn {
-                let frame = ObserverFrame {
-                    observer: node as *const Rc<Node>,
-                    prev: CURRENT_OBSERVER.0.get(),
-                };
-                CURRENT_OBSERVER.0.set(&frame as *const ObserverFrame);
-                let _guard = ObserverGuard { prev: frame.prev };
-                f();
-                drop(_guard);
-
-                let mut inner = node.inner.borrow_mut();
-                inner.effect_fn = Some(f);
-                inner.compute_count += 1;
-            }
-            node.inner.borrow_mut().state = State::Clean;
-        }
     }
 }
 
 #[inline(never)]
-pub fn create_signal(initial: i32) -> Signal<i32> {
-    Signal {
-        node: Rc::new(Node {
-            inner: RefCell::new(NodeInner {
-                kind: NodeKind::Signal,
-                state: State::Clean,
-                value: initial,
-                version: 1,
-                compute_count: 0,
-                compute_fn: None,
-                effect_fn: None,
-                deps: Vec::new(),
-                subs: Vec::new(),
-            }),
+pub fn new_signal_node() -> Rc<Node> {
+    Rc::new(Node {
+        inner: RefCell::new(NodeInner {
+            kind: NodeKind::Signal,
+            state: State::Clean,
+            version: 1,
+            compute_count: 0,
+            recompute: None,
+            deps: Vec::new(),
+            subs: Vec::new(),
         }),
-        _marker: PhantomData,
-    }
+    })
 }
 
 #[inline(never)]
-pub fn create_memo_boxed(f: Box<dyn FnMut() -> i32>) -> Memo<i32> {
-    Memo {
-        node: Rc::new(Node {
-            inner: RefCell::new(NodeInner {
-                kind: NodeKind::Memo,
-                state: State::Dirty,
-                value: 0,
-                version: 0,
-                compute_count: 0,
-                compute_fn: Some(f),
-                effect_fn: None,
-                deps: Vec::new(),
-                subs: Vec::new(),
-            }),
+pub fn new_memo_node(recompute: Box<dyn FnMut() -> bool>) -> Rc<Node> {
+    Rc::new(Node {
+        inner: RefCell::new(NodeInner {
+            kind: NodeKind::Memo,
+            state: State::Dirty,
+            version: 0,
+            compute_count: 0,
+            recompute: Some(recompute),
+            deps: Vec::new(),
+            subs: Vec::new(),
         }),
-        _marker: PhantomData,
-    }
-}
-
-pub fn create_memo(f: impl FnMut() -> i32 + 'static) -> Memo<i32> {
-    create_memo_boxed(Box::new(f))
+    })
 }
 
 #[inline(never)]
-pub fn create_effect_boxed(f: Box<dyn FnMut()>) -> Effect {
+pub fn new_effect_node(recompute: Box<dyn FnMut() -> bool>) -> Rc<Node> {
     let node = Rc::new(Node {
         inner: RefCell::new(NodeInner {
             kind: NodeKind::Effect,
             state: State::Dirty,
-            value: 0,
             version: 0,
             compute_count: 0,
-            compute_fn: None,
-            effect_fn: Some(f),
+            recompute: Some(recompute),
             deps: Vec::new(),
             subs: Vec::new(),
         }),
     });
     update_node(&node);
+    node
+}
+
+#[inline(never)]
+pub fn track_node(node: &Rc<Node>) {
+    record_dependency(node);
+}
+
+#[inline(never)]
+pub fn pull_node(node: &Rc<Node>) {
+    update_node(node);
+    record_dependency(node);
+}
+
+#[inline(never)]
+pub fn notify_node(node: &Rc<Node>) {
+    node.inner.borrow_mut().version += 1;
+    let mut dirty_effects: Vec<Rc<Node>> = Vec::new();
+    propagate_dirty(node, true, &mut dirty_effects);
+    let mut i = 0;
+    while i < dirty_effects.len() {
+        let eff = &dirty_effects[i];
+        if eff.inner.borrow().state != State::Clean {
+            update_node(eff);
+        }
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn node_compute_count(node: &Rc<Node>) -> u32 {
+    node.inner.borrow().compute_count
+}
+
+pub fn create_signal<T: 'static>(initial: T) -> Signal<T> {
+    Signal {
+        node: new_signal_node(),
+        value: Rc::new(RefCell::new(initial)),
+    }
+}
+
+pub fn create_memo<T: PartialEq + 'static>(mut f: impl FnMut() -> T + 'static) -> Memo<T> {
+    let value: Rc<RefCell<Option<T>>> = Rc::new(RefCell::new(None));
+    let value_for_fn = Rc::clone(&value);
+    let node = new_memo_node(Box::new(move || {
+        let next = f();
+        let mut slot = value_for_fn.borrow_mut();
+        let changed = match slot.as_ref() {
+            Some(cur) => *cur != next,
+            None => true,
+        };
+        if changed {
+            *slot = Some(next);
+        }
+        changed
+    }));
+    Memo { node, value }
+}
+
+pub fn create_effect(mut f: impl FnMut() + 'static) -> Effect {
+    let node = new_effect_node(Box::new(move || {
+        f();
+        false
+    }));
     Effect { node }
 }
 
-pub fn create_effect(f: impl FnMut() + 'static) -> Effect {
-    create_effect_boxed(Box::new(f))
-}
-
-impl Signal<i32> {
-    #[inline(never)]
-    pub fn get(&self) -> i32 {
-        record_dependency(&self.node);
-        self.node.inner.borrow().value
+impl<T> Signal<T> {
+    pub fn get(&self) -> T
+    where
+        T: Clone,
+    {
+        track_node(&self.node);
+        self.value.borrow().clone()
     }
 
-    #[inline(never)]
-    pub fn set(&self, val: i32) {
+    pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        track_node(&self.node);
+        f(&*self.value.borrow())
+    }
+
+    pub fn set(&self, val: T)
+    where
+        T: PartialEq,
+    {
         let changed = {
-            let mut inner = self.node.inner.borrow_mut();
-            if inner.value == val {
+            let mut slot = self.value.borrow_mut();
+            if *slot == val {
                 false
             } else {
-                inner.value = val;
-                inner.version += 1;
+                *slot = val;
                 true
             }
         };
-        if !changed {
-            return;
-        }
-        let mut dirty_effects: Vec<Rc<Node>> = Vec::new();
-        propagate_dirty(&self.node, true, &mut dirty_effects);
-        let mut i = 0;
-        while i < dirty_effects.len() {
-            let eff = &dirty_effects[i];
-            if eff.inner.borrow().state != State::Clean {
-                update_node(eff);
-            }
-            i += 1;
+        if changed {
+            notify_node(&self.node);
         }
     }
 }
 
-impl Memo<i32> {
-    #[inline(never)]
-    pub fn get(&self) -> i32 {
-        update_node(&self.node);
-        record_dependency(&self.node);
-        self.node.inner.borrow().value
+impl<T> Memo<T> {
+    pub fn get(&self) -> T
+    where
+        T: Clone,
+    {
+        pull_node(&self.node);
+        self.value.borrow().as_ref().unwrap().clone()
     }
 
-    #[inline(never)]
+    pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        pull_node(&self.node);
+        f(self.value.borrow().as_ref().unwrap())
+    }
+
     pub fn computes(&self) -> u32 {
-        self.node.inner.borrow().compute_count
+        node_compute_count(&self.node)
     }
 }
 
 impl Effect {
-    #[inline(never)]
     pub fn runs(&self) -> u32 {
-        self.node.inner.borrow().compute_count
+        node_compute_count(&self.node)
     }
 }
