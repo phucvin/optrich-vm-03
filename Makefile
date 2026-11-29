@@ -8,7 +8,7 @@ CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp src/binaryen_opt.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
-.PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat test-asan clean
+.PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat bench-lang test-asan clean
 
 all: $(BUILD_DIR)/optrich $(BUILD_DIR)/llvm2wat wasm
 
@@ -50,6 +50,9 @@ $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/bench_llvm2wat: benchmarks/bench_llvm2wat.cpp $(CORE_OBJS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/bench_lang: benchmarks/lang_compare/bench_lang.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/example_shared_buffer: examples/11_host_shared_buffer/host_demo.cpp $(CORE_OBJS) | $(BUILD_DIR)
@@ -115,6 +118,9 @@ bench: $(BUILD_DIR)/bench_vm
 
 bench-llvm2wat: $(BUILD_DIR)/bench_llvm2wat
 	./$(BUILD_DIR)/bench_llvm2wat
+
+bench-lang: $(BUILD_DIR)/llvm2wat $(BUILD_DIR)/bench_lang
+	bash benchmarks/lang_compare/run.sh
 
 test-asan: | $(BUILD_DIR)
 	$(CXX) $(DEBUG_FLAGS) tests/test_memory_store.cpp src/memory_store.cpp -o $(BUILD_DIR)/test_memory_store_asan
