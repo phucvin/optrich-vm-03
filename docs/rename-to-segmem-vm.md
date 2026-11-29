@@ -19,7 +19,7 @@ This plan transitions the project from **`optrich-vm-03`** to **`segmem-vm-01`**
 | **Compiler intrinsics & init** | `optrich_alloc`, `optrich_free`, `$__optrich_init` | `segmem_alloc`, `segmem_free`, `$__segmem_init` |
 | **Macros** | `OPTRICH_USE_COMPUTED_GOTO`, `OPTRICH_RT_COMPUTED_GOTO` | `SEGMEM_USE_COMPUTED_GOTO`, `SEGMEM_RT_COMPUTED_GOTO` |
 | **Env vars & temp files** | `OPTRICH_LLVM_DIS`, `OPTRICH_WASM64_SYSROOT`, `/tmp/optrich_*` | `SEGMEM_LLVM_DIS`, `SEGMEM_WASM64_SYSROOT`, `/tmp/segmem_*` |
-| **Rust guest helper crate** | `examples/llvm_rust/optrich_host.rs` (`optrich_host`) | `examples/llvm_rust/segmem_host.rs` (`segmem_host`) |
+| **Rust guest helper crate** | `examples/llvm_rust/optrich_host.rs` (`optrich_host`) | `examples/llvm_rust/host.rs` (`host`) |
 
 ---
 
@@ -100,9 +100,9 @@ This plan transitions the project from **`optrich-vm-03`** to **`segmem-vm-01`**
 1. Update all hand-written `.wat` examples in `examples/` (`01_*.wat` through `11_*`, multi-module examples, `.trap.wat` demos) to use `seghdl`, `seghdl.*`, `segmem.*`, and `segptr.*`.
 2. Update `scripts/regen_ll.sh`:
    * `SEGMEM_WASM64_SYSROOT`
-   * `--crate-name=segmem_host` and `examples/llvm_rust/segmem_host.rs`
-3. `git mv examples/llvm_rust/optrich_host.rs examples/llvm_rust/segmem_host.rs`.
-4. Update `extern crate optrich_host` / `use optrich_host::` → `segmem_host` across all Rust examples in `examples/llvm_rust/`.
+   * `--crate-name=host` and `examples/llvm_rust/host.rs`
+3. `git mv examples/llvm_rust/optrich_host.rs examples/llvm_rust/host.rs`.
+4. Update `extern crate optrich_host` / `use optrich_host::` → `host` across all Rust examples in `examples/llvm_rust/`.
 5. Re-run `scripts/regen_ll.sh` and `./build/llvm2wat` to cleanly regenerate all `.ll` and `.wat` files in `examples/llvm_rust/` and `examples/llvm_multilang/` (avoiding hand-editing mangled Rust symbols).
 6. Update `examples/README.md` and `examples/llvm_rust/README.md`.
 
