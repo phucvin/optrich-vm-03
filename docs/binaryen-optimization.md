@@ -1,6 +1,6 @@
 # Binaryen (`wasm-opt`) Optimization Bridge
 
-`optrich-vm-03` includes an optional **Lower → `wasm-opt` → Lift** optimization bridge ([`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) wired into `llvm2wat` via `--binaryen`. It lets Optrich WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen or re-implementing CFG liveness and register-like slot allocation.
+`optrich-vm-03` runs a **Lower → `wasm-opt` → Lift** optimization bridge ([`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets Optrich WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen or re-implementing CFG liveness and register-like slot allocation.
 
 ---
 
@@ -53,17 +53,18 @@ Install Binaryen so `wasm-opt` is on `PATH` (e.g., `sudo apt-get install binarye
 
 ### Via `llvm2wat`
 ```bash
-# Emit Binaryen-optimized WAT (-O3 by default)
-./build/llvm2wat input.ll --binaryen -o output.wat
+# Emit Binaryen-optimized WAT (enabled by default at -O3)
+./build/llvm2wat input.ll -o output.wat
+
+# Emit unoptimized WAT (keeps LLVM SSA names and basic-block comments)
+./build/llvm2wat input.ll --no-binaryen -o output.wat
 
 # Emit Binaryen-optimized Optrich .wasm binary with a custom opt level
-./build/llvm2wat input.ll --binaryen --binaryen-opt -Oz -o output.wasm
+./build/llvm2wat input.ll --binaryen-opt -Oz -o output.wasm
 
 # Combine with whole-graph minification or stateless symbol shortening
-./build/llvm2wat --minify-dir examples/llvm_multilang/04_log_analytics_stress \
-                 --binaryen -o /tmp/min_opt
-./build/llvm2wat --shorten-dir examples/llvm_rust/16_reactive_signals \
-                 --binaryen -o /tmp/short_opt
+./build/llvm2wat --minify-dir examples/llvm_multilang/04_log_analytics_stress -o /tmp/min_opt
+./build/llvm2wat --shorten-dir examples/llvm_rust/16_reactive_signals -o /tmp/short_opt
 ```
 
 ### Standalone Script (on existing `.wat` files)

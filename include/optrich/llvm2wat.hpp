@@ -20,6 +20,9 @@ struct Llvm2WatOptions {
     bool shortenSymbols = true;
     uint32_t maxSymbolLen = 8;
     uint32_t symbolHashLen = 3;
+    // Run Binaryen (wasm-opt) optimization bridge via scripts/opt_wat_binaryen.py.
+    bool optimizeWithBinaryen = true;
+    std::string binaryenOptLevel = "-O3";
 };
 
 // Lowers a parsed LlvmModule to Optrich VM 03 WAT source text.

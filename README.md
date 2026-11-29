@@ -20,7 +20,7 @@ A clean-slate, **no-GC** WebAssembly-inspired virtual machine designed so **norm
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: LLVM IR → Optrich WAT (Phase 4) and archived alternatives.
 * [LLVM IR → Optrich WAT Backend](docs/llvm-ir-backend.md) — Phase 4 design & implementation: opaque `ptr` unification, 64-bit `(handle << 32) | off` packing, Stackifier CFG lowering, static relocations, Optrich Wasm binary format (`0xF0` opcodes), and multi-language validation.
 * [Symbol Shortening & Minification](docs/symbol-shortening-and-minification.md) — Stateless `<leaf>~<hash>` symbol shortening (default for dynamic runtime composition with transparent `Runtime` fallback) and whole-graph `--minify-dir` bundling.
-* [Binaryen (`wasm-opt`) Optimization Bridge](docs/binaryen-optimization.md) — Optional Lower → `wasm-opt` → Lift pipeline (`scripts/opt_wat_binaryen.py` and `llvm2wat --binaryen`) for local coalescing, `local.tee` / stack-passing, and peephole optimization.
+* [Binaryen (`wasm-opt`) Optimization Bridge](docs/binaryen-optimization.md) — Default Lower → `wasm-opt` → Lift pipeline (`scripts/opt_wat_binaryen.py`, `--no-binaryen` to disable) for local coalescing, `local.tee` / stack-passing, and peephole optimization.
 * [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native `(handle, i32)` LLVM IR lowering).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones from core `MemoryStore` to the LLVM IR backend (Phase 4).
 * [TODO & Deferred Work](docs/todo.md) — Deferred / later items (`i128`, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
