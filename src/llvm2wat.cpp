@@ -31,6 +31,11 @@ void registerModuleExports(const LlvmModule& mod,
             importMap[al.name] = moduleName;
         }
     }
+    for (const auto& g : mod.globals) {
+        if (!g.isExternDecl && !g.isInternal && g.name.starts_with("$e") && g.name.ends_with("CN")) {
+            importMap["__optrich_global_" + g.name] = moduleName;
+        }
+    }
 }
 
 void registerDirectoryLlvmExports(const std::string& dirPath,
@@ -197,6 +202,7 @@ std::string formatDouble(double d) {
 
 bool isBuiltinAllocator(std::string_view name) {
     if (name == "malloc" || name == "calloc" || name == "realloc" || name == "free" ||
+        name == "posix_memalign" ||
         name == "memcmp" || name == "optrich_alloc" || name == "optrich_free" ||
         name == "_Znwm" || name == "_Znam" ||
         name == "_ZdlPv" || name == "_ZdlPvm" || name == "_ZdaPv" || name == "_ZdaPvm") {
@@ -250,12 +256,38 @@ class Llvm2WatCompiler {
 public:
     Llvm2WatCompiler(const LlvmModule& mod, const Llvm2WatOptions& opts)
         : mod_(mod), opts_(opts) {
-        for (const auto& g : mod_.globals) globalSet_.insert(g.name);
+        for (const auto& g : mod_.globals) {
+            globalSet_.insert(g.name);
+            if (g.isExternDecl || isImportedSwiftMetadataGlobal(g.name)) {
+                externGlobalSet_.insert(g.name);
+            }
+        }
         for (const auto& a : mod_.aliases) aliasMap_[a.name] = a.target;
         for (const auto& f : mod_.functions) {
             funcMap_[f.name] = &f;
-            if (!f.isDecl) definedFuncSet_.insert(f.name);
+            if (!f.isDecl && !isImportedSwiftRtFunc(f)) {
+                definedFuncSet_.insert(f.name);
+            }
         }
+    }
+
+    bool isImportedSwiftRtFunc(const LlvmFunction& fn) const {
+        if (fn.isDecl) return false;
+        if (!fn.name.starts_with("swift_")) return false;
+        auto it = opts_.importMap.find(fn.name);
+        if (it == opts_.importMap.end() || it->second != "swift_rt") return false;
+        return opts_.moduleName != "swift_rt";
+    }
+
+    bool isImportedSwiftMetadataGlobal(const std::string& gname) const {
+        if (!gname.starts_with("$e") || !gname.ends_with("CN")) return false;
+        auto it = opts_.importMap.find("__optrich_global_" + gname);
+        if (it == opts_.importMap.end()) return false;
+        return it->second != opts_.moduleName;
+    }
+
+    std::string watGlobalGetterId(const std::string& gname) const {
+        return watFuncId("__optrich_global_" + gname);
     }
 
     std::string resolveAlias(const std::string& name) const {
@@ -273,7 +305,7 @@ public:
         //    imports, host trace funcs, and indirect call_ref type signatures.
         std::vector<std::string> funcBodies;
         for (const auto& fn : mod_.functions) {
-            if (fn.isDecl) continue;
+            if (fn.isDecl || isImportedSwiftRtFunc(fn)) continue;
             funcBodies.push_back(compileFunction(fn));
         }
 
@@ -281,7 +313,13 @@ public:
         //    and serialize in original mod_.globals declaration order for determinism.
         std::unordered_map<std::string, const LlvmGlobal*> globalByName;
         for (const auto& g : mod_.globals) {
-            if (!g.isExternDecl) globalByName[g.name] = &g;
+            if (!g.isExternDecl && !externGlobalSet_.count(g.name)) {
+                globalByName[g.name] = &g;
+                // Keep exported Swift class metadata live so downstream modules can import it
+                if (!g.isInternal && g.name.starts_with("$e") && g.name.ends_with("CN")) {
+                    referencedGlobals_.insert(g.name);
+                }
+            }
         }
         std::vector<std::string> worklist(referencedGlobals_.begin(), referencedGlobals_.end());
         std::unordered_set<std::string> liveGlobals(referencedGlobals_.begin(), referencedGlobals_.end());
@@ -306,7 +344,7 @@ public:
             relocs_.resize(beforeRelocs);
         }
         for (const auto& g : mod_.globals) {
-            if (!g.isExternDecl && liveGlobals.count(g.name)) {
+            if (!g.isExternDecl && !externGlobalSet_.count(g.name) && liveGlobals.count(g.name)) {
                 serializeGlobal(g);
             }
         }
@@ -333,7 +371,7 @@ public:
 
         // 3b. External function imports (including host/env imports via wasm-import-module)
         for (const auto& fn : mod_.functions) {
-            if (!fn.isDecl) continue;
+            if (!fn.isDecl && !isImportedSwiftRtFunc(fn)) continue;
             if (isIgnoredDecl(fn.name)) continue;
             if (!referencedDecls_.count(fn.name)) continue;
 
@@ -361,6 +399,18 @@ public:
             out << "))\n";
         }
 
+        // 3c. External global address getter imports (e.g. canonical Swift class metadata)
+        for (const auto& g : mod_.globals) {
+            if (!externGlobalSet_.count(g.name)) continue;
+            if (!liveGlobals.count(g.name)) continue;
+            std::string getterSym = "__optrich_global_" + g.name;
+            std::string impMod = opts_.defaultImportModule;
+            auto it = opts_.importMap.find(getterSym);
+            if (it != opts_.importMap.end()) impMod = it->second;
+            out << "  (import \"" << impMod << "\" \"" << formatSymbol(getterSym)
+                << "\" (func " << watGlobalGetterId(g.name) << " (result handle)))\n";
+        }
+
         // 3d. Data segments
         for (const auto& d : dataSegments_) {
             out << "  (data " << watDataId(d.first) << " " << formatWatBytes(d.second) << ")\n";
@@ -377,11 +427,14 @@ public:
                     out << "    (mem.write_handle (mem.data " << watDataId(r.globalName)
                         << ") (i32.const " << (r.byteOffset + 4) << ") (handle.null))\n";
                 } else {
+                    std::string targetHandleExpr = externGlobalSet_.count(r.targetName)
+                        ? "(call " + watGlobalGetterId(r.targetName) + ")"
+                        : "(mem.data " + watDataId(r.targetName) + ")";
                     out << "    (mem.write_i32 (mem.data " << watDataId(r.globalName)
                         << ") (i32.const " << r.byteOffset << ") (i32.const " << r.addend << "))\n";
                     out << "    (mem.write_handle (mem.data " << watDataId(r.globalName)
-                        << ") (i32.const " << (r.byteOffset + 4) << ") (mem.data "
-                        << watDataId(r.targetName) << "))\n";
+                        << ") (i32.const " << (r.byteOffset + 4) << ") "
+                        << targetHandleExpr << ")\n";
                 }
             }
             out << "  )\n";
@@ -391,6 +444,18 @@ public:
         // 3f. Defined functions
         for (const auto& fb : funcBodies) {
             out << fb;
+        }
+
+        // 3f2. Exported Swift class metadata address getters
+        for (const auto& g : mod_.globals) {
+            if (g.isExternDecl || g.isInternal || externGlobalSet_.count(g.name)) continue;
+            if (!g.name.starts_with("$e") || !g.name.ends_with("CN")) continue;
+            if (!liveGlobals.count(g.name)) continue;
+            std::string getterSym = "__optrich_global_" + g.name;
+            out << "  (func " << watGlobalGetterId(g.name)
+                << " (export \"" << registerExport(getterSym) << "\") (result handle)\n"
+                << "    (mem.data " << watDataId(g.name) << ")\n"
+                << "  )\n";
         }
 
         // 3g. Exported function aliases
@@ -778,6 +843,10 @@ private:
                     return {"(handle.null)", "(funcref.to_i32 (ref.func " + watFuncId(target) + "))"};
                 } else {
                     referencedGlobals_.insert(target);
+                    if (externGlobalSet_.count(target)) {
+                        return {"(call " + watGlobalGetterId(target) + ")",
+                                "(i32.const " + std::to_string(addend) + ")"};
+                    }
                     return {"(mem.data " + watDataId(target) + ")",
                             "(i32.const " + std::to_string(addend) + ")"};
                 }
@@ -1133,6 +1202,15 @@ private:
                   const LlvmInst& inst,
                   std::ostringstream& body,
                   const std::string& ind) {
+        // 0. Empty inline asm barriers (e.g. Embedded Swift `call void asm sideeffect "", "n"(i32 0)`)
+        if (!inst.callee.isLocal && inst.callee.constant &&
+            inst.callee.constant->kind == LlvmConst::Kind::InlineAsm) {
+            if (inst.callee.constant->strVal.empty()) {
+                return;
+            }
+            throw CompileError("unsupported non-empty inline asm: '" + inst.callee.constant->strVal + "'");
+        }
+
         bool isDirect = (!inst.callee.isLocal && inst.callee.constant &&
                          inst.callee.constant->kind == LlvmConst::Kind::GlobalRef);
         std::string directName = isDirect ? resolveAlias(inst.callee.constant->strVal) : "";
@@ -1162,6 +1240,19 @@ private:
             auto dst = ctx.valLocals.at(inst.result);
             body << ind << "(local.set " << dst[0] << " (mem.alloc " << foldWrapI64(sz) << "))\n";
             body << ind << "(local.set " << dst[1] << " (i32.const 0))\n";
+            return;
+        }
+        if (isDirect && directName == "posix_memalign") {
+            auto memptr = evalValue(ctx, inst.callArgs[0]);
+            auto sz = evalValue(ctx, inst.callArgs[2])[0];
+            std::string hTmp = ctx.allocTemp("handle");
+            body << ind << "(local.set " << hTmp << " (mem.alloc " << foldWrapI64(sz) << "))\n";
+            body << ind << "(mem.write_ptr " << memptr[0] << " " << memptr[1]
+                 << " (local.get " << hTmp << ") (i32.const 0))\n";
+            if (!inst.result.empty()) {
+                auto dst = ctx.valLocals.at(inst.result);
+                body << ind << "(local.set " << dst[0] << " (i32.const 0))\n";
+            }
             return;
         }
         if (isDirect && directName == "calloc") {
@@ -1507,6 +1598,124 @@ private:
                 }
                 size_t slotIdx = 0;
                 emitStore(*inst.auxType, valExprs, slotIdx, phExpr, poffExpr, 0, body, ind);
+                return;
+            }
+
+            case LlvmOp::Fence:
+                // Single-threaded Optrich VM: memory fence is a no-op.
+                return;
+
+            case LlvmOp::AtomicRMW: {
+                // Single-threaded non-atomic read-modify-write:
+                //   old = *ptr; *ptr = op(old, val); result = old
+                auto ptr = evalValue(ctx, inst.operands[0]);
+                auto val = evalValue(ctx, inst.operands[1]);
+                std::string phExpr = ptr[0];
+                std::string poffExpr = ptr[1];
+                if (!isCheapAtomExpr(phExpr)) {
+                    std::string ph = ctx.allocTemp("handle");
+                    body << ind << "(local.set " << ph << " " << phExpr << ")\n";
+                    phExpr = "(local.get " + ph + ")";
+                }
+                if (!isCheapAtomExpr(poffExpr)) {
+                    std::string poff = ctx.allocTemp("i32");
+                    body << ind << "(local.set " << poff << " " << poffExpr << ")\n";
+                    poffExpr = "(local.get " + poff + ")";
+                }
+                const LlvmType& t = mod_.resolveType(*inst.auxType);
+                bool is64 = (t.kind == LlvmType::Kind::Int && t.intBits > 32);
+                std::string pfx = is64 ? "i64." : "i32.";
+                std::string watTy = is64 ? "i64" : "i32";
+
+                std::vector<std::string> oldLocals;
+                if (!inst.result.empty()) {
+                    oldLocals = ctx.valLocals.at(inst.result);
+                } else {
+                    oldLocals = {ctx.allocTemp(watTy)};
+                }
+                size_t loadSlot = 0;
+                emitLoad(*inst.auxType, phExpr, poffExpr, 0, oldLocals, loadSlot, body, ind);
+                std::string oldExpr = "(local.get " + oldLocals[0] + ")";
+                std::string rhs = val[0];
+                std::string newExpr;
+                if (inst.pred == "xchg") {
+                    newExpr = rhs;
+                } else if (inst.pred == "add") {
+                    newExpr = "(" + pfx + "add " + oldExpr + " " + rhs + ")";
+                } else if (inst.pred == "sub") {
+                    newExpr = "(" + pfx + "sub " + oldExpr + " " + rhs + ")";
+                } else if (inst.pred == "and") {
+                    newExpr = "(" + pfx + "and " + oldExpr + " " + rhs + ")";
+                } else if (inst.pred == "or") {
+                    newExpr = "(" + pfx + "or " + oldExpr + " " + rhs + ")";
+                } else if (inst.pred == "xor") {
+                    newExpr = "(" + pfx + "xor " + oldExpr + " " + rhs + ")";
+                } else if (inst.pred == "nand") {
+                    std::string mask = is64 ? "(i64.const -1)" : "(i32.const -1)";
+                    newExpr = "(" + pfx + "xor (" + pfx + "and " + oldExpr + " " + rhs + ") " + mask + ")";
+                } else if (inst.pred == "min" || inst.pred == "max" ||
+                           inst.pred == "umin" || inst.pred == "umax") {
+                    std::string cmpOp = (inst.pred == "min") ? "lt_s" :
+                                        (inst.pred == "max") ? "gt_s" :
+                                        (inst.pred == "umin") ? "lt_u" : "gt_u";
+                    newExpr = "(select " + oldExpr + " " + rhs + " (" + pfx + cmpOp + " " + oldExpr + " " + rhs + "))";
+                } else {
+                    throw CompileError("unsupported atomicrmw op: " + inst.pred);
+                }
+                std::vector<std::string> storeVals = {newExpr};
+                size_t storeSlot = 0;
+                emitStore(*inst.auxType, storeVals, storeSlot, phExpr, poffExpr, 0, body, ind);
+                return;
+            }
+
+            case LlvmOp::CmpXchg: {
+                // Single-threaded non-atomic compare-exchange:
+                //   old = *ptr; ok = (old == cmp); if (ok) *ptr = new; result = { old, ok }
+                auto ptr = evalValue(ctx, inst.operands[0]);
+                auto cmp = evalValue(ctx, inst.operands[1]);
+                auto newV = evalValue(ctx, inst.operands[2]);
+                std::string phExpr = ptr[0];
+                std::string poffExpr = ptr[1];
+                if (!isCheapAtomExpr(phExpr)) {
+                    std::string ph = ctx.allocTemp("handle");
+                    body << ind << "(local.set " << ph << " " << phExpr << ")\n";
+                    phExpr = "(local.get " + ph + ")";
+                }
+                if (!isCheapAtomExpr(poffExpr)) {
+                    std::string poff = ctx.allocTemp("i32");
+                    body << ind << "(local.set " << poff << " " << poffExpr << ")\n";
+                    poffExpr = "(local.get " + poff + ")";
+                }
+                const LlvmType& t = mod_.resolveType(*inst.auxType);
+                auto dst = inst.result.empty() ? std::vector<std::string>{} : ctx.valLocals.at(inst.result);
+                if (t.kind == LlvmType::Kind::Ptr) {
+                    std::string oldH = dst.empty() ? ctx.allocTemp("handle") : dst[0];
+                    std::string oldOff = dst.empty() ? ctx.allocTemp("i32") : dst[1];
+                    std::string okLoc = dst.empty() ? ctx.allocTemp("i32") : dst[2];
+                    std::vector<std::string> oldLocs = {oldH, oldOff};
+                    size_t loadSlot = 0;
+                    emitLoad(*inst.auxType, phExpr, poffExpr, 0, oldLocs, loadSlot, body, ind);
+                    body << ind << "(local.set " << okLoc << " (i32.and (mem.eq (local.get " << oldH
+                         << ") " << cmp[0] << ") (i32.eq (local.get " << oldOff << ") " << cmp[1] << ")))\n";
+                    body << ind << "(if (local.get " << okLoc << ") (then\n";
+                    size_t storeSlot = 0;
+                    emitStore(*inst.auxType, newV, storeSlot, phExpr, poffExpr, 0, body, ind + "  ");
+                    body << ind << "))\n";
+                } else {
+                    bool is64 = (t.kind == LlvmType::Kind::Int && t.intBits > 32);
+                    std::string pfx = is64 ? "i64." : "i32.";
+                    std::string oldLoc = dst.empty() ? ctx.allocTemp(is64 ? "i64" : "i32") : dst[0];
+                    std::string okLoc = dst.empty() ? ctx.allocTemp("i32") : dst[1];
+                    std::vector<std::string> oldLocs = {oldLoc};
+                    size_t loadSlot = 0;
+                    emitLoad(*inst.auxType, phExpr, poffExpr, 0, oldLocs, loadSlot, body, ind);
+                    body << ind << "(local.set " << okLoc << " (" << pfx << "eq (local.get "
+                         << oldLoc << ") " << cmp[0] << "))\n";
+                    body << ind << "(if (local.get " << okLoc << ") (then\n";
+                    size_t storeSlot = 0;
+                    emitStore(*inst.auxType, newV, storeSlot, phExpr, poffExpr, 0, body, ind + "  ");
+                    body << ind << "))\n";
+                }
                 return;
             }
 
@@ -2575,6 +2784,7 @@ private:
     const Llvm2WatOptions& opts_;
     std::unordered_map<std::string, std::string> emittedExports_;
     std::unordered_set<std::string> globalSet_;
+    std::unordered_set<std::string> externGlobalSet_;
     std::unordered_map<std::string, std::string> aliasMap_;
     std::unordered_set<std::string> definedFuncSet_;
     std::unordered_map<std::string, const LlvmFunction*> funcMap_;

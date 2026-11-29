@@ -756,6 +756,15 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
     }
 
     // ---- Binaryen tuple pseudo-op desugaring ----
+    if (op == "tuple.drop" && node.list.size() >= 3) {
+        size_t arity = static_cast<size_t>(std::stoul(node.list[1].text));
+        std::vector<SExpr> out = {mkAtom("__SPLICE__")};
+        appendMaybeSpliced(out, liftExpr(node.list[2], maps, fctx));
+        for (size_t k = 0; k < arity; ++k) {
+            out.push_back(mkList({mkAtom("drop")}));
+        }
+        return mkList(std::move(out));
+    }
     if (op == "tuple.make") {
         auto elems = liftExprList(node.list, 2, maps, fctx);
         std::vector<SExpr> out = {mkAtom("__SPLICE__")};

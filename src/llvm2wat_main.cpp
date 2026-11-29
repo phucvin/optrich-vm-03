@@ -214,6 +214,9 @@ int main(int argc, char** argv) {
         }
 
         std::string ir = readFileText(inputPath);
+        if (opts.moduleName.empty()) {
+            opts.moduleName = fs::path(inputPath).stem().string();
+        }
         if (!emitWasm && outputPath.ends_with(".wasm")) {
             emitWasm = true;
         }

@@ -414,9 +414,15 @@ public:
                 checkIdent("attributes") || check(TokKind::MetaId)) {
                 parseTopLevelMisc();
             } else if (check(TokKind::Ident) && !cur().text.empty() && cur().text[0] == '$' &&
-                       cur(1).kind == TokKind::Equals) {
-                // Top-level comdat definition: $name = comdat any|exactmatch|largest|nodeduplicate|samesize
-                advance(); // $name
+                       (cur(1).kind == TokKind::Equals ||
+                        (cur().text == "$" && cur(1).kind == TokKind::String && cur(2).kind == TokKind::Equals))) {
+                // Top-level comdat definition: $name = comdat ... or $"name" = comdat ...
+                if (cur().text == "$" && cur(1).kind == TokKind::String) {
+                    advance(); // '$'
+                    advance(); // "name"
+                } else {
+                    advance(); // $name
+                }
                 advance(); // '='
                 expectIdent("comdat");
                 advance(); // selection kind
@@ -917,6 +923,18 @@ private:
             expect(TokKind::RParen, "')'");
             return c;
         }
+        if (matchIdent("asm")) {
+            c->kind = LlvmConst::Kind::InlineAsm;
+            while (matchIdent("sideeffect") || matchIdent("alignstack") ||
+                   matchIdent("inteldialect") || matchIdent("unwind")) {}
+            if (check(TokKind::String)) {
+                c->strVal = advance().text;
+            }
+            if (match(TokKind::Comma) && check(TokKind::String)) {
+                advance(); // constraints
+            }
+            return c;
+        }
         if (matchIdent("inttoptr") || matchIdent("ptrtoint") || matchIdent("bitcast")) {
             std::string op = toks_[pos_ - 1].text;
             expect(TokKind::LParen, "'('");
@@ -1178,7 +1196,7 @@ private:
         } else if (opStr == "alloca") {
             inst.op = LlvmOp::Alloca;
             inst.resultType = LlvmType::makePtr();
-            if (matchIdent("inalloca")) {}
+            while (matchIdent("inalloca") || matchIdent("swifterror")) {}
             inst.auxType = parseType();
             // Optional `, i64 %n` and/or `, align N`
             while (match(TokKind::Comma)) {
@@ -1205,7 +1223,8 @@ private:
             expect(TokKind::Comma, "','");
             LlvmTypePtr ptrTy = parseType();
             inst.operands.push_back(parseValue(ptrTy));
-            // Optional syncscope / ordering / align / metadata
+            skipAtomicOrdering();
+            // Optional align / metadata
             while (match(TokKind::Comma)) {
                 if (matchIdent("align")) {
                     inst.align = static_cast<uint32_t>(parseLlvmInt(cur().text));
@@ -1227,6 +1246,7 @@ private:
             expect(TokKind::Comma, "','");
             LlvmTypePtr ptrTy = parseType();
             inst.operands.push_back(parseValue(ptrTy));
+            skipAtomicOrdering();
             while (match(TokKind::Comma)) {
                 if (matchIdent("align")) {
                     inst.align = static_cast<uint32_t>(parseLlvmInt(cur().text));
@@ -1238,6 +1258,59 @@ private:
                     advance();
                 }
             }
+        } else if (opStr == "atomicrmw") {
+            inst.op = LlvmOp::AtomicRMW;
+            if (matchIdent("volatile")) {}
+            inst.pred = cur().text;
+            expect(TokKind::Ident, "atomicrmw operation");
+            LlvmTypePtr ptrTy = parseType();
+            inst.operands.push_back(parseValue(ptrTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr valTy = parseType();
+            inst.resultType = valTy;
+            inst.auxType = valTy;
+            inst.operands.push_back(parseValue(valTy));
+            skipAtomicOrdering();
+            while (match(TokKind::Comma)) {
+                if (matchIdent("align")) {
+                    inst.align = static_cast<uint32_t>(parseLlvmInt(cur().text));
+                    expect(TokKind::Int, "align int");
+                } else if (check(TokKind::MetaId)) {
+                    advance();
+                    if (check(TokKind::MetaId)) advance();
+                } else {
+                    advance();
+                }
+            }
+        } else if (opStr == "cmpxchg") {
+            inst.op = LlvmOp::CmpXchg;
+            while (matchIdent("weak") || matchIdent("volatile")) {}
+            LlvmTypePtr ptrTy = parseType();
+            inst.operands.push_back(parseValue(ptrTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr cmpTy = parseType();
+            inst.auxType = cmpTy;
+            inst.operands.push_back(parseValue(cmpTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr newTy = parseType();
+            inst.operands.push_back(parseValue(newTy));
+            inst.resultType = LlvmType::makeStruct({cmpTy, LlvmType::makeInt(1)}, false);
+            skipAtomicOrdering();
+            skipAtomicOrdering(); // failure ordering
+            while (match(TokKind::Comma)) {
+                if (matchIdent("align")) {
+                    inst.align = static_cast<uint32_t>(parseLlvmInt(cur().text));
+                    expect(TokKind::Int, "align int");
+                } else if (check(TokKind::MetaId)) {
+                    advance();
+                    if (check(TokKind::MetaId)) advance();
+                } else {
+                    advance();
+                }
+            }
+        } else if (opStr == "fence") {
+            inst.op = LlvmOp::Fence;
+            skipAtomicOrdering();
         } else if (opStr == "getelementptr") {
             inst.op = LlvmOp::GetElementPtr;
             inst.resultType = LlvmType::makePtr();
@@ -1418,6 +1491,14 @@ private:
         while (matchIdent("nnan") || matchIdent("ninf") || matchIdent("nsz") ||
                matchIdent("arcp") || matchIdent("contract") || matchIdent("afn") ||
                matchIdent("reassoc") || matchIdent("fast")) {}
+    }
+
+    void skipAtomicOrdering() {
+        if (matchIdent("syncscope")) {
+            if (check(TokKind::LParen)) skipBalanced(TokKind::LParen, TokKind::RParen);
+        }
+        if (matchIdent("unordered") || matchIdent("monotonic") || matchIdent("acquire") ||
+            matchIdent("release") || matchIdent("acq_rel") || matchIdent("seq_cst")) {}
     }
 
     std::vector<Token> toks_;

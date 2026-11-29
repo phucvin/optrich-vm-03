@@ -561,6 +561,17 @@ def lift_expr(node: Node, data_global_map: Dict[str, str], call_ref_map: Dict[st
         return out
 
     # ---- Binaryen tuple pseudo-op desugaring ----
+    if op == "tuple.drop":
+        arity = int(str(node[1]))
+        val = lift_expr(node[2], data_global_map, call_ref_map, shim_map, fctx)
+        body: List[Node] = []
+        if isinstance(val, list) and val and val[0] == "__SPLICE__":
+            body.extend(val[1:])
+        else:
+            body.append(val)
+        body.extend([["drop"]] * arity)
+        return ["__SPLICE__"] + body
+
     if op == "tuple.make":
         elems = lift_expr_list(node[2:], data_global_map, call_ref_map, shim_map, fctx)
         return ["__SPLICE__"] + elems

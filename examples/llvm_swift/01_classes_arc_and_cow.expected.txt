@@ -1,0 +1,15 @@
+mem.before: live_blocks=21 live_bytes=396 total_allocs=21 total_frees=0 peak_blocks=21 peak_bytes=396 total_bytes=396
+res.init: 1
+res.init: 2
+res.deinit: 1
+res.deinit: 2
+cow.a0: 10
+cow.a_len: 3
+cow.b0: 99
+cow.b_len: 4
+gen.mapped_a: 75
+gen.mapped_b: 378
+throws.ok: 42
+throws.div0: 1
+mem.after: live_blocks=21 live_bytes=396 total_allocs=26 total_frees=5 peak_blocks=24 peak_bytes=468 total_bytes=470
+return: 846

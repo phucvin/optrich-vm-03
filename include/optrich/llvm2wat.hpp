@@ -13,6 +13,8 @@
 namespace optrich {
 
 struct Llvm2WatOptions {
+    // Optional name of the module currently being compiled (used to avoid self-imports).
+    std::string moduleName;
     // Maps external symbol name (without '@') -> Optrich import module name.
     std::unordered_map<std::string, std::string> importMap;
     std::string defaultImportModule = "host";

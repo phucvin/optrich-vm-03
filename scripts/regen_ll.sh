@@ -129,4 +129,63 @@ while IFS= read -r -d '' f; do
     "${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=lib --emit=llvm-ir "$f" -o "$ll"
 done < <(find examples/llvm_multilang -name '*.rs' -print0 | sort -z)
 
+if [[ -d examples/llvm_swift ]]; then
+    echo "=== Regenerating examples/llvm_swift/**/*.ll ==="
+    if [[ -f examples/llvm_swift/swift_rt.c ]]; then
+        echo "  clang examples/llvm_swift/swift_rt.c -> swift_rt.ll"
+        clang "${CLANG_C_FLAGS[@]}" examples/llvm_swift/swift_rt.c -o examples/llvm_swift/swift_rt.ll
+    fi
+    while IFS= read -r -d '' f; do
+        [[ "$f" == "examples/llvm_swift/swift_rt.c" ]] && continue
+        ll="${f%.c}.ll"
+        echo "  clang $f -> $ll"
+        clang "${CLANG_C_FLAGS[@]}" "$f" -o "$ll"
+    done < <(find examples/llvm_swift -name '*.c' -print0 | sort -z)
+    while IFS= read -r -d '' f; do
+        ll="${f%.rs}.ll"
+        echo "  rustc $f -> $ll"
+        "${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=lib --emit=llvm-ir "$f" -o "$ll"
+    done < <(find examples/llvm_swift -name '*.rs' -print0 | sort -z)
+
+    if command -v swiftc >/dev/null 2>&1; then
+        SWIFTC_FLAGS=(
+            -target wasm64-unknown-none-wasm
+            -enable-experimental-feature Embedded
+            -enable-experimental-feature Extern
+            -wmo
+            -O
+            -parse-as-library
+        )
+        for sw in examples/llvm_swift/[0-9][0-9]_*.swift; do
+            [[ -f "$sw" ]] || continue
+            ll="${sw%.swift}.ll"
+            echo "  swiftc $sw -> $ll"
+            swiftc "${SWIFTC_FLAGS[@]}" -emit-ir "$sw" -o "$ll"
+        done
+        for main_sw in examples/llvm_swift/*/main.swift; do
+            [[ -f "$main_sw" ]] || continue
+            dir="$(dirname "$main_sw")"
+            dir_tmp="$TMP_DIR/swift_$(basename "$dir")"
+            mkdir -p "$dir_tmp"
+            if [[ -f examples/llvm_swift/swift_rt.ll ]]; then
+                cp examples/llvm_swift/swift_rt.ll "$dir/swift_rt.ll"
+            fi
+            for dep in "$dir"/*.swift; do
+                base="$(basename "$dep" .swift)"
+                [[ "$base" == "main" ]] && continue
+                mod_name="$(tr '[:lower:]' '[:upper:]' <<< "${base:0:1}")${base:1}"
+                echo "  swiftc $dep (module $mod_name) -> $dir/$base.ll"
+                swiftc "${SWIFTC_FLAGS[@]}" -module-name "$mod_name" \
+                    -emit-module -emit-module-path "$dir_tmp/${mod_name}.swiftmodule" \
+                    -emit-ir "$dep" -o "$dir/$base.ll"
+            done
+            echo "  swiftc $main_sw -> $dir/main.ll"
+            swiftc "${SWIFTC_FLAGS[@]}" -module-name Main -I "$dir_tmp" \
+                -emit-ir "$main_sw" -o "$dir/main.ll"
+        done
+    else
+        echo "  Skipping Embedded Swift .ll regeneration (swiftc not found on PATH)"
+    fi
+fi
+
 echo "Done regenerating all .ll files."

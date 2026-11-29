@@ -117,12 +117,12 @@ Create `examples/llvm_swift/` following the repo's golden-test convention (`.swi
 
 ## Toolchain & `llvm2wat` Prototyping Checklist
 
-* [ ] **Install a Swift 6.x toolchain** (`swiftc` with `-enable-experimental-feature Embedded`).
-* [ ] **64-bit pointer target triple:** `llvm2wat` expects 64-bit pointers (`sizeof(void*) == 8` for `(handle << 32) | off`). Official Embedded Swift Wasm builds currently emphasize `wasm32-unknown-none-wasm`; test either `wasm64-unknown-none-wasm` (if bundled in the toolchain's embedded stdlib) or a 64-bit freestanding triple (e.g., `aarch64-unknown-none-elf` / `x86_64-unknown-none-elf` with vectorization disabled).
-* [ ] **Swift LLVM IR attributes in `llvm2wat`:** Verify `llvm2wat` cleanly ignores/strips `swiftcc`, `swiftself`, and `swifterror` attributes.
-* [ ] **Atomic refcount ops:** Lower `atomicrmw add`/`sub` (if emitted for refcounts) to non-atomic read-modify-write in single-threaded Optrich.
-* [ ] **Shared `swift_rt` module:** Implement the ~50 LoC C/WAT runtime shim (`swift_allocObject`, `swift_deallocObject`, `swift_retain`, `swift_release`, `posix_memalign`/`free`).
-* [ ] **End-to-end validation:**
-  * Single-module Embedded Swift example with classes, `deinit`, and CoW `Array`.
-  * Two-module Swift ↔ Swift example demonstrating cross-module ARC ownership transfer, cross-module `deinit`, and CoW.
-  * Swift ↔ Rust/C zero-copy slice interop example.
+* [x] **Install a Swift 6.x toolchain** (`swift-6.2-RELEASE` with `-enable-experimental-feature Embedded -enable-experimental-feature Extern`).
+* [x] **64-bit pointer target triple:** Verified `wasm64-unknown-none-wasm` is bundled in Swift 6.2's embedded stdlib (`lib/swift/embedded/Swift.swiftmodule`) and emits clean 64-bit little-endian LLVM IR (`p:64:64`).
+* [x] **Swift LLVM IR attributes & forms in `llvm2wat`:** Verified `swiftcc`, `swiftself`, and `swifterror` handling; added empty inline `asm` trap-barrier support, quoted `$"..." = comdat` parsing, `posix_memalign` lowering, and cross-module canonical Swift class metadata getters (`__optrich_global_$e...CN`).
+* [x] **Atomic refcount ops:** Added single-threaded lowering for `atomicrmw`, `cmpxchg`, `fence`, and `load`/`store atomic` ordering keywords in `src/llvm_parser.cpp` and `src/llvm2wat.cpp`.
+* [x] **Shared `swift_rt` module:** Implemented `examples/llvm_swift/swift_rt.c` (~125 LoC C compiled to `swift_rt.ll` / `.wat`) providing `swift_allocObject`, `swift_retain`/`_n`, `swift_release`/`_n`, `swift_deallocObject`/`ClassInstance`, `swift_isUniquelyReferenced_*`, `swift_dynamicCastClass`, `swift_slowAlloc`/`Dealloc`, `swift_once`, and `swift_beginAccess`/`endAccess`.
+* [x] **End-to-end validation (`examples/llvm_swift/`, integrated into `make test-llvm2wat`):**
+  * `01_classes_arc_and_cow`: Single-module Embedded Swift with classes, `deinit`, monomorphized generics, closures, typed `throws(CalcError)`, CoW `Array<Int32>`, and 0 leaked heap blocks.
+  * `02_swift_swift_arc_cow`: Two-module Swift ↔ Swift (`producer` + `main` + shared `swift_rt`) demonstrating cross-module ARC ownership transfer, cross-module `deinit` via `call_ref`, canonical `as? SpecialItem` downcasting, cross-module CoW (`isKnownUniquelyReferenced`), and 0 leaked blocks.
+  * `03_swift_rust_c_slice_interop`: Three-language Swift ↔ C ↔ Rust zero-copy slice interop with identical `handle` IDs across all three languages and 0 leaked blocks.

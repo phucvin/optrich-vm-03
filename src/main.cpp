@@ -40,7 +40,9 @@ static CompiledModule compileAuto(const fs::path& path,
         if (!name.empty() && name != "__main__") {
             registerModuleExports(mod, name, llvmOpts.importMap);
         }
-        return compileLlvmToModule(mod, llvmOpts);
+        Llvm2WatOptions modOpts = llvmOpts;
+        modOpts.moduleName = (name == "__main__") ? path.stem().string() : name;
+        return compileLlvmToModule(mod, modOpts);
     }
     return compileWat(raw);
 }

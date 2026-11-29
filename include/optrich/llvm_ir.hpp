@@ -115,6 +115,7 @@ struct LlvmConst {
         ConstIntToPtr,
         ConstPtrToInt,
         ConstBitCast,
+        InlineAsm,
     };
 
     Kind kind = Kind::Undef;
@@ -176,6 +177,9 @@ enum class LlvmOp : uint8_t {
     Load,
     Store,
     GetElementPtr,
+    AtomicRMW,
+    CmpXchg,
+    Fence,
 
     // Casts
     Trunc,

@@ -196,24 +196,28 @@ static void runMultiLl(const fs::path& dir) {
     }
 
     const LlvmModule& mainMod = parsedMods.at("main");
+    Llvm2WatOptions mainOpts = opts;
+    mainOpts.moduleName = "main";
     if (g_emitWasmOnly) {
         std::ostringstream sink;
         Runtime rt;
         rt.registerHostFuncs(sink);
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
-            auto bytes = compileLlvmToWasm(parsedMods.at(key), opts);
+            Llvm2WatOptions depOpts = opts;
+            depOpts.moduleName = key;
+            auto bytes = compileLlvmToWasm(parsedMods.at(key), depOpts);
             writeWasmFile(modPaths.at(key), bytes);
             return compileWasmBinary(bytes);
         };
-        auto mainBytes = compileLlvmToWasm(mainMod, opts);
+        auto mainBytes = compileLlvmToWasm(mainMod, mainOpts);
         writeWasmFile(mainLlPath, mainBytes);
         rt.instantiateWithResolver("__main__", compileWasmBinary(mainBytes), resolver);
         return;
     }
 
     // Pass 2: verify both WAT text (with checked-in .wat snapshots) and Optrich Wasm binary pipelines.
-    std::string mainWat = compileLlvmToWat(mainMod, opts);
+    std::string mainWat = compileLlvmToWat(mainMod, mainOpts);
     checkOrRegenWatSnapshot(mainLlPath, mainWat);
     std::unordered_map<std::string, std::string> depWats;
 
@@ -226,7 +230,9 @@ static void runMultiLl(const fs::path& dir) {
             std::string key(depName);
             auto it = depWats.find(key);
             if (it == depWats.end()) {
-                std::string dw = compileLlvmToWat(parsedMods.at(key), opts);
+                Llvm2WatOptions depOpts = opts;
+                depOpts.moduleName = key;
+                std::string dw = compileLlvmToWat(parsedMods.at(key), depOpts);
                 checkOrRegenWatSnapshot(modPaths.at(key), dw);
                 it = depWats.emplace(key, std::move(dw)).first;
             }
@@ -460,6 +466,9 @@ int main(int argc, char** argv) {
     std::vector<std::function<void()>> tasks;
     collectSuiteTasks("examples/llvm_rust", tasks);
     collectSuiteTasks("examples/llvm_multilang", tasks);
+    if (fs::exists("examples/llvm_swift")) {
+        collectSuiteTasks("examples/llvm_swift", tasks);
+    }
     if (!g_emitWasmOnly) {
         tasks.push_back([]() { testLlvmBitcodeSupport(); });
     }
