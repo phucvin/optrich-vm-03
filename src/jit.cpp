@@ -154,6 +154,9 @@ public:
     void rorW(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x1AC02C00u | (rm << 16) | (rn << 5) | rd); }
     void lslX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02000u | (rm << 16) | (rn << 5) | rd); }
     void lsrX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02400u | (rm << 16) | (rn << 5) | rd); }
+    void lslX32(uint32_t rd, uint32_t rn) { emit(0xD3607C00u | (rn << 5) | rd); } // UBFM Xd, Xn, #32, #31
+    void lsrX32(uint32_t rd, uint32_t rn) { emit(0xD360FC00u | (rn << 5) | rd); } // UBFM Xd, Xn, #32, #63
+    void bfiLow32(uint32_t rd, uint32_t rn) { emit(0xB3407C00u | (rn << 5) | rd); } // BFM Xd, Xn, #0, #31
     void asrX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02800u | (rm << 16) | (rn << 5) | rd); }
     void rorX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02C00u | (rm << 16) | (rn << 5) | rd); }
 
@@ -1205,6 +1208,137 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.addXImm(X21, X21, 8);
                 break;
 
+            // ---- Packed i64 Pointer Ops ----
+            case Op::PtrAdd:
+                e.popX(X1);
+                e.popX(X0);
+                e.addW(X1, X0, X1);
+                e.bfiLow32(X0, X1);
+                e.pushX(X0);
+                break;
+            case Op::PtrAlloc:
+                e.popX(X1); // size
+                e.movX(X0, X19);
+                e.movX(X2, X21);
+                e.strX(XZR, X21, 0);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memAlloc));
+                e.ldrW(X0, X21, 0);
+                e.lslX32(X0, X0);
+                e.strX(X0, X21, 0);
+                e.addXImm(X21, X21, 8);
+                break;
+            case Op::PtrFree: {
+                e.popX(X9); // p
+                size_t ok = e.pos(); e.cbzWRel(X9, 0);
+                e.emitTrapMsg("ptr.free: non-zero pointer offset");
+                e.patchHere(ok);
+                e.lsrX32(X1, X9);
+                e.movX(X0, X19);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memFree));
+                break;
+            }
+            case Op::PtrFrameAlloc:
+                e.popX(X1); // size
+                e.movX(X0, X19);
+                e.movX(X2, X21);
+                e.strX(XZR, X21, 0);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memFrameAlloc));
+                e.ldrW(X0, X21, 0);
+                e.lslX32(X0, X0);
+                e.strX(X0, X21, 0);
+                e.addXImm(X21, X21, 8);
+                break;
+            case Op::PtrFrameFree: {
+                e.popX(X9); // p
+                size_t ok = e.pos(); e.cbzWRel(X9, 0);
+                e.emitTrapMsg("ptr.frame_free: non-zero pointer offset");
+                e.patchHere(ok);
+                e.lsrX32(X1, X9);
+                e.movX(X0, X19);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memFrameFree));
+                break;
+            }
+            case Op::PtrRealloc: {
+                e.popX(X2); // newSize
+                e.popX(X9); // p
+                size_t ok = e.pos(); e.cbzWRel(X9, 0);
+                e.emitTrapMsg("ptr.realloc: non-zero pointer offset");
+                e.patchHere(ok);
+                e.lsrX32(X1, X9);
+                e.movX(X0, X19);
+                e.movX(X3, X21);
+                e.strX(XZR, X21, 0);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memRealloc));
+                e.ldrW(X0, X21, 0);
+                e.lslX32(X0, X0);
+                e.strX(X0, X21, 0);
+                e.addXImm(X21, X21, 8);
+                break;
+            }
+            case Op::PtrLen:
+                e.popX(X1);
+                e.lsrX32(X1, X1);
+                e.movX(X0, X19);
+                e.movX(X2, X21);
+                e.strX(XZR, X21, 0);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memLen));
+                e.addXImm(X21, X21, 8);
+                break;
+            case Op::PtrData:
+                e.ldrX(X9, X19, offsetof(JitContext, dataHandlesPtr));
+                e.movImm32(X10, ins.b * 4);
+                e.ldrWReg(X0, X9, X10);
+                e.lslX32(X0, X0);
+                e.pushX(X0);
+                break;
+
+            case Op::PtrReadU8:  e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(1, false); e.pushX(X0); break;
+            case Op::PtrReadI8:  e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(1, true);  e.pushX(X0); break;
+            case Op::PtrReadU16: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(2, false); e.pushX(X0); break;
+            case Op::PtrReadI16: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(2, true);  e.pushX(X0); break;
+            case Op::PtrReadI32: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(4, false); e.pushX(X0); break;
+            case Op::PtrReadI64: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(8, false); e.pushX(X0); break;
+
+            case Op::PtrWriteU8:  e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(1); break;
+            case Op::PtrWriteU16: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(2); break;
+            case Op::PtrWriteI32: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(4); break;
+            case Op::PtrWriteI64: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(8); break;
+
+            case Op::PtrCopy:
+                e.popX(X5); // len
+                e.popX(X9); // src
+                e.popX(X10); // dst
+                e.movW(X4, X9);
+                e.lsrX32(X3, X9);
+                e.movW(X2, X10);
+                e.lsrX32(X1, X10);
+                e.movX(X0, X19);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memCopy));
+                break;
+            case Op::PtrFill:
+                e.popX(X4); // len
+                e.popX(X3); // val
+                e.popX(X9); // dst
+                e.movW(X2, X9);
+                e.lsrX32(X1, X9);
+                e.movX(X0, X19);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memFill));
+                break;
+            case Op::PtrCmp:
+                e.popX(X5); // len
+                e.popX(X9); // b
+                e.popX(X10); // a
+                e.movW(X4, X9);
+                e.lsrX32(X3, X9);
+                e.movW(X2, X10);
+                e.lsrX32(X1, X10);
+                e.movX(X0, X19);
+                e.movX(X6, X21);
+                e.strX(XZR, X21, 0);
+                e.callHelperCheckTrap(offsetof(JitHelpers, memCmp));
+                e.addXImm(X21, X21, 8);
+                break;
+
             // ---- Peephole superinstructions ----
             case Op::LocalIncI32:
                 e.loadLocal(X0, ins.a);
@@ -1350,6 +1484,117 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.movImm32(X1, ins.b);
                 e.loadLocal(X2, ins.a & 0xFFu);
                 e.emitInlineMemWrite(1);
+                break;
+            case Op::LocalPtrReadI32:
+                e.loadLocal(X0, ins.a);
+                e.loadLocal(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(4, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadI32Imm:
+                e.loadLocal(X0, ins.a);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(4, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadI64:
+                e.loadLocal(X0, ins.a);
+                e.loadLocal(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(8, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadI64Imm:
+                e.loadLocal(X0, ins.a);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(8, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadU8:
+                e.loadLocal(X0, ins.a);
+                e.loadLocal(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(1, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadU8Imm:
+                e.loadLocal(X0, ins.a);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(1, false);
+                e.pushX(X0);
+                break;
+            case Op::LocalPtrReadI32ToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(4, false);
+                e.storeLocal(X0, ins.b);
+                break;
+            case Op::LocalPtrReadI32ImmToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(4, false);
+                e.storeLocal(X0, ins.a & 0xFFu);
+                break;
+            case Op::LocalPtrReadI64ImmToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(8, false);
+                e.storeLocal(X0, ins.a & 0xFFu);
+                break;
+            case Op::LocalPtrReadU8ToLocal:
+                e.loadLocal(X0, ins.a >> 8);
+                e.loadLocal(X1, ins.a & 0xFFu);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.emitInlineMemRead(1, false);
+                e.storeLocal(X0, ins.b);
+                break;
+            case Op::LocalPtrWriteI32Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(4);
+                break;
+            case Op::LocalPtrWriteI64Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(8);
+                break;
+            case Op::LocalPtrWriteU8Imm:
+                e.loadLocal(X0, ins.a >> 8);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.lsrX32(X0, X0);
+                e.loadLocal(X2, ins.a & 0xFFu);
+                e.emitInlineMemWrite(1);
+                break;
+            case Op::LocalPtrAddImm:
+                e.loadLocal(X0, ins.a);
+                e.movImm32(X1, ins.b);
+                e.addW(X1, X0, X1);
+                e.bfiLow32(X0, X1);
+                e.pushX(X0);
                 break;
             case Op::JumpIfLocalGeSmallC: {
                 int32_t imm = static_cast<int32_t>(static_cast<int8_t>(ins.a & 0xFFu));

@@ -116,6 +116,31 @@ enum class Op : uint16_t {
     MemFill,        // (dst, dst_off, val, len) -> ()
     MemCmp,         // (a, a_off, b, b_off, len) -> i32
 
+    // Packed i64 pointer ops: p = (u64(handle) << 32) | u64(u32(off))
+    PtrAdd,         // (p: i64, delta: i32) -> i64 (32-bit wrap on low half)
+    PtrAlloc,       // (size: i32) -> i64
+    PtrFree,        // (p: i64) -> () (traps if low 32 bits != 0)
+    PtrFrameAlloc,  // (size: i32) -> i64
+    PtrFrameFree,   // (p: i64) -> () (traps if low 32 bits != 0)
+    PtrRealloc,     // (p: i64, new_size: i32) -> i64 (traps if low 32 bits != 0)
+    PtrLen,         // (p: i64) -> i32
+    PtrData,        // b = dataSegmentIdx -> i64
+
+    // Packed pointer typed loads: (p: i64, off: i32) -> T
+    // Note: ptr.read_f32 lowers to PtrReadI32; ptr.read_f64 lowers to PtrReadI64.
+    PtrReadU8, PtrReadI8, PtrReadU16, PtrReadI16,
+    PtrReadI32, PtrReadI64,
+
+    // Packed pointer typed stores: (p: i64, off: i32, val: T) -> ()
+    // Note: ptr.write_f32 lowers to PtrWriteI32; ptr.write_f64 lowers to PtrWriteI64.
+    PtrWriteU8, PtrWriteU16,
+    PtrWriteI32, PtrWriteI64,
+
+    // Packed pointer bulk memory ops
+    PtrCopy,        // (dst: i64, src: i64, len: i32) -> ()
+    PtrFill,        // (dst: i64, val: i32, len: i32) -> ()
+    PtrCmp,         // (a: i64, b: i64, len: i32) -> i32
+
     // Peephole superinstructions
     LocalIncI32,          // locals[a].i32 += (int32_t)b
     LocalMove,            // locals[b] = locals[a]
@@ -140,6 +165,20 @@ enum class Op : uint16_t {
     LocalMemWriteI32Imm,  // mem.writeI32(locals[a>>8].handle, b, locals[a&0xFF].i32)
     LocalMemWriteI64Imm,  // mem.writeI64(locals[a>>8].handle, b, locals[a&0xFF].i64)
     LocalMemWriteU8Imm,   // mem.writeU8(locals[a>>8].handle, b, (uint8_t)locals[a&0xFF].u32)
+    LocalPtrReadI32,          // push(ptr.readI32(locals[a].u64, locals[b].u32))
+    LocalPtrReadI32Imm,       // push(ptr.readI32(locals[a].u64, b))
+    LocalPtrReadI64,          // push(ptr.readI64(locals[a].u64, locals[b].u32))
+    LocalPtrReadI64Imm,       // push(ptr.readI64(locals[a].u64, b))
+    LocalPtrReadU8,           // push(ptr.readU8(locals[a].u64, locals[b].u32))
+    LocalPtrReadU8Imm,        // push(ptr.readU8(locals[a].u64, b))
+    LocalPtrReadI32ToLocal,    // locals[b].i32 = ptr.readI32(locals[a>>8].u64, locals[a&0xFF].u32)
+    LocalPtrReadI32ImmToLocal, // locals[a&0xFF].i32 = ptr.readI32(locals[a>>8].u64, b)
+    LocalPtrReadI64ImmToLocal, // locals[a&0xFF].i64 = ptr.readI64(locals[a>>8].u64, b)
+    LocalPtrReadU8ToLocal,     // locals[b].u32 = ptr.readU8(locals[a>>8].u64, locals[a&0xFF].u32)
+    LocalPtrWriteI32Imm,      // ptr.writeI32(locals[a>>8].u64, b, locals[a&0xFF].i32)
+    LocalPtrWriteI64Imm,      // ptr.writeI64(locals[a>>8].u64, b, locals[a&0xFF].i64)
+    LocalPtrWriteU8Imm,       // ptr.writeU8(locals[a>>8].u64, b, (uint8_t)locals[a&0xFF].u32)
+    LocalPtrAddImm,           // push(ptr.add(locals[a].u64, b))
     JumpIfLocalGeSmallC,  // if (locals[a>>8].i32 >= (int8_t)(a&0xFF)) pc = b
     JumpIfLocalGeLocalS,  // if (locals[a>>8].i32 >= locals[a&0xFF].i32) pc = b
     JumpIfLocalGeLocalU,  // if (locals[a>>8].u32 >= locals[a&0xFF].u32) pc = b
@@ -198,6 +237,7 @@ struct CompiledGlobal {
         ConstSlot,
         RefFunc,
         MemData,
+        PtrData,
     };
     std::string name;
     ValType type = ValType::I32;

@@ -43,6 +43,8 @@ static std::mutex g_ioMutex;
 static bool g_regenWat = false;
 static bool g_regenExpected = false;
 static bool g_emitWasmOnly = false;
+static bool g_packedPtr = false;
+static bool g_useJit = false;
 
 static void writeWasmFile(const fs::path& llPath, const std::vector<uint8_t>& wasm) {
     fs::path wasmPath = llPath;
@@ -53,6 +55,7 @@ static void writeWasmFile(const fs::path& llPath, const std::vector<uint8_t>& wa
 }
 
 static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& wat) {
+    if (g_packedPtr) return; // on-disk .wat snapshots are for default (handle, i32) mode
     fs::path watPath = llPath;
     watPath.replace_extension(".wat");
     if (g_regenWat) {
@@ -118,17 +121,21 @@ static void runSingleLl(const fs::path& llPath) {
 
     std::string expected = readText(expPath);
     std::string irText = readText(llPath);
+    Llvm2WatOptions opts;
+    opts.packedPtr = g_packedPtr;
+    opts.packedPtr = g_packedPtr;
     if (g_emitWasmOnly) {
-        writeWasmFile(llPath, compileLlvmIrTextToWasm(irText));
+        writeWasmFile(llPath, compileLlvmIrTextToWasm(irText, opts));
         return;
     }
-    std::string wat = compileLlvmIrTextToWat(irText);
+    std::string wat = compileLlvmIrTextToWat(irText, opts);
     checkOrRegenWatSnapshot(llPath, wat);
 
     for (bool useWasmBin : {false, true}) {
         std::ostringstream out;
         Runtime rt;
-        rt.registerHostFuncs(out);
+        rt.setJitEnabled(g_useJit);
+        rt.registerHostFuncs(out, g_packedPtr);
 
         LinkedInstance& inst = useWasmBin
             ? rt.instantiate("__main__", compileWasmBinary(encodeWatToWasm(wat)))
@@ -185,6 +192,7 @@ static void runMultiLl(const fs::path& dir) {
     std::unordered_map<std::string, LlvmModule> parsedMods;
     std::unordered_map<std::string, fs::path> modPaths;
     Llvm2WatOptions opts;
+    opts.packedPtr = g_packedPtr;
     for (const auto& p : llFiles) {
         std::string stem = p.stem().string();
         LlvmModule parsed = parseLlvmIr(readText(p));
@@ -201,7 +209,8 @@ static void runMultiLl(const fs::path& dir) {
     if (g_emitWasmOnly) {
         std::ostringstream sink;
         Runtime rt;
-        rt.registerHostFuncs(sink);
+        rt.setJitEnabled(g_useJit);
+        rt.registerHostFuncs(sink, g_packedPtr);
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
             Llvm2WatOptions depOpts = opts;
@@ -224,7 +233,8 @@ static void runMultiLl(const fs::path& dir) {
     for (bool useWasmBin : {false, true}) {
         std::ostringstream out;
         Runtime rt;
-        rt.registerHostFuncs(out);
+        rt.setJitEnabled(g_useJit);
+        rt.registerHostFuncs(out, g_packedPtr);
 
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
@@ -280,11 +290,13 @@ static void runTrapSuite(const fs::path& dir) {
     fs::path trapsLl = dir / "traps.ll";
     if (!fs::exists(trapsLl)) return;
 
+    Llvm2WatOptions trapOpts;
+    trapOpts.packedPtr = g_packedPtr;
     if (g_emitWasmOnly) {
-        writeWasmFile(trapsLl, compileLlvmIrTextToWasm(readText(trapsLl)));
+        writeWasmFile(trapsLl, compileLlvmIrTextToWasm(readText(trapsLl), trapOpts));
         return;
     }
-    std::string wat = compileLlvmIrTextToWat(readText(trapsLl));
+    std::string wat = compileLlvmIrTextToWat(readText(trapsLl), trapOpts);
     checkOrRegenWatSnapshot(trapsLl, wat);
 
     struct TrapCase {
@@ -301,8 +313,9 @@ static void runTrapSuite(const fs::path& dir) {
     for (const auto& tc : cases) {
         std::string expected = readText(dir / tc.expFile);
         Runtime rt;
+        rt.setJitEnabled(g_useJit);
         std::ostringstream out;
-        rt.registerHostFuncs(out);
+        rt.registerHostFuncs(out, g_packedPtr);
 
         auto& inst = rt.instantiateWat("__traps__", wat);
         bool trapped = false;
@@ -418,6 +431,7 @@ static void testLlvmBitcodeSupport() {
     }
 
     Llvm2WatOptions opts;
+    opts.packedPtr = g_packedPtr;
     LlvmModule scaleMod = parseLlvmIr(bcBytes);
     registerModuleExports(scaleMod, "scale", opts.importMap);
     CompiledModule scaleCompiled = compileLlvmToModule(scaleMod, opts);
@@ -427,7 +441,8 @@ static void testLlvmBitcodeSupport() {
 
     std::ostringstream out;
     Runtime rt;
-    rt.registerHostFuncs(out);
+    rt.setJitEnabled(g_useJit);
+    rt.registerHostFuncs(out, g_packedPtr);
     rt.instantiate("scale", std::move(scaleCompiled));
     auto& mainInst = rt.instantiate("__main__", std::move(mainCompiled));
     auto res = mainInst.invoke("main");
@@ -456,6 +471,10 @@ int main(int argc, char** argv) {
             g_regenExpected = true;
         } else if (std::string_view(argv[i]) == "--emit-wasm") {
             g_emitWasmOnly = true;
+        } else if (std::string_view(argv[i]) == "--packed-ptr") {
+            g_packedPtr = true;
+        } else if (std::string_view(argv[i]) == "--jit") {
+            g_useJit = true;
         }
     }
     if (!fs::exists("examples/llvm_rust")) {

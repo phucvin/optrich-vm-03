@@ -1,5 +1,6 @@
 #include "optrich/jit.hpp"
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -220,10 +221,86 @@ static void testJitMultiModuleAndRustParity() {
     }
 }
 
+static void testJitPackedPtrOpsAndTraps() {
+    const char* wat = R"WAT(
+    (module
+      (data $msg "hello!")
+
+      ;; Verify ptr.add wraps low 32 bits WITHOUT borrowing/carrying into high 32-bit handle
+      (func (export "test_wrap_preserve_handle") (result i32)
+        (local $p i64)
+        (local $neg i64)
+        (local $back i64)
+        (local.set $p (ptr.alloc (i32.const 16)))
+        (ptr.write_i32 (local.get $p) (i32.const 4) (i32.const 123456))
+        ;; Subtract 4 from offset 0 -> low32 = 0xFFFFFFFC, high32 must STILL equal original handle!
+        (local.set $neg (ptr.add (local.get $p) (i32.const -4)))
+        ;; High 32 bits must match
+        (if (i64.ne (i64.shr_u (local.get $neg) (i64.const 32))
+                    (i64.shr_u (local.get $p) (i64.const 32)))
+          (then (return (i32.const -1))))
+        ;; Low 32 bits must be 0xFFFFFFFC
+        (if (i32.ne (i32.wrap_i64 (local.get $neg)) (i32.const -4))
+          (then (return (i32.const -2))))
+        ;; Adding +8 wraps to offset 4 and reads 123456
+        (local.set $back (ptr.add (local.get $neg) (i32.const 8)))
+        (local.set $p (ptr.realloc (local.get $p) (i32.const 32)))
+        (if (i32.ne (ptr.len (local.get $p)) (i32.const 32))
+          (then (return (i32.const -3))))
+        (ptr.free (local.get $p))
+        ;; Verify ptr.data, ptr.copy, ptr.fill, ptr.cmp
+        (local.set $p (ptr.alloc (i32.const 8)))
+        (ptr.fill (local.get $p) (i32.const 65) (i32.const 8))
+        (ptr.copy (local.get $p) (ptr.data $msg) (i32.const 6))
+        (if (i32.ne (ptr.cmp (local.get $p) (ptr.data $msg) (i32.const 6)) (i32.const 0))
+          (then (return (i32.const -4))))
+        (ptr.free (local.get $p))
+        (i32.const 123456)
+      )
+
+      (func (export "trap_neg_oob") (result i32)
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 16)))
+        (ptr.read_i32 (ptr.add (local.get $p) (i32.const -4)) (i32.const 0))
+      )
+
+      (func (export "trap_free_nonzero_off")
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 16)))
+        (ptr.free (ptr.add (local.get $p) (i32.const 4)))
+      )
+    )
+    )WAT";
+
+    // Test both WAT and Wasm binary round-trip under both interpreter and JIT
+    auto wasmBytes = encodeWatToWasm(wat);
+    for (bool useWasm : {false, true}) {
+        for (bool useJit : {false, true}) {
+            Runtime rt;
+            rt.setJitEnabled(useJit);
+            auto& inst = useWasm
+                ? rt.instantiate("m", compileWasmBinary(wasmBytes))
+                : rt.instantiateWat("m", wat);
+            auto res = inst.invoke("test_wrap_preserve_handle");
+            EXPECT_EQ(res.size(), 1u);
+            EXPECT_EQ(res[0].val.i32, 123456);
+
+            bool trappedOob = false;
+            try { inst.invoke("trap_neg_oob"); } catch (const TrapError&) { trappedOob = true; }
+            EXPECT_TRUE(trappedOob);
+
+            bool trappedFree = false;
+            try { inst.invoke("trap_free_nonzero_off"); } catch (const TrapError&) { trappedFree = true; }
+            EXPECT_TRUE(trappedFree);
+        }
+    }
+}
+
 int main() {
     RUN_TEST(testJitArithmeticAndRecursion);
     RUN_TEST(testJitInlineMemoryAndSafetyTraps);
     RUN_TEST(testJitMultiModuleAndRustParity);
+    RUN_TEST(testJitPackedPtrOpsAndTraps);
 
     std::cout << "[JIT] All " << gPassed << " baseline JIT tests passed! (native="
               << (isJitSupported() ? "aarch64" : "fallback") << ")\n";

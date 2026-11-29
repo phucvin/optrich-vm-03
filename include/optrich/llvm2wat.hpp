@@ -25,6 +25,9 @@ struct Llvm2WatOptions {
     // Run Binaryen (wasm-opt) optimization bridge via scripts/opt_wat_binaryen.py.
     bool optimizeWithBinaryen = true;
     std::string binaryenOptLevel = "-O3";
+    // Experimental: lower LLVM `ptr` to a single packed i64 ((handle << 32) | off)
+    // using `ptr.*` opcodes instead of a 2-slot `(handle, i32)` pair.
+    bool packedPtr = false;
 };
 
 // Lowers a parsed LlvmModule to Optrich VM 03 WAT source text.

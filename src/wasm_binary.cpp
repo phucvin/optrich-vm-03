@@ -544,6 +544,30 @@ public:
             {"mem.copy",         OptrichSubOp::MemCopy},
             {"mem.fill",         OptrichSubOp::MemFill},
             {"mem.cmp",          OptrichSubOp::MemCmp},
+            {"ptr.add",          OptrichSubOp::PtrAdd},
+            {"ptr.alloc",        OptrichSubOp::PtrAlloc},
+            {"ptr.free",         OptrichSubOp::PtrFree},
+            {"ptr.frame_alloc",  OptrichSubOp::PtrFrameAlloc},
+            {"ptr.frame_free",   OptrichSubOp::PtrFrameFree},
+            {"ptr.realloc",      OptrichSubOp::PtrRealloc},
+            {"ptr.len",          OptrichSubOp::PtrLen},
+            {"ptr.read_u8",      OptrichSubOp::PtrReadU8},
+            {"ptr.read_i8",      OptrichSubOp::PtrReadI8},
+            {"ptr.read_u16",     OptrichSubOp::PtrReadU16},
+            {"ptr.read_i16",     OptrichSubOp::PtrReadI16},
+            {"ptr.read_i32",     OptrichSubOp::PtrReadI32},
+            {"ptr.read_i64",     OptrichSubOp::PtrReadI64},
+            {"ptr.read_f32",     OptrichSubOp::PtrReadF32},
+            {"ptr.read_f64",     OptrichSubOp::PtrReadF64},
+            {"ptr.write_u8",     OptrichSubOp::PtrWriteU8},
+            {"ptr.write_u16",    OptrichSubOp::PtrWriteU16},
+            {"ptr.write_i32",    OptrichSubOp::PtrWriteI32},
+            {"ptr.write_i64",    OptrichSubOp::PtrWriteI64},
+            {"ptr.write_f32",    OptrichSubOp::PtrWriteF32},
+            {"ptr.write_f64",    OptrichSubOp::PtrWriteF64},
+            {"ptr.copy",         OptrichSubOp::PtrCopy},
+            {"ptr.fill",         OptrichSubOp::PtrFill},
+            {"ptr.cmp",          OptrichSubOp::PtrCmp},
         };
     }
 
@@ -699,6 +723,10 @@ private:
         } else if (op == "mem.data") {
             w.u8(kOptrichPrefix);
             w.u8(static_cast<uint8_t>(OptrichSubOp::MemData));
+            w.u32(resolveIdxOrName(imm, wat_.dataNames, wat_.dataSegments.size(), "data segment"));
+        } else if (op == "ptr.data") {
+            w.u8(kOptrichPrefix);
+            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrData));
             w.u32(resolveIdxOrName(imm, wat_.dataNames, wat_.dataSegments.size(), "data segment"));
         } else {
             throw CompileError("wasm encoder: unsupported global init '" + op + "'");
@@ -880,7 +908,7 @@ private:
                    op == "call" || op == "br" || op == "br_if" ||
                    op == "i32.const" || op == "i64.const" ||
                    op == "f32.const" || op == "f64.const" ||
-                   op == "ref.null" || op == "ref.func" || op == "mem.data") {
+                   op == "ref.null" || op == "ref.func" || op == "mem.data" || op == "ptr.data") {
             if (pos < node.list.size() && node.list[pos].isAtom()) {
                 imms.push_back(node.list[pos].text);
                 ++pos;
@@ -953,7 +981,7 @@ private:
                    op == "call" || op == "br" || op == "br_if" ||
                    op == "i32.const" || op == "i64.const" ||
                    op == "f32.const" || op == "f64.const" ||
-                   op == "ref.null" || op == "ref.func" || op == "mem.data") {
+                   op == "ref.null" || op == "ref.func" || op == "mem.data" || op == "ptr.data") {
             if (pos < end && seq[pos].isAtom()) {
                 imms.push_back(seq[pos].text);
                 ++pos;
@@ -1011,6 +1039,12 @@ private:
         if (op == "mem.data") {
             w.u8(kOptrichPrefix);
             w.u8(static_cast<uint8_t>(OptrichSubOp::MemData));
+            w.u32(resolveIdxOrName(imms.at(0), wat_.dataNames, wat_.dataSegments.size(), "data segment"));
+            return;
+        }
+        if (op == "ptr.data") {
+            w.u8(kOptrichPrefix);
+            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrData));
             w.u32(resolveIdxOrName(imms.at(0), wat_.dataNames, wat_.dataSegments.size(), "data segment"));
             return;
         }
@@ -1558,6 +1592,57 @@ private:
                 emit(Op::MemCmp);
                 pushType(ValType::I32);
                 break;
+
+            case OptrichSubOp::PtrAdd:
+                popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrAdd); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrAlloc:
+                popExpect(ValType::I32); emit(Op::PtrAlloc); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrFree:
+                popExpect(ValType::I64); emit(Op::PtrFree); break;
+            case OptrichSubOp::PtrFrameAlloc:
+                popExpect(ValType::I32); emit(Op::PtrFrameAlloc); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrFrameFree:
+                popExpect(ValType::I64); emit(Op::PtrFrameFree); break;
+            case OptrichSubOp::PtrRealloc:
+                popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrRealloc); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrLen:
+                popExpect(ValType::I64); emit(Op::PtrLen); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrData: {
+                uint32_t dIdx = r.u32();
+                if (dIdx >= mod_.dataSegments.size()) {
+                    throw CompileError("wasm binary: ptr.data index out of range");
+                }
+                emit(Op::PtrData, 0, dIdx);
+                pushType(ValType::I64);
+                break;
+            }
+            case OptrichSubOp::PtrReadU8:  popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadU8);  pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI8:  popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI8);  pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadU16: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadU16); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI16: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI16); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI32: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI32); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI64); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI32); pushType(ValType::F32); break;
+            case OptrichSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI64); pushType(ValType::F64); break;
+            case OptrichSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteU8);  break;
+            case OptrichSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteU16); break;
+            case OptrichSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI32); break;
+            case OptrichSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI64); break;
+            case OptrichSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI32); break;
+            case OptrichSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI64); break;
+            case OptrichSubOp::PtrCopy:
+                popExpect(ValType::I32); popExpect(ValType::I64); popExpect(ValType::I64);
+                emit(Op::PtrCopy);
+                break;
+            case OptrichSubOp::PtrFill:
+                popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64);
+                emit(Op::PtrFill);
+                break;
+            case OptrichSubOp::PtrCmp:
+                popExpect(ValType::I32); popExpect(ValType::I64); popExpect(ValType::I64);
+                emit(Op::PtrCmp);
+                pushType(ValType::I32);
+                break;
             default:
                 throw CompileError("wasm binary: unknown 0xF0 sub-opcode " + std::to_string(static_cast<int>(sub)));
         }
@@ -1684,6 +1769,9 @@ CompiledModule compileWasmBinary(const uint8_t* data, size_t size, CompileOption
                             g.initSlot = Slot::fromHandle(kNullHandle);
                         } else if (sub == OptrichSubOp::MemData) {
                             g.initKind = CompiledGlobal::InitKind::MemData;
+                            g.initIndex = r.u32();
+                        } else if (sub == OptrichSubOp::PtrData) {
+                            g.initKind = CompiledGlobal::InitKind::PtrData;
                             g.initIndex = r.u32();
                         } else {
                             throw CompileError("wasm binary: unsupported Optrich global init");

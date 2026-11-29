@@ -117,6 +117,9 @@ ModuleInstance::ModuleInstance(MemoryStore& mem,
             case CompiledGlobal::InitKind::MemData:
                 globals_[i] = Slot::fromHandle(dataHandles_[g.initIndex]);
                 break;
+            case CompiledGlobal::InitKind::PtrData:
+                globals_[i].u64 = static_cast<uint64_t>(dataHandles_[g.initIndex]) << 32;
+                break;
         }
     }
 
@@ -323,6 +326,14 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_MemWriteI32, &&L_MemWriteI64, &&L_MemWritePtr,
         &&L_MemCopy, &&L_MemFill, &&L_MemCmp,
 
+        &&L_PtrAdd, &&L_PtrAlloc, &&L_PtrFree, &&L_PtrFrameAlloc, &&L_PtrFrameFree,
+        &&L_PtrRealloc, &&L_PtrLen, &&L_PtrData,
+        &&L_PtrReadU8, &&L_PtrReadI8, &&L_PtrReadU16, &&L_PtrReadI16,
+        &&L_PtrReadI32, &&L_PtrReadI64,
+        &&L_PtrWriteU8, &&L_PtrWriteU16,
+        &&L_PtrWriteI32, &&L_PtrWriteI64,
+        &&L_PtrCopy, &&L_PtrFill, &&L_PtrCmp,
+
         &&L_LocalIncI32,
         &&L_LocalMove,
         &&L_LocalSetConstI32,
@@ -346,6 +357,20 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_LocalMemWriteI32Imm,
         &&L_LocalMemWriteI64Imm,
         &&L_LocalMemWriteU8Imm,
+        &&L_LocalPtrReadI32,
+        &&L_LocalPtrReadI32Imm,
+        &&L_LocalPtrReadI64,
+        &&L_LocalPtrReadI64Imm,
+        &&L_LocalPtrReadU8,
+        &&L_LocalPtrReadU8Imm,
+        &&L_LocalPtrReadI32ToLocal,
+        &&L_LocalPtrReadI32ImmToLocal,
+        &&L_LocalPtrReadI64ImmToLocal,
+        &&L_LocalPtrReadU8ToLocal,
+        &&L_LocalPtrWriteI32Imm,
+        &&L_LocalPtrWriteI64Imm,
+        &&L_LocalPtrWriteU8Imm,
+        &&L_LocalPtrAddImm,
         &&L_JumpIfLocalGeSmallC,
         &&L_JumpIfLocalGeLocalS,
         &&L_JumpIfLocalGeLocalU,
@@ -786,6 +811,85 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         DISPATCH();
     }
 
+    // ---- Packed i64 Pointer Ops ----
+    CASE(PtrAdd) {
+        --sp;
+        uint64_t p = sp[-1].u64;
+        sp[-1].u64 = (p & 0xFFFFFFFF00000000ULL) | static_cast<uint32_t>(static_cast<uint32_t>(p) + sp[0].u32);
+        DISPATCH();
+    }
+    CASE(PtrAlloc) {
+        sp[-1].u64 = static_cast<uint64_t>(mem.alloc(sp[-1].u32)) << 32;
+        REFRESH_MEM_CACHE();
+        DISPATCH();
+    }
+    CASE(PtrFree) {
+        uint64_t p = (--sp)->u64;
+        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.free: non-zero pointer offset");
+        mem.free(static_cast<HandleId>(p >> 32));
+        DISPATCH();
+    }
+    CASE(PtrFrameAlloc) {
+        sp[-1].u64 = static_cast<uint64_t>(mem.allocFrame(sp[-1].u32)) << 32;
+        REFRESH_MEM_CACHE();
+        DISPATCH();
+    }
+    CASE(PtrFrameFree) {
+        uint64_t p = (--sp)->u64;
+        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.frame_free: non-zero pointer offset");
+        mem.freeFrame(static_cast<HandleId>(p >> 32));
+        DISPATCH();
+    }
+    CASE(PtrRealloc) {
+        --sp;
+        uint64_t p = sp[-1].u64;
+        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.realloc: non-zero pointer offset");
+        sp[-1].u64 = static_cast<uint64_t>(mem.realloc(static_cast<HandleId>(p >> 32), sp[0].u32)) << 32;
+        DISPATCH();
+    }
+    CASE(PtrLen) {
+        sp[-1].u32 = mem.byteLen(static_cast<HandleId>(sp[-1].u64 >> 32));
+        DISPATCH();
+    }
+    CASE(PtrData) {
+        (sp++)->u64 = static_cast<uint64_t>(dataHandles[ins.b]) << 32;
+        DISPATCH();
+    }
+
+    CASE(PtrReadU8)  { --sp; uint64_t p = sp[-1].u64; sp[-1].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI8)  { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadU16) { --sp; uint64_t p = sp[-1].u64; sp[-1].u32 = mem.readPodFast<uint16_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI16) { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int16_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI32) { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI64) { --sp; uint64_t p = sp[-1].u64; sp[-1].i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+
+    CASE(PtrWriteU8)  { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, static_cast<uint8_t>(sp[2].u32)); DISPATCH(); }
+    CASE(PtrWriteU16) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<uint16_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, static_cast<uint16_t>(sp[2].u32)); DISPATCH(); }
+    CASE(PtrWriteI32) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, sp[2].i32); DISPATCH(); }
+    CASE(PtrWriteI64) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, sp[2].i64); DISPATCH(); }
+
+    CASE(PtrCopy) {
+        sp -= 3;
+        uint64_t dst = sp[0].u64, src = sp[1].u64;
+        mem.copy(static_cast<HandleId>(dst >> 32), static_cast<uint32_t>(dst),
+                 static_cast<HandleId>(src >> 32), static_cast<uint32_t>(src), sp[2].u32);
+        DISPATCH();
+    }
+    CASE(PtrFill) {
+        sp -= 3;
+        uint64_t dst = sp[0].u64;
+        mem.fill(static_cast<HandleId>(dst >> 32), static_cast<uint32_t>(dst),
+                 static_cast<uint8_t>(sp[1].u32), sp[2].u32);
+        DISPATCH();
+    }
+    CASE(PtrCmp) {
+        sp -= 2;
+        uint64_t a = sp[-1].u64, b = sp[0].u64;
+        sp[-1].i32 = mem.cmp(static_cast<HandleId>(a >> 32), static_cast<uint32_t>(a),
+                             static_cast<HandleId>(b >> 32), static_cast<uint32_t>(b), sp[1].u32);
+        DISPATCH();
+    }
+
     // ---- Peephole Superinstructions ----
     CASE(LocalIncI32) {
         locals[ins.a].u32 += ins.b;
@@ -883,6 +987,76 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
     }
     CASE(LocalMemWriteU8Imm) {
         mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, locals[ins.a >> 8].handle, ins.b, static_cast<uint8_t>(locals[ins.a & 0xFFu].u32));
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI32) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI32Imm) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI64) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI64Imm) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadU8) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadU8Imm) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI32ToLocal) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        locals[ins.b].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.a & 0xFFu].u32);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI32ImmToLocal) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        locals[ins.a & 0xFFu].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadI64ImmToLocal) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        locals[ins.a & 0xFFu].i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        DISPATCH();
+    }
+    CASE(LocalPtrReadU8ToLocal) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        locals[ins.b].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.a & 0xFFu].u32);
+        DISPATCH();
+    }
+    CASE(LocalPtrWriteI32Imm) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, locals[ins.a & 0xFFu].i32);
+        DISPATCH();
+    }
+    CASE(LocalPtrWriteI64Imm) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, locals[ins.a & 0xFFu].i64);
+        DISPATCH();
+    }
+    CASE(LocalPtrWriteU8Imm) {
+        uint64_t p = locals[ins.a >> 8].u64;
+        mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, static_cast<uint8_t>(locals[ins.a & 0xFFu].u32));
+        DISPATCH();
+    }
+    CASE(LocalPtrAddImm) {
+        uint64_t p = locals[ins.a].u64;
+        (sp++)->u64 = (p & 0xFFFFFFFF00000000ULL) | static_cast<uint32_t>(static_cast<uint32_t>(p) + ins.b);
         DISPATCH();
     }
     CASE(JumpIfLocalGeSmallC) {

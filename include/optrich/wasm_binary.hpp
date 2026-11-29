@@ -74,6 +74,36 @@ enum class OptrichSubOp : uint8_t {
     MemCopy       = 0x40,
     MemFill       = 0x41,
     MemCmp        = 0x42,
+
+    // Packed i64 pointer ops
+    PtrAdd        = 0x50,
+    PtrAlloc      = 0x51,
+    PtrFree       = 0x52,
+    PtrFrameAlloc = 0x53,
+    PtrFrameFree  = 0x54,
+    PtrRealloc    = 0x55,
+    PtrLen        = 0x56,
+    PtrData       = 0x57, // immediate: u32 dataIdx
+
+    PtrReadU8     = 0x60,
+    PtrReadI8     = 0x61,
+    PtrReadU16    = 0x62,
+    PtrReadI16    = 0x63,
+    PtrReadI32    = 0x64,
+    PtrReadI64    = 0x65,
+    PtrReadF32    = 0x66,
+    PtrReadF64    = 0x67,
+
+    PtrWriteU8    = 0x70,
+    PtrWriteU16   = 0x71,
+    PtrWriteI32   = 0x72,
+    PtrWriteI64   = 0x73,
+    PtrWriteF32   = 0x74,
+    PtrWriteF64   = 0x75,
+
+    PtrCopy       = 0x78,
+    PtrFill       = 0x79,
+    PtrCmp        = 0x7A,
 };
 
 } // namespace wasm_bin
