@@ -1,5 +1,7 @@
 # Language Benchmark: Embedded Swift vs. Rust vs. C on Optrich VM 03
 
+> **Note (Removed / Archived):** Embedded Swift support (`examples/llvm_swift/`, `swift_rt`, and `benchmarks/lang_compare/bench_swift.swift`) was **removed from `optrich-vm-03`** because Swift itself (the toolchain, ARC/CoW runtime overhead, and compiled `.wasm` binary size shown below) is relatively heavy. This benchmark report is kept for historical reference; `make bench-lang` now compares C vs. Rust.
+
 This document compares **compiled Optrich `.wasm` binary size** and **execution performance** (Interpreter and AArch64 Baseline JIT) across **C**, **Rust**, and **Embedded Swift** running the same four workloads on `optrich-vm-03`.
 
 ## Benchmark Source & Reproduction

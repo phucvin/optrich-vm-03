@@ -26,7 +26,6 @@ struct BenchCase {
 };
 
 static double runOne(const std::vector<uint8_t>& wasm,
-                     const std::vector<uint8_t>* rtWasm,
                      const char* fn,
                      int32_t arg,
                      int iters,
@@ -35,9 +34,6 @@ static double runOne(const std::vector<uint8_t>& wasm,
                      size_t& outLeaked) {
     Runtime rt;
     rt.setJitEnabled(jit);
-    if (rtWasm) {
-        rt.instantiateWasm("swift_rt", *rtWasm);
-    }
     auto& inst = rt.instantiateWasm("bench", wasm);
     std::vector<TypedValue> args = {TypedValue::i32(arg)};
 
@@ -58,12 +54,9 @@ static double runOne(const std::vector<uint8_t>& wasm,
 }
 
 int main(int argc, char** argv) {
-    std::string dir = (argc > 1) ? argv[1] : "build/bench_lang";
-    auto wasmC     = readBin(dir + "/bench_c.wasm");
-    auto wasmRs    = readBin(dir + "/bench_rs.wasm");
-    auto wasmSw    = readBin(dir + "/bench_swift_standalone.wasm");
-    auto wasmSwRt  = readBin(dir + "/bench_swift_shared_rt.wasm");
-    auto wasmRt    = readBin(dir + "/swift_rt.wasm");
+    std::string dir = (argc > 1) ? argv[1] : "build/bench_lang_out";
+    auto wasmC  = readBin(dir + "/bench_c.wasm");
+    auto wasmRs = readBin(dir + "/bench_rs.wasm");
 
     std::vector<BenchCase> cases = {
         {"collatz(5000)",   "bench_collatz",  5000,  20, 100},
@@ -77,31 +70,25 @@ int main(int argc, char** argv) {
         std::cout << std::left << std::setw(18) << "Benchmark"
                   << std::right << std::setw(10) << "C"
                   << std::setw(10) << "Rust"
-                  << std::setw(14) << "Swift(alone)"
-                  << std::setw(14) << "Swift(rt)"
                   << std::setw(12) << "Result"
                   << std::setw(8)  << "Leaks" << "\n";
         for (const auto& c : cases) {
             int iters = jit ? c.itersJit : c.itersInterp;
-            int32_t rc = 0, rrs = 0, rsw = 0, rswrt = 0;
-            size_t lc = 0, lrs = 0, lsw = 0, lswrt = 0;
-            double mc    = runOne(wasmC,    nullptr, c.fn, c.arg, iters, jit, rc,    lc);
-            double mrs   = runOne(wasmRs,   nullptr, c.fn, c.arg, iters, jit, rrs,   lrs);
-            double msw   = runOne(wasmSw,   nullptr, c.fn, c.arg, iters, jit, rsw,   lsw);
-            double mswrt = runOne(wasmSwRt, &wasmRt, c.fn, c.arg, iters, jit, rswrt, lswrt);
-            if (rc != rrs || rc != rsw || rc != rswrt) {
+            int32_t rc = 0, rrs = 0;
+            size_t lc = 0, lrs = 0;
+            double mc  = runOne(wasmC,  c.fn, c.arg, iters, jit, rc,  lc);
+            double mrs = runOne(wasmRs, c.fn, c.arg, iters, jit, rrs, lrs);
+            if (rc != rrs) {
                 std::cerr << "MISMATCH on " << c.name << ": C=" << rc
-                          << " Rust=" << rrs << " Swift=" << rsw << " SwiftRT=" << rswrt << "\n";
+                          << " Rust=" << rrs << "\n";
                 return 1;
             }
             std::cout << std::left << std::setw(18) << c.name
                       << std::right << std::fixed << std::setprecision(2)
                       << std::setw(10) << mc
                       << std::setw(10) << mrs
-                      << std::setw(14) << msw
-                      << std::setw(14) << mswrt
                       << std::setw(12) << rc
-                      << std::setw(8)  << (lc + lrs + lsw + lswrt) << "\n";
+                      << std::setw(8)  << (lc + lrs) << "\n";
         }
     }
     return 0;

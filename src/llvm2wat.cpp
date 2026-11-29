@@ -31,11 +31,6 @@ void registerModuleExports(const LlvmModule& mod,
             importMap[al.name] = moduleName;
         }
     }
-    for (const auto& g : mod.globals) {
-        if (!g.isExternDecl && !g.isInternal && g.name.starts_with("$e") && g.name.ends_with("CN")) {
-            importMap["__optrich_global_" + g.name] = moduleName;
-        }
-    }
 }
 
 void registerDirectoryLlvmExports(const std::string& dirPath,
@@ -256,38 +251,12 @@ class Llvm2WatCompiler {
 public:
     Llvm2WatCompiler(const LlvmModule& mod, const Llvm2WatOptions& opts)
         : mod_(mod), opts_(opts) {
-        for (const auto& g : mod_.globals) {
-            globalSet_.insert(g.name);
-            if (g.isExternDecl || isImportedSwiftMetadataGlobal(g.name)) {
-                externGlobalSet_.insert(g.name);
-            }
-        }
+        for (const auto& g : mod_.globals) globalSet_.insert(g.name);
         for (const auto& a : mod_.aliases) aliasMap_[a.name] = a.target;
         for (const auto& f : mod_.functions) {
             funcMap_[f.name] = &f;
-            if (!f.isDecl && !isImportedSwiftRtFunc(f)) {
-                definedFuncSet_.insert(f.name);
-            }
+            if (!f.isDecl) definedFuncSet_.insert(f.name);
         }
-    }
-
-    bool isImportedSwiftRtFunc(const LlvmFunction& fn) const {
-        if (fn.isDecl) return false;
-        if (!fn.name.starts_with("swift_")) return false;
-        auto it = opts_.importMap.find(fn.name);
-        if (it == opts_.importMap.end() || it->second != "swift_rt") return false;
-        return opts_.moduleName != "swift_rt";
-    }
-
-    bool isImportedSwiftMetadataGlobal(const std::string& gname) const {
-        if (!gname.starts_with("$e") || !gname.ends_with("CN")) return false;
-        auto it = opts_.importMap.find("__optrich_global_" + gname);
-        if (it == opts_.importMap.end()) return false;
-        return it->second != opts_.moduleName;
-    }
-
-    std::string watGlobalGetterId(const std::string& gname) const {
-        return watFuncId("__optrich_global_" + gname);
     }
 
     std::string resolveAlias(const std::string& name) const {
@@ -305,7 +274,7 @@ public:
         //    imports, host trace funcs, and indirect call_ref type signatures.
         std::vector<std::string> funcBodies;
         for (const auto& fn : mod_.functions) {
-            if (fn.isDecl || isImportedSwiftRtFunc(fn)) continue;
+            if (fn.isDecl) continue;
             funcBodies.push_back(compileFunction(fn));
         }
 
@@ -313,13 +282,7 @@ public:
         //    and serialize in original mod_.globals declaration order for determinism.
         std::unordered_map<std::string, const LlvmGlobal*> globalByName;
         for (const auto& g : mod_.globals) {
-            if (!g.isExternDecl && !externGlobalSet_.count(g.name)) {
-                globalByName[g.name] = &g;
-                // Keep exported Swift class metadata live so downstream modules can import it
-                if (!g.isInternal && g.name.starts_with("$e") && g.name.ends_with("CN")) {
-                    referencedGlobals_.insert(g.name);
-                }
-            }
+            if (!g.isExternDecl) globalByName[g.name] = &g;
         }
         std::vector<std::string> worklist(referencedGlobals_.begin(), referencedGlobals_.end());
         std::unordered_set<std::string> liveGlobals(referencedGlobals_.begin(), referencedGlobals_.end());
@@ -344,7 +307,7 @@ public:
             relocs_.resize(beforeRelocs);
         }
         for (const auto& g : mod_.globals) {
-            if (!g.isExternDecl && !externGlobalSet_.count(g.name) && liveGlobals.count(g.name)) {
+            if (!g.isExternDecl && liveGlobals.count(g.name)) {
                 serializeGlobal(g);
             }
         }
@@ -371,7 +334,7 @@ public:
 
         // 3b. External function imports (including host/env imports via wasm-import-module)
         for (const auto& fn : mod_.functions) {
-            if (!fn.isDecl && !isImportedSwiftRtFunc(fn)) continue;
+            if (!fn.isDecl) continue;
             if (isIgnoredDecl(fn.name)) continue;
             if (!referencedDecls_.count(fn.name)) continue;
 
@@ -399,18 +362,6 @@ public:
             out << "))\n";
         }
 
-        // 3c. External global address getter imports (e.g. canonical Swift class metadata)
-        for (const auto& g : mod_.globals) {
-            if (!externGlobalSet_.count(g.name)) continue;
-            if (!liveGlobals.count(g.name)) continue;
-            std::string getterSym = "__optrich_global_" + g.name;
-            std::string impMod = opts_.defaultImportModule;
-            auto it = opts_.importMap.find(getterSym);
-            if (it != opts_.importMap.end()) impMod = it->second;
-            out << "  (import \"" << impMod << "\" \"" << formatSymbol(getterSym)
-                << "\" (func " << watGlobalGetterId(g.name) << " (result handle)))\n";
-        }
-
         // 3d. Data segments
         for (const auto& d : dataSegments_) {
             out << "  (data " << watDataId(d.first) << " " << formatWatBytes(d.second) << ")\n";
@@ -427,14 +378,11 @@ public:
                     out << "    (mem.write_handle (mem.data " << watDataId(r.globalName)
                         << ") (i32.const " << (r.byteOffset + 4) << ") (handle.null))\n";
                 } else {
-                    std::string targetHandleExpr = externGlobalSet_.count(r.targetName)
-                        ? "(call " + watGlobalGetterId(r.targetName) + ")"
-                        : "(mem.data " + watDataId(r.targetName) + ")";
                     out << "    (mem.write_i32 (mem.data " << watDataId(r.globalName)
                         << ") (i32.const " << r.byteOffset << ") (i32.const " << r.addend << "))\n";
                     out << "    (mem.write_handle (mem.data " << watDataId(r.globalName)
-                        << ") (i32.const " << (r.byteOffset + 4) << ") "
-                        << targetHandleExpr << ")\n";
+                        << ") (i32.const " << (r.byteOffset + 4) << ") (mem.data "
+                        << watDataId(r.targetName) << "))\n";
                 }
             }
             out << "  )\n";
@@ -444,18 +392,6 @@ public:
         // 3f. Defined functions
         for (const auto& fb : funcBodies) {
             out << fb;
-        }
-
-        // 3f2. Exported Swift class metadata address getters
-        for (const auto& g : mod_.globals) {
-            if (g.isExternDecl || g.isInternal || externGlobalSet_.count(g.name)) continue;
-            if (!g.name.starts_with("$e") || !g.name.ends_with("CN")) continue;
-            if (!liveGlobals.count(g.name)) continue;
-            std::string getterSym = "__optrich_global_" + g.name;
-            out << "  (func " << watGlobalGetterId(g.name)
-                << " (export \"" << registerExport(getterSym) << "\") (result handle)\n"
-                << "    (mem.data " << watDataId(g.name) << ")\n"
-                << "  )\n";
         }
 
         // 3g. Exported function aliases
@@ -843,10 +779,6 @@ private:
                     return {"(handle.null)", "(funcref.to_i32 (ref.func " + watFuncId(target) + "))"};
                 } else {
                     referencedGlobals_.insert(target);
-                    if (externGlobalSet_.count(target)) {
-                        return {"(call " + watGlobalGetterId(target) + ")",
-                                "(i32.const " + std::to_string(addend) + ")"};
-                    }
                     return {"(mem.data " + watDataId(target) + ")",
                             "(i32.const " + std::to_string(addend) + ")"};
                 }
@@ -1202,7 +1134,7 @@ private:
                   const LlvmInst& inst,
                   std::ostringstream& body,
                   const std::string& ind) {
-        // 0. Empty inline asm barriers (e.g. Embedded Swift `call void asm sideeffect "", "n"(i32 0)`)
+        // 0. Empty inline asm barriers (e.g. compiler fence / black_box)
         if (!inst.callee.isLocal && inst.callee.constant &&
             inst.callee.constant->kind == LlvmConst::Kind::InlineAsm) {
             if (inst.callee.constant->strVal.empty()) {
@@ -2784,7 +2716,6 @@ private:
     const Llvm2WatOptions& opts_;
     std::unordered_map<std::string, std::string> emittedExports_;
     std::unordered_set<std::string> globalSet_;
-    std::unordered_set<std::string> externGlobalSet_;
     std::unordered_map<std::string, std::string> aliasMap_;
     std::unordered_set<std::string> definedFuncSet_;
     std::unordered_map<std::string, const LlvmFunction*> funcMap_;

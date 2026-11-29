@@ -466,9 +466,6 @@ int main(int argc, char** argv) {
     std::vector<std::function<void()>> tasks;
     collectSuiteTasks("examples/llvm_rust", tasks);
     collectSuiteTasks("examples/llvm_multilang", tasks);
-    if (fs::exists("examples/llvm_swift")) {
-        collectSuiteTasks("examples/llvm_swift", tasks);
-    }
     if (!g_emitWasmOnly) {
         tasks.push_back([]() { testLlvmBitcodeSupport(); });
     }

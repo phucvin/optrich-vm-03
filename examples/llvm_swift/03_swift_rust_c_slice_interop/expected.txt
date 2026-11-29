@@ -1,9 +1,0 @@
-mem.before: live_blocks=12 live_bytes=256 total_allocs=12 total_frees=0 peak_blocks=12 peak_bytes=256 total_bytes=256
-swift.slice.ptr: h=13 off=32 len=52
-c.slice.ptr: h=13 off=32 len=52
-rust.slice.ptr: h=13 off=32 len=52
-swift.first: 35
-swift.last: 155
-swift.sum: 475
-mem.after: live_blocks=12 live_bytes=256 total_allocs=13 total_frees=1 peak_blocks=13 peak_bytes=308 total_bytes=308
-return: 475

@@ -1,5 +1,7 @@
 # Supporting Embedded Swift on Optrich VM 03
 
+> **Note (Removed / Archived):** Embedded Swift support (`examples/llvm_swift/`, `swift_rt`, and Swift-specific `llvm2wat` linking hooks) was prototyped and validated, then **removed from `optrich-vm-03`** because Swift itself (the toolchain, ARC/CoW runtime overhead, and compiled `.wasm` binary size) is relatively heavy compared to C/Rust (see [`docs/benchmark-swift-rust-c.md`](benchmark-swift-rust-c.md)). This document is kept for historical reference.
+
 **Embedded Swift** (`swiftc -enable-experimental-feature Embedded`) is one of the strongest near-term candidates for bringing an automatically memory-managed language onto `optrich-vm-03` with **zero VM changes**.
 
 It strips out Swift's heavy dynamic runtime (`libswiftCore`, reflection, witness-table boxing) while keeping **Automatic Reference Counting (ARC)**, `deinit`, Copy-on-Write (CoW) collections, value types, generics, and closures—producing compact, monomorphized LLVM IR that maps cleanly onto `optrich-vm-03`'s flat `(handle, i32)` memory model.

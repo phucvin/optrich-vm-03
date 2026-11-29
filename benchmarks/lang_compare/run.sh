@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 SRC_DIR="benchmarks/lang_compare"
-OUT_DIR="build/bench_lang"
+OUT_DIR="build/bench_lang_out"
 mkdir -p "$OUT_DIR"
 
 # 1. C -> .ll -> .wasm
@@ -27,29 +27,10 @@ else
 fi
 ./build/llvm2wat "$OUT_DIR/bench_rs.ll" --emit-wasm -o "$OUT_DIR/bench_rs.wasm"
 
-# 3. Embedded Swift (-O and -Osize, standalone and shared swift_rt) -> .ll -> .wasm
-swiftc -target wasm64-unknown-none-wasm -enable-experimental-feature Embedded \
-    -wmo -O -parse-as-library -emit-ir "$SRC_DIR/bench_swift.swift" -o "$OUT_DIR/bench_swift.ll"
-./build/llvm2wat "$OUT_DIR/bench_swift.ll" --emit-wasm -o "$OUT_DIR/bench_swift_standalone.wasm"
-./build/llvm2wat examples/llvm_swift/swift_rt.ll --emit-wasm -o "$OUT_DIR/swift_rt.wasm"
-./build/llvm2wat "$OUT_DIR/bench_swift.ll" --link-ll swift_rt=examples/llvm_swift/swift_rt.ll \
-    --emit-wasm -o "$OUT_DIR/bench_swift_shared_rt.wasm"
-
-swiftc -target wasm64-unknown-none-wasm -enable-experimental-feature Embedded \
-    -wmo -Osize -parse-as-library -emit-ir "$SRC_DIR/bench_swift.swift" -o "$OUT_DIR/bench_swift_osize.ll"
-./build/llvm2wat "$OUT_DIR/bench_swift_osize.ll" --emit-wasm -o "$OUT_DIR/bench_swift_osize.wasm"
-./build/llvm2wat "$OUT_DIR/bench_swift_osize.ll" --link-ll swift_rt=examples/llvm_swift/swift_rt.ll \
-    --emit-wasm -o "$OUT_DIR/bench_swift_osize_shared.wasm"
-
 echo "=== Optrich .wasm binary sizes (bytes) ==="
 wc -c \
     "$OUT_DIR/bench_c.wasm" \
-    "$OUT_DIR/bench_rs.wasm" \
-    "$OUT_DIR/bench_swift_osize_shared.wasm" \
-    "$OUT_DIR/bench_swift_osize.wasm" \
-    "$OUT_DIR/bench_swift_shared_rt.wasm" \
-    "$OUT_DIR/bench_swift_standalone.wasm" \
-    "$OUT_DIR/swift_rt.wasm"
+    "$OUT_DIR/bench_rs.wasm"
 
-# 4. Run C++ timing harness (Interpreter + AArch64 Baseline JIT)
+# 3. Run C++ timing harness (Interpreter + AArch64 Baseline JIT)
 ./build/bench_lang "$OUT_DIR"
