@@ -139,9 +139,18 @@ See [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md) for the 
 
 ---
 
+## Deep Dive: Go (TinyGo)
+
+**TinyGo** (`-scheduler=none` + `-gc=leaking` / `-gc=custom` on a 64-bit target spec) is the primary path for compiling Go to `optrich-vm-03` via LLVM IR—covering Option 4 (request arenas), Option 2a/2b (slab or per-handle mark-sweep using TinyGo's portable shadow stack), and Option 5 (`vm.visit_stack_handles`), with zero-copy `[]T` slice interop against Rust and C.
+
+See [`docs/supporting-go.md`](supporting-go.md) for the full breakdown, Standard Go vs. TinyGo comparison, non-contiguous handle-GC design, cross-module interop tiers, and phased implementation plan.
+
+---
+
 ## Open Questions & Next Steps
 
 * [ ] **Prototype Embedded Swift (Zero VM changes):** See [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md).
+* [ ] **Prototype Go via TinyGo (Zero VM changes):** See [`docs/supporting-go.md`](supporting-go.md).
 
 * [ ] **Prototype Option 1 (Zero VM changes):** Test compiling a small **Nim (`--mm:orc`)** or **Koka** program through `clang → llvm2wat` to measure codegen size and Rust/C zero-copy interop.
 * [ ] **Prototype Option 3 (Zero VM changes):** Evaluate compiling **QuickJS** or **Lua 5.4** via `clang -target wasm64 → llvm2wat` as a real-world C stress test + zero-copy `ArrayBuffer` interop demo.
