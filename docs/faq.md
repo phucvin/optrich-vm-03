@@ -117,6 +117,16 @@ Unlike `mem.alloc` (general-purpose heap allocation), `mem.frame_alloc` / `mem.f
 
 ---
 
+### Does a Rust local variable without its address taken live in `mem.frame_alloc` or in a normal Wasm `local`?
+
+It lives in a **normal Wasm `(local ...)` variable** (or directly on the operand stack), with no `mem.frame_alloc` at all:
+
+* At `-O2`, LLVM's `mem2reg` and SROA passes promote non-escaping scalar locals—and even small local structs whose fields don't escape—into pure SSA values, which `llvm2wat` lowers directly to Wasm locals (`local.get` / `local.set`).
+* If a function has no surviving `alloca` instructions in its LLVM IR, `llvm2wat` emits **no `mem.frame_alloc` / `mem.frame_free`** for that function (for example, none of the functions in `examples/llvm_rust/01_scalars_cfg_and_phi.wat` allocate a frame).
+* A local only goes into `mem.frame_alloc` when an `alloca` survives LLVM optimization—typically because its address is passed to another function (`&x` / `&mut s`), it is dynamically indexed (`arr[i]`), it is a large aggregate/`sret` buffer kept in memory, or it was compiled at `-O0`.
+
+---
+
 ### Is `mem.read_*` / `mem.write_*` overhead mostly from bounds checking?
 
 Not in the interpreter, and only partially in a JIT:
