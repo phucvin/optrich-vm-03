@@ -5,7 +5,7 @@ DEBUG_FLAGS := -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Wpe
 BUILD_DIR := build
 CORE_SRCS := src/memory_store.cpp src/sexpr.cpp src/wat_parser.cpp src/compiler.cpp src/wasm_binary.cpp src/minify.cpp src/jit.cpp src/vm.cpp src/runtime.cpp
 CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
-LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp
+LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp src/binaryen_opt.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
 .PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat test-asan clean
@@ -32,7 +32,7 @@ $(BUILD_DIR)/llvm2wat: src/llvm2wat_main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/test_llvm2wat: tests/test_llvm2wat.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(CXXFLAGS) -pthread $^ -o $@
 
 $(BUILD_DIR)/test_memory_store: tests/test_memory_store.cpp $(BUILD_DIR)/memory_store.o | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@

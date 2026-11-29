@@ -1,3 +1,4 @@
+#include "optrich/binaryen_opt.hpp"
 #include "optrich/llvm2wat.hpp"
 #include "optrich/llvm_parser.hpp"
 #include "optrich/minify.hpp"
@@ -7,14 +8,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
-#include <sys/wait.h>
-#include <unistd.h>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -2588,101 +2586,13 @@ private:
     std::unordered_set<std::string> referencedGlobals_;
 };
 
-std::filesystem::path findBinaryenBridgeScript() {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    fs::path exePath = fs::read_symlink("/proc/self/exe", ec);
-    std::vector<fs::path> candidates;
-    if (!ec && !exePath.empty()) {
-        fs::path exeDir = exePath.parent_path();
-        candidates.push_back(exeDir / ".." / "scripts" / "opt_wat_binaryen.py");
-        candidates.push_back(exeDir / "scripts" / "opt_wat_binaryen.py");
-    }
-    candidates.push_back(fs::path("scripts") / "opt_wat_binaryen.py");
-    for (const auto& c : candidates) {
-        if (fs::is_regular_file(c, ec)) {
-            return fs::weakly_canonical(c, ec);
-        }
-    }
-    throw CompileError("cannot locate scripts/opt_wat_binaryen.py for Binaryen optimization");
-}
-
-std::string runBinaryenBridge(const std::string& wat, const std::string& optLevel) {
-    auto scriptPath = findBinaryenBridgeScript();
-    std::string inTmpl  = "/tmp/optrich_bin_in_XXXXXX";
-    std::string outTmpl = "/tmp/optrich_bin_out_XXXXXX";
-    int inFd = ::mkstemp(inTmpl.data());
-    if (inFd < 0) {
-        throw CompileError("mkstemp failed for Binaryen input");
-    }
-    int outFd = ::mkstemp(outTmpl.data());
-    if (outFd < 0) {
-        ::close(inFd);
-        ::unlink(inTmpl.c_str());
-        throw CompileError("mkstemp failed for Binaryen output");
-    }
-    ::close(inFd);
-    ::close(outFd);
-
-    struct Cleanup {
-        std::string a, b;
-        ~Cleanup() {
-            ::unlink(a.c_str());
-            ::unlink(b.c_str());
-        }
-    } cleanup{inTmpl, outTmpl};
-
-    {
-        std::ofstream out(inTmpl, std::ios::binary);
-        if (!out) {
-            throw CompileError("cannot write temp WAT file: " + inTmpl);
-        }
-        out.write(wat.data(), static_cast<std::streamsize>(wat.size()));
-    }
-
-    pid_t pid = ::fork();
-    if (pid < 0) {
-        throw CompileError("fork failed while invoking Binaryen bridge");
-    }
-    if (pid == 0) {
-        std::string scriptStr = scriptPath.string();
-        std::string optArg = "--opt-level=" + optLevel;
-        std::vector<char*> argv;
-        argv.push_back(const_cast<char*>("python3"));
-        argv.push_back(const_cast<char*>(scriptStr.c_str()));
-        argv.push_back(const_cast<char*>(inTmpl.c_str()));
-        argv.push_back(const_cast<char*>(outTmpl.c_str()));
-        argv.push_back(const_cast<char*>(optArg.c_str()));
-        argv.push_back(nullptr);
-        ::execvp("python3", argv.data());
-        _exit(127);
-    }
-
-    int status = 0;
-    if (::waitpid(pid, &status, 0) < 0) {
-        throw CompileError("waitpid failed for Binaryen bridge");
-    }
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        throw CompileError("Binaryen optimization bridge failed (exit " +
-                           std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1) + ")");
-    }
-
-    std::ifstream in(outTmpl, std::ios::binary);
-    if (!in) {
-        throw CompileError("cannot read Binaryen output file: " + outTmpl);
-    }
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
 } // namespace
 
 std::string compileLlvmToWat(const LlvmModule& mod, const Llvm2WatOptions& opts) {
     Llvm2WatCompiler compiler(mod, opts);
     std::string wat = compiler.compile();
     if (opts.optimizeWithBinaryen) {
-        wat = runBinaryenBridge(wat, opts.binaryenOptLevel);
+        wat = optimizeWatWithBinaryen(wat, opts.binaryenOptLevel);
     }
     return wat;
 }

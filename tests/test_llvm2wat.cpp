@@ -4,12 +4,16 @@
 #include "optrich/wasm_binary.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -34,7 +38,8 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
     }
 }
 
-static int g_failures = 0;
+static std::atomic<int> g_failures{0};
+static std::mutex g_ioMutex;
 static bool g_regenWat = false;
 static bool g_regenExpected = false;
 static bool g_emitWasmOnly = false;
@@ -56,11 +61,13 @@ static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& w
             std::ofstream out(watPath, std::ios::binary);
             if (!out) throw std::runtime_error("cannot write " + watPath.string());
             out << wat;
+            std::lock_guard<std::mutex> lk(g_ioMutex);
             std::cout << "REGEN " << watPath.string() << "\n";
         }
         return;
     }
     if (!fs::exists(watPath)) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
         std::cerr << "FAIL missing WAT snapshot: " << watPath.string()
                   << " (run 'make regen-wat')\n";
         ++g_failures;
@@ -68,6 +75,7 @@ static void checkOrRegenWatSnapshot(const fs::path& llPath, const std::string& w
     }
     std::string onDisk = readText(watPath);
     if (onDisk != wat) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
         std::cerr << "FAIL stale WAT snapshot: " << watPath.string()
                   << " differs from current llvm2wat output (run 'make regen-wat')\n";
         ++g_failures;
@@ -123,7 +131,7 @@ static void runSingleLl(const fs::path& llPath) {
         rt.registerHostFuncs(out);
 
         LinkedInstance& inst = useWasmBin
-            ? rt.instantiate("__main__", compileLlvmIrTextToModule(irText))
+            ? rt.instantiate("__main__", compileWasmBinary(encodeWatToWasm(wat)))
             : rt.instantiateWat("__main__", wat);
         auto res = inst.invoke("main");
         out << "return:";
@@ -144,6 +152,7 @@ static void runSingleLl(const fs::path& llPath) {
             }
         }
         if (normalizeGolden(actual) != normalizeGolden(expected)) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
             std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << llPath
                       << ":\n--- expected ---\n" << expected
                       << "--- actual ---\n" << actual;
@@ -151,7 +160,10 @@ static void runSingleLl(const fs::path& llPath) {
             return;
         }
     }
-    std::cout << "PASS llvm2wat (wat + wasm-bin) " << llPath.string() << "\n";
+    {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cout << "PASS llvm2wat (wat + wasm-bin) " << llPath.string() << "\n";
+    }
 }
 
 static void runMultiLl(const fs::path& dir) {
@@ -212,20 +224,18 @@ static void runMultiLl(const fs::path& dir) {
 
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
-            if (useWasmBin) {
-                return compileLlvmToModule(parsedMods.at(key), opts);
-            }
             auto it = depWats.find(key);
             if (it == depWats.end()) {
                 std::string dw = compileLlvmToWat(parsedMods.at(key), opts);
                 checkOrRegenWatSnapshot(modPaths.at(key), dw);
                 it = depWats.emplace(key, std::move(dw)).first;
             }
-            return compileWat(it->second);
+            return useWasmBin ? compileWasmBinary(encodeWatToWasm(it->second))
+                              : compileWat(it->second);
         };
 
         auto& mainInst = useWasmBin
-            ? rt.instantiateWithResolver("__main__", compileLlvmToModule(mainMod, opts), resolver)
+            ? rt.instantiateWithResolver("__main__", compileWasmBinary(encodeWatToWasm(mainWat)), resolver)
             : rt.instantiateWithResolver("__main__", compileWat(mainWat), resolver);
         auto res = mainInst.invoke("main");
         out << "return:";
@@ -246,6 +256,7 @@ static void runMultiLl(const fs::path& dir) {
             }
         }
         if (normalizeGolden(actual) != normalizeGolden(expected)) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
             std::cerr << "FAIL llvm2wat" << (useWasmBin ? " [wasm-bin] " : " ") << dir
                       << ":\n--- expected ---\n" << expected
                       << "--- actual ---\n" << actual;
@@ -253,7 +264,10 @@ static void runMultiLl(const fs::path& dir) {
             return;
         }
     }
-    std::cout << "PASS llvm2wat (wat + wasm-bin) " << dir.string() << "\n";
+    {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cout << "PASS llvm2wat (wat + wasm-bin) " << dir.string() << "\n";
+    }
 }
 
 static void runTrapSuite(const fs::path& dir) {
@@ -294,21 +308,26 @@ static void runTrapSuite(const fs::path& dir) {
             trapMsg = std::string("TrapError: ") + e.what() + "\n";
         }
         if (!trapped) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
             std::cerr << "FAIL llvm2wat " << tc.fnName << ": expected TrapError\n";
             ++g_failures;
             continue;
         }
         if (trapMsg != expected) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
             std::cerr << "FAIL llvm2wat " << tc.fnName << ":\n--- expected ---\n" << expected
                       << "--- actual ---\n" << trapMsg;
             ++g_failures;
             continue;
         }
-        std::cout << "PASS llvm2wat " << (dir / tc.expFile).string() << " (trap)\n";
+        {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
+            std::cout << "PASS llvm2wat " << (dir / tc.expFile).string() << " (trap)\n";
+        }
     }
 }
 
-static void runSuiteRoot(const fs::path& root) {
+static void collectSuiteTasks(const fs::path& root, std::vector<std::function<void()>>& tasks) {
     if (!fs::exists(root)) return;
     std::vector<fs::path> entries;
     for (const auto& e : fs::directory_iterator(root)) {
@@ -318,19 +337,19 @@ static void runSuiteRoot(const fs::path& root) {
 
     for (const auto& p : entries) {
         if (fs::is_regular_file(p) && p.filename().string().ends_with(".ll")) {
-            runSingleLl(p);
+            tasks.push_back([p]() { runSingleLl(p); });
         } else if (fs::is_directory(p)) {
             if (fs::exists(p / "main.ll") && fs::exists(p / "expected.txt")) {
-                runMultiLl(p);
+                tasks.push_back([p]() { runMultiLl(p); });
             } else if (fs::exists(p / "traps.ll")) {
-                runTrapSuite(p);
+                tasks.push_back([p]() { runTrapSuite(p); });
             } else {
                 std::vector<fs::path> sub;
                 for (const auto& se : fs::directory_iterator(p)) sub.push_back(se.path());
                 std::sort(sub.begin(), sub.end());
                 for (const auto& sp : sub) {
                     if (fs::is_regular_file(sp) && sp.filename().string().ends_with(".ll")) {
-                        runSingleLl(sp);
+                        tasks.push_back([sp]() { runSingleLl(sp); });
                     }
                 }
             }
@@ -438,10 +457,27 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    runSuiteRoot("examples/llvm_rust");
-    runSuiteRoot("examples/llvm_multilang");
+    std::vector<std::function<void()>> tasks;
+    collectSuiteTasks("examples/llvm_rust", tasks);
+    collectSuiteTasks("examples/llvm_multilang", tasks);
     if (!g_emitWasmOnly) {
-        testLlvmBitcodeSupport();
+        tasks.push_back([]() { testLlvmBitcodeSupport(); });
     }
+
+    unsigned hw = std::thread::hardware_concurrency();
+    size_t numWorkers = std::min<size_t>(tasks.size(), hw ? hw : 4);
+    std::atomic<size_t> nextIdx{0};
+    std::vector<std::thread> workers;
+    workers.reserve(numWorkers);
+    for (size_t w = 0; w < numWorkers; ++w) {
+        workers.emplace_back([&]() {
+            while (true) {
+                size_t idx = nextIdx.fetch_add(1);
+                if (idx >= tasks.size()) break;
+                tasks[idx]();
+            }
+        });
+    }
+    for (auto& t : workers) t.join();
     return g_failures == 0 ? 0 : 1;
 }

@@ -1,6 +1,6 @@
 # Binaryen (`wasm-opt`) Optimization Bridge
 
-`optrich-vm-03` runs a **Lower → `wasm-opt` → Lift** optimization bridge ([`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets Optrich WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen or re-implementing CFG liveness and register-like slot allocation.
+`optrich-vm-03` runs a native C++ **Lower → `wasm-opt` → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp), with a standalone Python CLI equivalent at [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets Optrich WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen, requiring Python at runtime, or re-implementing CFG liveness and register-like slot allocation.
 
 ---
 
