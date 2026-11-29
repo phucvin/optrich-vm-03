@@ -1065,6 +1065,13 @@ private:
         if (!isDecl) {
             expect(TokKind::LBrace, "'{'");
             uint32_t anonBlockIdx = 0;
+            for (const auto& p : fn.params) {
+                if (!p.name.empty() && std::all_of(p.name.begin(), p.name.end(),
+                        [](unsigned char c) { return std::isdigit(c); })) {
+                    uint32_t id = static_cast<uint32_t>(std::stoul(p.name));
+                    if (id + 1 > anonBlockIdx) anonBlockIdx = id + 1;
+                }
+            }
             LlvmBasicBlock* curBlock = nullptr;
             while (!check(TokKind::RBrace) && !check(TokKind::Eof)) {
                 // Basic block label: `<ident>:` or `<int>:`

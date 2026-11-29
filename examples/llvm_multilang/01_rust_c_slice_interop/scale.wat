@@ -53,7 +53,11 @@
     (local $8 i64)
     (local $9 i64)
     (block $__blk_6
-      (br_if $__blk_6 (i64.eqz (local.get $4)))
+      (if (i64.eqz (local.get $4))
+        (then
+          (br $__blk_6)
+        )
+      )
       (local.set $8 (i64.and (local.get $4) (i64.const 3)))
       (block $__blk_4
         (if (i64.lt_u (local.get $4) (i64.const 4))
