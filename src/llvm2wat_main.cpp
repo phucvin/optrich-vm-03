@@ -73,10 +73,6 @@ int main(int argc, char** argv) {
             } else if (arg == "--binaryen-opt" && i + 1 < argc) {
                 opts.optimizeWithBinaryen = true;
                 opts.binaryenOptLevel = argv[++i];
-            } else if (arg == "--packed-ptr") {
-                opts.packedPtr = true;
-            } else if (arg == "--no-packed-ptr") {
-                opts.packedPtr = false;
             } else if (arg == "--minify-dir" && i + 1 < argc) {
                 minifyDir = argv[++i];
             } else if (arg == "--shorten-dir" && i + 1 < argc) {

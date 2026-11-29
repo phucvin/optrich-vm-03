@@ -186,7 +186,7 @@ static void testJitMultiModuleAndRustParity() {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(useJit);
-        rt.registerHostFuncs(out);
+        rt.registerHostFuncs(out, true);
         rt.instantiateWat("signals", readFile("examples/llvm_rust/16_reactive_signals/signals.wat"));
         rt.instantiateWat("pricing", readFile("examples/llvm_rust/16_reactive_signals/pricing.wat"));
         rt.instantiateWat("main",    readFile("examples/llvm_rust/16_reactive_signals/main.wat"));
@@ -205,7 +205,7 @@ static void testJitMultiModuleAndRustParity() {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(useJit);
-        rt.registerHostFuncs(out);
+        rt.registerHostFuncs(out, true);
         rt.instantiateWat("m", readFile(path));
         auto res = rt.invoke("m", "main");
         return std::make_pair(res[0].val.i32, out.str());

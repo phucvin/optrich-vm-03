@@ -49,7 +49,7 @@ $(BUILD_DIR)/test_jit: tests/test_jit.cpp $(CORE_OBJS) | $(BUILD_DIR)
 $(BUILD_DIR)/bench_vm: benchmarks/bench_vm.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-$(BUILD_DIR)/bench_llvm2wat: benchmarks/bench_llvm2wat.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
+$(BUILD_DIR)/bench_llvm2wat: benchmarks/bench_llvm2wat.cpp $(CORE_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/bench_lang: benchmarks/lang_compare/bench_lang.cpp $(CORE_OBJS) | $(BUILD_DIR)

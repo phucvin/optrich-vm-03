@@ -24,8 +24,7 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Remaining `mem.read_*` / `mem.write_*` interpreter optimizations** (see [`docs/memory-access-performance.md`](memory-access-performance.md); check collapsing, `blocks_` register caching, `mem.read_ptr`/`mem.write_ptr`, typed-mem bytecode unification, and immediate write/load-to-local superinstructions are implemented):
   * Add GEP offset-folded loads/stores (`LocalGet(h) + LocalGet(base) + I32Const(imm) + I32Add + MemRead*`).
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
-* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
-* **Evaluate single packed `i64` pointer representation** (see [`docs/pointer-consideration.md`](pointer-consideration.md)): Benchmark and assess unifying SSA/VM pointers from `(handle, i32)` pairs into a single packed `i64` with `ptr.add` and offset-bearing `mem.*` ops to halve stack/local pointer traffic and simplify `llvm2wat`.
+* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` and `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
 
 ---
 

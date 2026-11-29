@@ -467,7 +467,7 @@ static void testCollisionSafeMinification() {
 
         std::ostringstream out;
         Runtime rt;
-        rt.registerHostFuncs(out);
+        rt.registerHostFuncs(out, true);
         rt.instantiateGraph(std::move(minCompiled));
         auto res = rt.invoke("main", "main");
         EXPECT_EQ(res[0].val.i32, 100);

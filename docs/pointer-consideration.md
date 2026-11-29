@@ -65,9 +65,9 @@ Given `optrich-vm-03`'s current threat model (no GC, forgeable handles, host saf
 
 ---
 
-## 4. Prototype Implementation & A/B Benchmark Results (`--packed-ptr`)
+## 4. Cutover & A/B Benchmark Results
 
-Implemented side-by-side behind `Llvm2WatOptions::packedPtr` / `llvm2wat --packed-ptr` (with full `0xF0` `.wasm` binary encoding, Binaryen bridge support, 14 peephole superinstructions, and native AArch64 baseline JIT codegen).
+Based on the A/B results below, `llvm2wat` has been cut over to **packed `i64` pointers unconditionally** (the old 2-slot `(handle, i32)` lowering path in `src/llvm2wat.cpp` has been removed, while hand-written WAT `handle`/`mem.*` opcodes remain supported in the VM).
 
 ### Verification
 * `make test` (all Phase 1–3 tests, 4 JIT tests including `ptr.add` wraparound/trap checks, default `llvm2wat` suite, and all 11 WAT examples): **PASS**
