@@ -10,7 +10,7 @@ LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
 .PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat bench-lang test-asan clean
 
-all: $(BUILD_DIR)/optrich $(BUILD_DIR)/llvm2wat wasm
+all: $(BUILD_DIR)/segmem $(BUILD_DIR)/llvm2wat wasm
 
 llvm2wat: $(BUILD_DIR)/llvm2wat
 
@@ -20,12 +20,12 @@ wasm: $(BUILD_DIR)/test_llvm2wat
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-HEADERS := $(wildcard include/optrich/*.hpp)
+HEADERS := $(wildcard include/segmem/*.hpp)
 
 $(BUILD_DIR)/%.o: src/%.cpp $(HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/optrich: src/main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
+$(BUILD_DIR)/segmem: src/main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/llvm2wat: src/llvm2wat_main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
@@ -81,14 +81,14 @@ regen-wat: $(BUILD_DIR)/test_llvm2wat
 
 test: test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat examples
 
-examples: $(BUILD_DIR)/optrich $(BUILD_DIR)/example_shared_buffer
+examples: $(BUILD_DIR)/segmem $(BUILD_DIR)/example_shared_buffer
 	@echo "=== Verifying single-module examples against .expected.txt ==="
 	@for f in examples/*.wat; do \
 		exp="$${f%.wat}.expected.txt"; \
 		if [ ! -f "$$exp" ]; then continue; fi; \
 		case "$$f" in \
 			*.trap.wat) \
-				out=$$(./$(BUILD_DIR)/optrich "$$f" main 2>&1); \
+				out=$$(./$(BUILD_DIR)/segmem "$$f" main 2>&1); \
 				rc=$$?; \
 				if [ $$rc -eq 0 ]; then \
 					echo "FAIL $$f: expected non-zero trap exit"; exit 1; \
@@ -97,7 +97,7 @@ examples: $(BUILD_DIR)/optrich $(BUILD_DIR)/example_shared_buffer
 				echo "PASS $$f (trap)"; \
 				;; \
 			*) \
-				./$(BUILD_DIR)/optrich "$$f" main | diff -u "$$exp" - || { echo "FAIL $$f"; exit 1; }; \
+				./$(BUILD_DIR)/segmem "$$f" main | diff -u "$$exp" - || { echo "FAIL $$f"; exit 1; }; \
 				echo "PASS $$f"; \
 				;; \
 		esac; \
@@ -107,7 +107,7 @@ examples: $(BUILD_DIR)/optrich $(BUILD_DIR)/example_shared_buffer
 		dir=$$(dirname "$$main"); \
 		exp="$$dir/expected.txt"; \
 		if [ ! -f "$$exp" ]; then continue; fi; \
-		./$(BUILD_DIR)/optrich "$$main" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
+		./$(BUILD_DIR)/segmem "$$main" main | diff -u "$$exp" - || { echo "FAIL $$dir"; exit 1; }; \
 		echo "PASS $$dir"; \
 	done
 	@./$(BUILD_DIR)/example_shared_buffer | diff -u examples/11_host_shared_buffer/expected.txt - || { echo "FAIL examples/11_host_shared_buffer"; exit 1; }

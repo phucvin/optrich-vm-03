@@ -10,8 +10,8 @@
   (import "signals" "sign~e2z" (func $fn_sign_e2z (param i32 i32) (result ptr)))
   (import "signals" "memo~JGm" (func $fn_memo_JGm (param i32 i32) (result ptr)))
   (export "new~T7t" (func $fn_new_T7t))
-  (start $__optrich_init)
-  (func $__optrich_init
+  (start $__segmem_init)
+  (func $__segmem_init
     (ptr.write_i64 (ptr.data $g_vtable.0) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_vtab_leY))))
     (ptr.write_i64 (ptr.data $g_vtable.0) (i32.const 32) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_new_4xP))))
     (ptr.write_i64 (ptr.data $g_vtable.1) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_new_BoZ))))

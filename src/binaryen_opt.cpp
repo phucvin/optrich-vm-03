@@ -1,6 +1,6 @@
-#include "optrich/binaryen_opt.hpp"
-#include "optrich/sexpr.hpp"
-#include "optrich/types.hpp"
+#include "segmem/binaryen_opt.hpp"
+#include "segmem/sexpr.hpp"
+#include "segmem/types.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -219,14 +219,14 @@ std::string formatSExpr(const SExpr& node) {
     return out;
 }
 
-// ---- Optrich Shim Table ----
+// ---- SegMem Shim Table ----
 
 struct OpSig {
     std::vector<std::string> params;
     std::vector<std::string> results;
 };
 
-const std::unordered_map<std::string, OpSig>& optrichOpSigs() {
+const std::unordered_map<std::string, OpSig>& segmemOpSigs() {
     static const std::unordered_map<std::string, OpSig> kSigs = {
         {"funcref.to_i32",   {{"funcref"}, {"i32"}}},
         {"funcref.from_i32", {{"i32"}, {"funcref"}}},
@@ -279,7 +279,7 @@ std::string liftType(const std::string& t) {
     return (t == "eqref") ? "ptr" : t;
 }
 
-// ---- Lowering: Optrich WAT -> Standard Wasm (+GC/multivalue) WAT ----
+// ---- Lowering: SegMem WAT -> Standard Wasm (+GC/multivalue) WAT ----
 
 struct LowerCtx {
     std::vector<SExpr> dataNodes;
@@ -413,7 +413,7 @@ SExpr lowerExpr(const SExpr& node,
         }
         return mkList(std::move(out));
     }
-    if (optrichOpSigs().count(op)) {
+    if (segmemOpSigs().count(op)) {
         ctx.usedShims.insert(op);
         std::vector<SExpr> out;
         out.reserve(node.list.size() + 1);
@@ -588,11 +588,11 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
     for (const auto& dname : ctx.usedPtrData) {
         std::string gname = "$__pdata_" + stripDollar(dname);
         shimImports.push_back(mkList({
-            mkAtom("import"), mkStr("__optrich_pdata"), mkStr(dname),
+            mkAtom("import"), mkStr("__segmem_pdata"), mkStr(dname),
             mkList({mkAtom("global"), mkAtom(gname), mkAtom("eqref")})
         }));
     }
-    const auto& sigs = optrichOpSigs();
+    const auto& sigs = segmemOpSigs();
     for (const auto& op : ctx.usedShims) {
         const auto& sig = sigs.at(op);
         std::vector<SExpr> fdesc = {mkAtom("func"), mkAtom(shimFuncName(op))};
@@ -607,7 +607,7 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
             fdesc.push_back(mkList(std::move(r)));
         }
         shimImports.push_back(mkList({
-            mkAtom("import"), mkStr("__optrich"), mkStr(op), mkList(std::move(fdesc))
+            mkAtom("import"), mkStr("__segmem"), mkStr(op), mkList(std::move(fdesc))
         }));
     }
     for (const auto& sigName : ctx.usedCallRefSigs) {
@@ -623,7 +623,7 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
             fdesc.push_back(mkList(std::move(r)));
         }
         shimImports.push_back(mkList({
-            mkAtom("import"), mkStr("__optrich_call_ref"), mkStr(sigName), mkList(std::move(fdesc))
+            mkAtom("import"), mkStr("__segmem_call_ref"), mkStr(sigName), mkList(std::move(fdesc))
         }));
     }
 
@@ -641,7 +641,7 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
     return mkList(std::move(outMod));
 }
 
-// ---- Lifting: Standard Wasm WAT (from wasm-opt) -> Optrich WAT ----
+// ---- Lifting: Standard Wasm WAT (from wasm-opt) -> SegMem WAT ----
 
 struct LiftMaps {
     std::unordered_map<std::string, std::string> dataGlobals;
@@ -998,19 +998,15 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
             const std::string& modName   = item.list[1].text;
             const std::string& fieldName = item.list[2].text;
             const SExpr& desc            = item.list[3];
-            if (modName == "__optrich_data") {
-                maps.dataGlobals[desc.list[1].text] = fieldName;
-                continue;
-            }
-            if (modName == "__optrich_pdata") {
+            if (modName == "__segmem_pdata") {
                 maps.ptrDataGlobals[desc.list[1].text] = fieldName;
                 continue;
             }
-            if (modName == "__optrich") {
+            if (modName == "__segmem") {
                 maps.shims[desc.list[1].text] = fieldName;
                 continue;
             }
-            if (modName == "__optrich_call_ref") {
+            if (modName == "__segmem_call_ref") {
                 maps.callRefs[desc.list[1].text] = fieldName;
                 continue;
             }
@@ -1125,8 +1121,8 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     SExpr loweredMod = lowerModule(sexprs[0], ctx);
     std::string loweredWat = formatSExpr(loweredMod);
 
-    std::string inTmpl  = "/tmp/optrich_wopt_in_XXXXXX";
-    std::string outTmpl = "/tmp/optrich_wopt_out_XXXXXX";
+    std::string inTmpl  = "/tmp/segmem_wopt_in_XXXXXX";
+    std::string outTmpl = "/tmp/segmem_wopt_out_XXXXXX";
     int inFd = ::mkstemp(inTmpl.data());
     if (inFd < 0) throw CompileError("mkstemp failed for wasm-opt input");
     int outFd = ::mkstemp(outTmpl.data());
@@ -1198,4 +1194,4 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     return formatSExpr(liftedMod);
 }
 
-} // namespace optrich
+} // namespace segmem

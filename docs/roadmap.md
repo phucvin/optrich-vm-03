@@ -1,4 +1,4 @@
-# Optrich VM 03 Roadmap
+# SegMem VM 01 Roadmap
 
 **Goal:** Build a clean, fast, **no-GC** handle-based VM from scratch so static-typed languages (**C, C++, Rust, Zig, Go**) can compile to its WAT bytecode and compose across multiple module instances with **zero-copy memory sharing**.
 
@@ -36,18 +36,18 @@
 
 ---
 
-## Phase 4: LLVM IR → Optrich WAT / Wasm Binary Backend *(Complete — Core)*
-*Compile normal, unmodified C, C++, and Rust directly to native per-allocation `(handle, i32)` Optrich WAT or Optrich `.wasm` binary so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
+## Phase 4: LLVM IR → SegMem WAT / Wasm Binary Backend *(Complete — Core)*
+*Compile normal, unmodified C, C++, and Rust directly to native per-allocation `(handle, i32)` SegMem WAT or SegMem `.wasm` binary so `&[T]`, `&mut T`, and structs compose across modules with zero copying.*
 
 * **Design & Implementation Plan:** see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) (Milestones 4.1–4.7).
 * **Golden-Test Workflow (15 Rust Examples + C/C++ Interop + 4-Module Stress App):** Validated on 15 real `rustc --emit=llvm-ir` examples, C/C++ (`clang`/`clang++`) zero-copy Rust ↔ C slice interop, C++ vtables, `"wasm-import-module"` / `"wasm-import-name"` attributes, and a 4-module Rust + C zero-copy log analytics & RLE compression stress test.
 * **VM & Memory Additions:** Added `handle.to_i32`/`from_i32`, `funcref.to_i32`/`from_i32`, saturating `trunc_sat`, small-block pool, LIFO stack-frame arena (`mem.frame_alloc`/`mem.frame_free`), and peephole superinstructions.
-* **Optrich Wasm Binary Format (`0xF0` prefix):** Added standard `\0asm` binary encoder/decoder (`include/optrich/wasm_binary.hpp`, `src/wasm_binary.cpp`) so `llvm2wat --emit-wasm` and `compileLlvmToModule` compile directly to `CompiledModule` without WAT text round-tripping at runtime.
+* **SegMem Wasm Binary Format (`0xF0` prefix):** Added standard `\0asm` binary encoder/decoder (`include/segmem/wasm_binary.hpp`, `src/wasm_binary.cpp`) so `llvm2wat --emit-wasm` and `compileLlvmToModule` compile directly to `CompiledModule` without WAT text round-tripping at runtime.
 * **Stackifier CFG Structurization:** Loop-aware RPO Stackifier lowers reducible CFGs with 0 dispatch loops across the test suite.
 * **Deferred / Later:** See [`docs/todo.md`](todo.md) (`i128` full ops, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
 
 ---
 
 ## Deprecated / Superseded Options (Historical)
-* **Standard `wasm32` → Optrich WAT Transpiler (Deprecated Phase 4 / Option 2):** Hosting each `wasm32` module's linear memory inside a single `$mem` handle was prototyped and validated (preserved in git history through commit `b5cdfc8`, design notes in [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), then rolled back and deprecated. Because `wasm32` erases pointers into `i32` offsets inside per-module linear memory, it cannot lower pointers to per-allocation `(handle, i32)` pairs — preventing normal, unmodified Rust/C `&[T]`/`&mut T` references from composing transparently across modules without wrapper types or copying.
+* **Standard `wasm32` → SegMem WAT Transpiler (Deprecated Phase 4 / Option 2):** Hosting each `wasm32` module's linear memory inside a single `$mem` handle was prototyped and validated (preserved in git history through commit `b5cdfc8`, design notes in [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), then rolled back and deprecated. Because `wasm32` erases pointers into `i32` offsets inside per-module linear memory, it cannot lower pointers to per-allocation `(handle, i32)` pairs — preventing normal, unmodified Rust/C `&[T]`/`&mut T` references from composing transparently across modules without wrapper types or copying.
 * **Custom C-to-Optrich-WAT Compiler (Original Phase 4):** Building a standalone C-only frontend/compiler was superseded by the LLVM IR backend, which covers C, C++, Rust, Zig, and TinyGo without maintaining a custom C parser/type-checker. [`docs/c-lowering.md`](c-lowering.md) remains the reference ABI/lowering spec for native `(handle, i32)` codegen.

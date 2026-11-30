@@ -1,9 +1,9 @@
-#include "optrich/binaryen_opt.hpp"
-#include "optrich/llvm2wat.hpp"
-#include "optrich/llvm_parser.hpp"
-#include "optrich/minify.hpp"
-#include "optrich/types.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/binaryen_opt.hpp"
+#include "segmem/llvm2wat.hpp"
+#include "segmem/llvm_parser.hpp"
+#include "segmem/minify.hpp"
+#include "segmem/types.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +16,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace optrich {
+namespace segmem {
 
 void registerModuleExports(const LlvmModule& mod,
                            const std::string& moduleName,
@@ -230,7 +230,7 @@ std::string formatDouble(double d) {
 bool isBuiltinAllocator(std::string_view name) {
     if (name == "malloc" || name == "calloc" || name == "realloc" || name == "free" ||
         name == "posix_memalign" ||
-        name == "memcmp" || name == "optrich_alloc" || name == "optrich_free" ||
+        name == "memcmp" || name == "segmem_alloc" || name == "segmem_free" ||
         name == "_Znwm" || name == "_Znam" ||
         name == "_ZdlPv" || name == "_ZdlPvm" || name == "_ZdaPv" || name == "_ZdaPvm") {
         return true;
@@ -401,7 +401,7 @@ public:
 
         // 3e. Static relocation init function
         if (!relocs_.empty()) {
-            out << "  (func $__optrich_init\n";
+            out << "  (func $__segmem_init\n";
             for (const auto& r : relocs_) {
                 if (r.isFunc) {
                     out << "    (ptr.write_i64 (ptr.data " << watDataId(r.globalName)
@@ -418,7 +418,7 @@ public:
                 }
             }
             out << "  )\n";
-            out << "  (start $__optrich_init)\n";
+            out << "  (start $__segmem_init)\n";
         }
 
         // 3f. Defined functions
@@ -1187,7 +1187,7 @@ private:
         // 3. Builtin allocators & memory ops
         if (isDirect && (directName.find("___rust_alloc_zeroed") != std::string::npos ||
                          directName.find("___rust_alloc") != std::string::npos ||
-                         directName == "optrich_alloc" || directName == "malloc" ||
+                         directName == "segmem_alloc" || directName == "malloc" ||
                          directName == "_Znwm" || directName == "_Znam")) {
             auto sz = evalValue(ctx, inst.callArgs[0])[0];
             auto dst = ctx.valLocals.at(inst.result);
@@ -1227,11 +1227,11 @@ private:
             return;
         }
         if (isDirect && (directName.find("___rust_dealloc") != std::string::npos ||
-                         directName == "optrich_free" || directName == "free" ||
+                         directName == "segmem_free" || directName == "free" ||
                          directName == "_ZdlPv" || directName == "_ZdlPvm" ||
                          directName == "_ZdaPv" || directName == "_ZdaPvm")) {
             auto p = evalValue(ctx, inst.callArgs[0]);
-            if (directName == "optrich_free") {
+            if (directName == "segmem_free") {
                 body << ind << "(ptr.free " << p[0] << ")\n";
             } else {
                 body << ind << "(if (i32.eqz (ptr.is_null " << p[0] << ")) (then (ptr.free " << p[0] << ")))\n";
@@ -1554,7 +1554,7 @@ private:
             }
 
             case LlvmOp::Fence:
-                // Single-threaded Optrich VM: memory fence is a no-op.
+                // Single-threaded SegMem VM: memory fence is a no-op.
                 return;
 
             case LlvmOp::AtomicRMW: {
@@ -2554,7 +2554,7 @@ private:
         }
 
         // If function returns a value and doesn't end on a top-level return/unreachable,
-        // emit trailing (unreachable) so Wasm/Optrich stack validation passes.
+        // emit trailing (unreachable) so Wasm/SegMem stack validation passes.
         bool hasRet = !flattenType(*ctx.fn.retType).empty();
         if (hasRet) {
             const auto& lastInsts = blocks[order.back()].insts;
@@ -2779,4 +2779,4 @@ CompiledModule compileLlvmIrTextToModule(std::string_view irText,
     return compileLlvmToModule(mod, opts, compileOpts);
 }
 
-} // namespace optrich
+} // namespace segmem

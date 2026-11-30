@@ -1,12 +1,12 @@
 # Memory Access Performance (`mem.read_*` / `mem.write_*`)
 
-This document analyzes the runtime overhead of `mem.read_*` and `mem.write_*` in `optrich-vm-03` and outlines concrete optimization options—from low-risk hot-path cleanups to JIT-level hoisting—while preserving **100% host memory safety**.
+This document analyzes the runtime overhead of `mem.read_*` and `mem.write_*` in `segmem-vm-01` and outlines concrete optimization options—from low-risk hot-path cleanups to JIT-level hoisting—while preserving **100% host memory safety**.
 
 ---
 
 ## 1. Current Implementation & Sources of Overhead
 
-Typed memory loads and stores (`readPod<T>` / `writePod<T>` in `include/optrich/memory_store.hpp`) are inlined directly into the computed-goto VM loops (`src/vm.cpp` and `src/runtime.cpp`) with `[[unlikely]]` + `[[noreturn]]` out-of-line trap helpers, and `std::memcpy` compiles down to a single unaligned load/store instruction.
+Typed memory loads and stores (`readPod<T>` / `writePod<T>` in `include/segmem/memory_store.hpp`) are inlined directly into the computed-goto VM loops (`src/vm.cpp` and `src/runtime.cpp`) with `[[unlikely]]` + `[[noreturn]]` out-of-line trap helpers, and `std::memcpy` compiles down to a single unaligned load/store instruction.
 
 Even so, every `mem.read_*` / `mem.write_*` currently incurs several avoidable costs:
 
@@ -143,14 +143,14 @@ On modern out-of-order CPUs, bounds-check branches never trap in normal executio
 ### In a JIT
 Once interpreter dispatch and operand-stack traffic are gone, **handle lookup + bounds checking** becomes the primary memory overhead:
 * A native load is 1 instruction (`ldr` / `mov`).
-* An unhoisted Optrich JIT load pays the `blocks_[id]` table lookup (an extra dependent load—usually more expensive than the bounds check itself) plus the bounds check (which is cheap when predicted, but bloats tight loops and prevents auto-vectorization).
+* An unhoisted SegMem JIT load pays the `blocks_[id]` table lookup (an extra dependent load—usually more expensive than the bounds check itself) plus the bounds check (which is cheap when predicted, but bloats tight loops and prevents auto-vectorization).
 * Hoisting `blocks_[id]` and loop range checks out of loops is what closes the gap to native speed.
 
 ---
 
 ## 4. Comparison with Standard Wasm32 Linear Memory
 
-| Aspect | Standard Wasm32 Linear Memory | Optrich Handle Memory (`optrich-vm-03`) |
+| Aspect | Standard Wasm32 Linear Memory | SegMem Handle Memory (`segmem-vm-01`) |
 | :--- | :--- | :--- |
 | **Pointer representation** | 1 value: `i32` (4 B) | 2 values: `(handle, i32)` (8 B) |
 | **Base pointer lookup** | **0 loads** (`memBase` sits in 1 register for the whole module) | **1 load** (`blocks_[id]` 16-byte descriptor lookup) |
@@ -168,4 +168,4 @@ Once interpreter dispatch and operand-stack traffic are gone, **handle lookup + 
 
 ### Fundamental Tradeoff
 * **Linear memory** buys zero-indirection, guard-page-checked loads at the cost of per-module memory isolation (cross-module sharing requires copying across a boundary like the Wasm Component Model, and an OOB bug inside a module silently corrupts adjacent objects in the same linear memory).
-* **Optrich handles** pay the `blocks_[id]` indirection + per-block bounds check in exchange for **zero-copy multi-module composition** with unmodified Rust `&[T]` / C structs, **per-allocation spatial & temporal trapping**, and **zero-copy host shared buffers**.
+* **SegMem handles** pay the `blocks_[id]` indirection + per-block bounds check in exchange for **zero-copy multi-module composition** with unmodified Rust `&[T]` / C structs, **per-allocation spatial & temporal trapping**, and **zero-copy host shared buffers**.

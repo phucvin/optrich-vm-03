@@ -1,10 +1,10 @@
-# Optrich VM 03 — FAQ
+# SegMem VM 01 — FAQ
 
 ## Architecture & Memory Model
 
 ### Why no GC, no Split Blocks, no `ro_handle`/`rw_handle`, no generation counters, and no `mem.span`?
 
-`optrich-vm-03` is a clean-slate design tailored for **unmodified systems languages** (C, C++, Rust) and **zero-copy cross-module composition**:
+`segmem-vm-01` is a clean-slate design tailored for **unmodified systems languages** (C, C++, Rust) and **zero-copy cross-module composition**:
 
 * **No GC & no Split Blocks:** Every allocation is a single flat byte buffer (`mem.alloc`, `mem.free`, `mem.realloc`). Normal C/Rust layouts (`sizeof`, `offsetof`, `memcpy`, unions, interior pointers, mixed pointer/scalar structs) work directly without separating pointer fields from scalar fields or maintaining GC write barriers.
 * **Single 4-byte `handle` type:** Dropping read-only handle variants, generation counters, ownership bits, and `mem.span` reduces a handle to a plain 32-bit block ID. Every VM `Value` stack slot fits in **8 bytes**, and a native pointer `(handle, i32 offset)` fits in a single `i64` (matching native 64-bit `sizeof(void*)`).
@@ -15,7 +15,7 @@ See [Architecture & Memory Model](architecture.md) for the full design rationale
 
 ### If handles are just 32-bit integers and can be forged, isn't that unsafe?
 
-`optrich-vm-03` explicitly scopes its security boundary to **host memory safety**, not guest-to-guest isolation:
+`segmem-vm-01` explicitly scopes its security boundary to **host memory safety**, not guest-to-guest isolation:
 
 * Every `mem.read_*` / `mem.write_*` bounds-checks both the block ID (`id < blocks.size()`) and the byte range (`off + width <= blk.size`).
 * Freed blocks have `blk.size` set to `0`, so reads/writes through a freed handle and double-frees trap cleanly instead of touching freed host memory.
@@ -23,22 +23,22 @@ See [Architecture & Memory Model](architecture.md) for the full design rationale
 
 ---
 
-### Why was the standard `wasm32` linear-memory transpiler deprecated in favor of LLVM IR → Optrich WAT?
+### Why was the standard `wasm32` linear-memory transpiler deprecated in favor of LLVM IR → SegMem WAT?
 
 Standard `wasm32` erases pointer provenance into flat 32-bit offsets inside a single linear memory. Once lowered to `wasm32`, a transpiler cannot reliably distinguish pointers from integers or recover which allocation a pointer belongs to, so idiomatic Rust/C structs (e.g., `&[T]`, `Vec<T>`, structs containing pointers) cannot be automatically lowered to per-allocation `(handle, offset)` pairs for zero-copy sharing across modules.
 
 Lowering directly from **LLVM IR** preserves opaque `ptr` types, allowing `llvm2wat` to map every pointer uniformly to a packed 64-bit `(handle << 32) | offset` while keeping guest C/C++/Rust code idiomatic.
 
-See [Standard `wasm32` Transpiler (Deprecated)](standard-wasm32-transpiler.md) and [LLVM IR → Optrich WAT Backend](llvm-ir-backend.md).
+See [Standard `wasm32` Transpiler (Deprecated)](standard-wasm32-transpiler.md) and [LLVM IR → SegMem WAT Backend](llvm-ir-backend.md).
 
 ---
 
-### How does `optrich-vm-03` compare to Wasm linear memory, Multi-Memory, and WasmGC?
+### How does `segmem-vm-01` compare to Wasm linear memory, Multi-Memory, and WasmGC?
 
 * **Standard Wasm linear memory:** Uses one flat byte array per module, which is very fast in a JIT (single base register + virtual-memory guard pages), but sharing memory across modules requires coordinating a shared address space or copying across boundaries.
 * **Wasm Multi-Memory:** Allows multiple linear memories per module, but each memory is still a coarse, page-sized (`64 KiB`) region referenced by static compile-time indices rather than first-class dynamic allocation handles.
 * **WasmGC:** Provides fine-grained cross-module sharing via GC structs/arrays, but requires a tracing collector and does not support normal C/Rust flat memory layouts (`memcpy`, interior pointers, manual `free`).
-* **`optrich-vm-03`:** Trades linear memory's single-base-pointer fast path for fine-grained, manual-free allocation handles that pass zero-copy across modules with native C/Rust layouts and no GC.
+* **`segmem-vm-01`:** Trades linear memory's single-base-pointer fast path for fine-grained, manual-free allocation handles that pass zero-copy across modules with native C/Rust layouts and no GC.
 
 See [Memory Access Performance §4](memory-access-performance.md#4-comparison-with-standard-wasm32-linear-memory) for the performance tradeoffs.
 
@@ -46,9 +46,9 @@ See [Memory Access Performance §4](memory-access-performance.md#4-comparison-wi
 
 ## LLVM IR, Targets & Compilation Pipeline
 
-### Why does `optrich-vm-03` target `wasm64-unknown-unknown` (and nightly Rust) instead of `wasm32-unknown-unknown`?
+### Why does `segmem-vm-01` target `wasm64-unknown-unknown` (and nightly Rust) instead of `wasm32-unknown-unknown`?
 
-In `optrich-vm-03`, every native pointer is an 8-byte packed `(handle: u32, offset: u32)` value stored in an `i64`. Targeting `wasm64-unknown-unknown` makes `clang`/`clang++` and `rustc` emit LLVM IR with `sizeof(void*) == 8` and 64-bit `usize`/`size_t` out of the box, so struct field offsets, fat pointers (`&[T]`, `&dyn Trait`), and `offsetof` match the VM's 64-bit pointer representation without rewriting struct layouts.
+In `segmem-vm-01`, every native pointer is an 8-byte packed `(handle: u32, offset: u32)` value stored in an `i64`. Targeting `wasm64-unknown-unknown` makes `clang`/`clang++` and `rustc` emit LLVM IR with `sizeof(void*) == 8` and 64-bit `usize`/`size_t` out of the box, so struct field offsets, fat pointers (`&[T]`, `&dyn Trait`), and `offsetof` match the VM's 64-bit pointer representation without rewriting struct layouts.
 
 For Rust, `wasm64-unknown-unknown` is a Tier 3 target without prebuilt `core`/`alloc` rlibs, so regenerating `.ll` files uses nightly `rustc` with `-Z build-std=core,alloc` (via `scripts/regen_ll.sh`).
 
@@ -61,15 +61,15 @@ Guest modules declare which module an imported symbol lives in directly in sourc
 * **Rust:** `#[link(wasm_import_module = "dsu")] extern "C" { ... }`
 * **C / C++:** `__attribute__((import_module("scale")))`
 
-LLVM preserves this as the `"wasm-import-module"` function attribute in the `.ll` IR. `llvm2wat` translates it into `(import "dsu" "fn_name" ...)`, and `optrich` auto-discovers sibling modules and resolves all imports through the multi-module `Linker`—no `modules.txt` manifest is needed.
+LLVM preserves this as the `"wasm-import-module"` function attribute in the `.ll` IR. `llvm2wat` translates it into `(import "dsu" "fn_name" ...)`, and `segmem` auto-discovers sibling modules and resolves all imports through the multi-module `Linker`—no `modules.txt` manifest is needed.
 
-See [LLVM IR → Optrich WAT Backend — Automatic Multi-Module Resolution](llvm-ir-backend.md#automatic-multi-module-resolution-no-manifest-needed).
+See [LLVM IR → SegMem WAT Backend — Automatic Multi-Module Resolution](llvm-ir-backend.md#automatic-multi-module-resolution-no-manifest-needed).
 
 ---
 
-### Can `optrich` run binary `.wasm` files as well as `.wat`, and is `.wasm` faster?
+### Can `segmem` run binary `.wasm` files as well as `.wat`, and is `.wasm` faster?
 
-Yes. `./build/optrich` runs `.wat` text modules, `.wasm` binary modules (standard WebAssembly binary encoding extended with `0xF0` Optrich opcodes), and `.ll` LLVM IR files directly.
+Yes. `./build/segmem` runs `.wat` text modules, `.wasm` binary modules (standard WebAssembly binary encoding extended with `0xF0` SegMem opcodes), and `.ll` LLVM IR files directly.
 
 * **Load time & size:** `.wasm` binaries are smaller on disk and skip text lexing/S-expression parsing, so startup is faster.
 * **Steady-state execution speed:** Identical—both `.wat` and `.wasm` compile into the same internal VM bytecode (and optional baseline JIT).
@@ -81,9 +81,9 @@ Yes. `./build/optrich` runs `.wat` text modules, `.wasm` binary modules (standar
 Optimization happens at two stages:
 
 1. **Before `llvm2wat`:** `rustc` / `clang` run LLVM's `-O2` IR optimization passes (inlining, SROA, GVN, loop optimizations, dead-code elimination), so `llvm2wat` receives already-optimized IR.
-2. **Inside `optrich`:** The bytecode compiler (`src/compiler.cpp`) fuses common patterns into peephole superinstructions before execution.
+2. **Inside `segmem`:** The bytecode compiler (`src/compiler.cpp`) fuses common patterns into peephole superinstructions before execution.
 
-Standard `wasm-opt` (Binaryen) cannot be run on Optrich `.wat`/`.wasm` files because it does not understand Optrich's custom `mem.*` / `0xF0` extension opcodes.
+Standard `wasm-opt` (Binaryen) cannot be run on SegMem `.wat`/`.wasm` files because it does not understand SegMem's custom `mem.*` / `0xF0` extension opcodes.
 
 ---
 
@@ -149,11 +149,11 @@ At runtime, no—handles are raw 4-byte `u32` block IDs and `f32`/`f64` values a
 ### Do all Rust guest modules need `#![no_std]` and a `#[global_allocator]`?
 
 * **`#![no_std]`:** Yes, guest Rust modules compile as `#![no_std]` (with `extern crate alloc;` when using heap types like `Box`, `Vec`, `String`, or `Rc`).
-* **`#[global_allocator]`:** Only modules that actually perform heap allocations need a `#[global_allocator]` wired to `optrich_malloc`/`optrich_free` (provided via [`examples/llvm_rust/optrich_host.rs`](../examples/llvm_rust/optrich_host.rs)). Pure consumer modules that only borrow slices or pointers passed from another module do not need a global allocator.
+* **`#[global_allocator]`:** Only modules that actually perform heap allocations need a `#[global_allocator]` wired to `segmem_malloc`/`segmem_free` (provided via [`examples/llvm_rust/host.rs`](../examples/llvm_rust/host.rs)). Pure consumer modules that only borrow slices or pointers passed from another module do not need a global allocator.
 
 ---
 
-### How do Rust `Rc`, closures, and generic types work when lowered to Optrich WAT?
+### How do Rust `Rc`, closures, and generic types work when lowered to SegMem WAT?
 
 They require no special VM opcodes:
 

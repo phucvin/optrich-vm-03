@@ -1,8 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern crate optrich_host;
-use optrich_host::{trace_i32, trace_str};
+extern crate host;
+use host::{trace_i32, trace_str};
 
 static WEIGHTS: [i32; 4] = [3, 5, 7, 11];
 static NAMES: [&str; 3] = ["alpha", "beta", "gamma"];

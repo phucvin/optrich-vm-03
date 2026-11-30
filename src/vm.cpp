@@ -1,4 +1,4 @@
-#include "optrich/vm.hpp"
+#include "segmem/vm.hpp"
 
 #include <bit>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <limits>
 #include <string>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -206,11 +206,11 @@ void ModuleInstance::callHostImport(uint32_t importIdx, Slot*& sp, Slot* stackEn
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-#define OPTRICH_USE_COMPUTED_GOTO 1
+#define SEGMEM_USE_COMPUTED_GOTO 1
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #else
-#define OPTRICH_USE_COMPUTED_GOTO 0
+#define SEGMEM_USE_COMPUTED_GOTO 0
 #endif
 
 void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
@@ -246,7 +246,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
 
     Instr ins{};
 
-#if OPTRICH_USE_COMPUTED_GOTO
+#if SEGMEM_USE_COMPUTED_GOTO
     static const void* const kDispatch[static_cast<size_t>(Op::Count_)] = {
         &&L_Nop,
         &&L_Unreachable,
@@ -374,7 +374,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         pc = fn->code.data() + bi.targetPc;
     };
 
-#if OPTRICH_USE_COMPUTED_GOTO
+#if SEGMEM_USE_COMPUTED_GOTO
     DISPATCH();
 #else
     for (;;) {
@@ -944,7 +944,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         DISPATCH();
     }
 
-#if !OPTRICH_USE_COMPUTED_GOTO
+#if !SEGMEM_USE_COMPUTED_GOTO
         default:
             throw TrapError("invalid bytecode opcode");
         }
@@ -954,4 +954,4 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
 #endif
 }
 
-} // namespace optrich
+} // namespace segmem

@@ -1,9 +1,9 @@
 #![no_std]
 
-extern crate optrich_host;
+extern crate host;
 extern crate parser;
 
-use optrich_host::{trace_bytes, trace_i32, trace_slice_handle};
+use host::{trace_bytes, trace_i32, trace_slice_handle};
 use parser::{parse_kv, KvEntry};
 
 #[no_mangle]

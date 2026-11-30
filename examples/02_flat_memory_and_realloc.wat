@@ -2,7 +2,7 @@
 ;; Showcases: ptr.alloc, ptr.realloc (growth preserves bytes & zero-fills tail),
 ;;            ptr.fill, overlapping ptr.copy (memmove), ptr.cmp, ptr.len, ptr.free.
 ;;
-;; Run: ./build/optrich examples/02_flat_memory_and_realloc.wat main
+;; Run: ./build/segmem examples/02_flat_memory_and_realloc.wat main
 (module
   (import "host" "print_i32" (func $print_i32 (param i32)))
   (import "host" "print_str" (func $print_str (param ptr i32)))

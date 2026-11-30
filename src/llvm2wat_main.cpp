@@ -1,8 +1,8 @@
-#include "optrich/llvm2wat.hpp"
-#include "optrich/llvm_parser.hpp"
-#include "optrich/minify.hpp"
-#include "optrich/types.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/llvm2wat.hpp"
+#include "segmem/llvm_parser.hpp"
+#include "segmem/minify.hpp"
+#include "segmem/types.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -53,10 +53,10 @@ int main(int argc, char** argv) {
     std::string shortenDir;
     bool emitWasm = false;
     bool shortenSymbols = false;
-    optrich::Llvm2WatOptions opts;
-    optrich::MinifyOptions minifyOpts;
+    segmem::Llvm2WatOptions opts;
+    segmem::MinifyOptions minifyOpts;
     minifyOpts.entryModule = "main";
-    optrich::ShortenOptions shortenOpts;
+    segmem::ShortenOptions shortenOpts;
     shortenOpts.entryModule = "main";
 
     try {
@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
                 }
                 opts.importMap[spec.substr(0, eq)] = spec.substr(eq + 1);
             } else if ((arg == "-L" || arg == "--link-dir") && i + 1 < argc) {
-                optrich::registerDirectoryLlvmExports(argv[++i], opts.importMap);
+                segmem::registerDirectoryLlvmExports(argv[++i], opts.importMap);
             } else if (arg == "--link-ll" && i + 1 < argc) {
                 std::string spec = argv[++i];
                 size_t eq = spec.find('=');
@@ -114,8 +114,8 @@ int main(int argc, char** argv) {
                 }
                 std::string modName = spec.substr(0, eq);
                 std::string depPath = spec.substr(eq + 1);
-                auto depMod = optrich::parseLlvmIr(readFileText(depPath));
-                optrich::registerModuleExports(depMod, modName, opts.importMap);
+                auto depMod = segmem::parseLlvmIr(readFileText(depPath));
+                segmem::registerModuleExports(depMod, modName, opts.importMap);
             } else if (arg == "--default-import-module" && i + 1 < argc) {
                 opts.defaultImportModule = argv[++i];
             } else if (arg == "-h" || arg == "--help") {
@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("--minify-dir requires -o <out_dir>");
             }
             fs::create_directories(outputPath);
-            optrich::registerDirectoryLlvmExports(minifyDir, opts.importMap, minifyOpts.entryModule);
+            segmem::registerDirectoryLlvmExports(minifyDir, opts.importMap, minifyOpts.entryModule);
 
             std::vector<fs::path> llFiles;
             for (const auto& entry : fs::directory_iterator(minifyDir)) {
@@ -145,16 +145,16 @@ int main(int argc, char** argv) {
             }
             std::sort(llFiles.begin(), llFiles.end());
 
-            std::vector<std::pair<std::string, optrich::WatModule>> graph;
+            std::vector<std::pair<std::string, segmem::WatModule>> graph;
             for (const auto& p : llFiles) {
                 std::string stem = p.stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
-                graph.emplace_back(stem, optrich::parseWatModule(wat));
+                std::string wat = segmem::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                graph.emplace_back(stem, segmem::parseWatModule(wat));
             }
 
-            optrich::minifyWatGraph(graph, minifyOpts);
+            segmem::minifyWatGraph(graph, minifyOpts);
             for (const auto& [modName, watMod] : graph) {
-                std::vector<uint8_t> wasm = optrich::encodeWatModuleToWasm(watMod);
+                std::vector<uint8_t> wasm = segmem::encodeWatModuleToWasm(watMod);
                 fs::path outFile = fs::path(outputPath) / (modName + ".wasm");
                 std::ofstream out(outFile, std::ios::binary);
                 if (!out) {
@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("--shorten-dir requires -o <out_dir>");
             }
             fs::create_directories(outputPath);
-            optrich::registerDirectoryLlvmExports(shortenDir, opts.importMap, shortenOpts.entryModule);
+            segmem::registerDirectoryLlvmExports(shortenDir, opts.importMap, shortenOpts.entryModule);
 
             std::vector<fs::path> llFiles;
             for (const auto& entry : fs::directory_iterator(shortenDir)) {
@@ -185,18 +185,18 @@ int main(int argc, char** argv) {
 
             for (const auto& p : llFiles) {
                 std::string stem = p.stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(readFileText(p.string()), opts);
-                auto watMod = optrich::parseWatModule(wat);
-                optrich::shortenWatModule(watMod, stem, shortenOpts);
+                std::string wat = segmem::compileLlvmIrTextToWat(readFileText(p.string()), opts);
+                auto watMod = segmem::parseWatModule(wat);
+                segmem::shortenWatModule(watMod, stem, shortenOpts);
 
                 std::string outModName = stem;
                 if (shortenOpts.shortenModuleNames &&
                     stem != shortenOpts.entryModule &&
                     shortenOpts.preserveModules.count(stem) == 0) {
-                    outModName = optrich::shortenIdentifier(stem, shortenOpts.maxLen, shortenOpts.hashLen);
+                    outModName = segmem::shortenIdentifier(stem, shortenOpts.maxLen, shortenOpts.hashLen);
                 }
 
-                std::vector<uint8_t> wasm = optrich::encodeWatModuleToWasm(watMod);
+                std::vector<uint8_t> wasm = segmem::encodeWatModuleToWasm(watMod);
                 fs::path outFile = fs::path(outputPath) / (outModName + ".wasm");
                 std::ofstream out(outFile, std::ios::binary);
                 if (!out) {
@@ -225,12 +225,12 @@ int main(int argc, char** argv) {
             std::vector<uint8_t> wasm;
             if (shortenSymbols) {
                 std::string stem = fs::path(inputPath).stem().string();
-                std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
-                auto watMod = optrich::parseWatModule(wat);
-                optrich::shortenWatModule(watMod, stem, shortenOpts);
-                wasm = optrich::encodeWatModuleToWasm(watMod);
+                std::string wat = segmem::compileLlvmIrTextToWat(ir, opts);
+                auto watMod = segmem::parseWatModule(wat);
+                segmem::shortenWatModule(watMod, stem, shortenOpts);
+                wasm = segmem::encodeWatModuleToWasm(watMod);
             } else {
-                wasm = optrich::compileLlvmIrTextToWasm(ir, opts);
+                wasm = segmem::compileLlvmIrTextToWasm(ir, opts);
             }
             if (outputPath.empty()) {
                 std::cout.write(reinterpret_cast<const char*>(wasm.data()),
@@ -244,7 +244,7 @@ int main(int argc, char** argv) {
                           static_cast<std::streamsize>(wasm.size()));
             }
         } else {
-            std::string wat = optrich::compileLlvmIrTextToWat(ir, opts);
+            std::string wat = segmem::compileLlvmIrTextToWat(ir, opts);
             if (outputPath.empty()) {
                 std::cout << wat;
             } else {
@@ -256,7 +256,7 @@ int main(int argc, char** argv) {
             }
         }
         return 0;
-    } catch (const optrich::CompileError& e) {
+    } catch (const segmem::CompileError& e) {
         std::cerr << "CompileError: " << e.what() << "\n";
         return 1;
     } catch (const std::exception& e) {

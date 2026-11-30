@@ -37,8 +37,8 @@ bb9:                                              ; preds = %start
 
 bb8:                                              ; preds = %start
   %_45 = trunc nuw nsw i64 %r1 to i32
-; call optrich_host::ffi::trace_str
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_0f03e673adfc15661a6508c93f0aa0cf, i32 noundef 4, ptr noundef nonnull %out, i32 noundef %_45) #8
+; call host::ffi::trace_str
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef nonnull @alloc_0f03e673adfc15661a6508c93f0aa0cf, i32 noundef 4, ptr noundef nonnull %out, i32 noundef %_45) #8
 ; call writer::write_msg
   %w2 = call noundef i64 @_RNvCsbXxMZ6v0MHN_6writer9write_msg(ptr noalias nofree noundef nonnull align 8 dereferenceable(48) %rb, ptr noalias nofree noundef nonnull readonly captures(address, read_provenance) @alloc_8e8e0d41c4545259f5f78c9c3858cfc3, i64 noundef 6) #8
 ; call reader::read_msg
@@ -53,17 +53,17 @@ bb14:                                             ; preds = %bb8
 
 bb13:                                             ; preds = %bb8
   %_61 = trunc nuw nsw i64 %r2 to i32
-; call optrich_host::ffi::trace_str
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_70028b330e13b7e9eab46c5dc0aa7bbd, i32 noundef 4, ptr noundef nonnull %out, i32 noundef %_61) #8
+; call host::ffi::trace_str
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef nonnull @alloc_70028b330e13b7e9eab46c5dc0aa7bbd, i32 noundef 4, ptr noundef nonnull %out, i32 noundef %_61) #8
   %_23 = add i64 %w2, %w1
   %_22 = trunc i64 %_23 to i32
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_ec25e53efb4aaa414a3b48068ceef085, i32 noundef 13, i32 noundef %_22) #8
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_ec25e53efb4aaa414a3b48068ceef085, i32 noundef 13, i32 noundef %_22) #8
 ; call <ringbuf::RingBuf>::len
   %_26 = call noundef i64 @_RNvMCs6fElbFaSsHG_7ringbufNtB2_7RingBuf3len(ptr noalias nofree noundef nonnull readonly align 8 captures(address, read_provenance) dereferenceable(48) %rb) #8
   %_25 = trunc i64 %_26 to i32
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_decea407de3debb676303f6cb9bf4ebf, i32 noundef 9, i32 noundef %_25) #8
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_decea407de3debb676303f6cb9bf4ebf, i32 noundef 9, i32 noundef %_25) #8
   call void @llvm.lifetime.end.p0(ptr nonnull %out)
   call void @llvm.experimental.noalias.scope.decl(metadata !2)
   call void @llvm.experimental.noalias.scope.decl(metadata !5)
@@ -110,13 +110,13 @@ declare dso_local noundef i64 @_RNvCsbXxMZ6v0MHN_6writer9write_msg(ptr noalias n
 ; Function Attrs: noinline nounwind
 declare dso_local noundef i64 @_RNvCslzjD8raroUC_6reader8read_msg(ptr noalias nofree noundef align 8 dereferenceable(48), ptr noalias nofree noundef nonnull, i64 noundef range(i64 0, -9223372036854775808)) unnamed_addr #3
 
-; optrich_host::ffi::trace_str
+; host::ffi::trace_str
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #4
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #4
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; <ringbuf::RingBuf>::len
 ; Function Attrs: noinline nounwind

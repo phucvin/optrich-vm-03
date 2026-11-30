@@ -1,7 +1,7 @@
 #pragma once
 
-#include "optrich/sexpr.hpp"
-#include "optrich/types.hpp"
+#include "segmem/sexpr.hpp"
+#include "segmem/types.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct WatTypeDef {
     std::string name;
@@ -91,4 +91,4 @@ ValType parseValType(std::string_view s, uint32_t line = 0);
 // Parse a WAT module from source text. Throws CompileError on error.
 WatModule parseWatModule(std::string_view src);
 
-} // namespace optrich
+} // namespace segmem

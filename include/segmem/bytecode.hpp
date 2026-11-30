@@ -1,6 +1,6 @@
 #pragma once
 
-#include "optrich/types.hpp"
+#include "segmem/types.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 enum class Op : uint16_t {
     // Control flow
@@ -234,4 +234,4 @@ struct CompiledModule {
     }
 };
 
-} // namespace optrich
+} // namespace segmem

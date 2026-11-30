@@ -1,8 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern crate optrich_host;
-use optrich_host::{trace_i32, trace_mem};
+extern crate host;
+use host::{trace_i32, trace_mem};
 
 #[repr(C)]
 pub struct Point {

@@ -1,4 +1,4 @@
-#include "optrich/runtime.hpp"
+#include "segmem/runtime.hpp"
 
 #include <cstdint>
 #include <fstream>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-using namespace optrich;
+using namespace segmem;
 
 static std::string readFile(const char* path) {
     std::ifstream in(path);
@@ -28,7 +28,7 @@ int main() {
     auto& proc = rt.instantiateWat("processor", readFile("examples/11_host_shared_buffer/processor.wat"));
 
     // Pre-existing host buffers (no copy into VM heap)
-    const std::string inputStr = "optrich zero-copy!";
+    const std::string inputStr = "segmem zero-copy!";
     std::vector<uint8_t> outputBuf(inputStr.size(), 0);
 
     HandleId inHandle = rt.memory().attachExternalReadOnly(

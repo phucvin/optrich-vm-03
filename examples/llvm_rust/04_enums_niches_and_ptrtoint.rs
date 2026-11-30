@@ -2,10 +2,10 @@
 #![crate_type = "lib"]
 
 extern crate alloc;
-extern crate optrich_host;
+extern crate host;
 
 use alloc::boxed::Box;
-use optrich_host::{trace_i32, trace_mem};
+use host::{trace_i32, trace_mem};
 
 #[repr(C, align(8))]
 pub struct Cell {

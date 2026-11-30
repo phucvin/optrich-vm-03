@@ -1,7 +1,7 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/wat_parser.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/wat_parser.hpp"
 
 #include <cstdint>
 #include <string>
@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct MinifyOptions {
     // Module names that must never be renamed (e.g. host namespace, entry module).
@@ -80,4 +80,4 @@ void shortenCompiledModule(CompiledModule& mod,
                            const std::string& modName = "",
                            const ShortenOptions& opts = {});
 
-} // namespace optrich
+} // namespace segmem

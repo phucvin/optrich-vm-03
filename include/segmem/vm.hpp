@@ -1,8 +1,8 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/memory_store.hpp"
-#include "optrich/types.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/memory_store.hpp"
+#include "segmem/types.hpp"
 
 #include <functional>
 #include <string>
@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 using HostFunc = std::function<std::vector<TypedValue>(MemoryStore&, const std::vector<TypedValue>&)>;
 
@@ -69,4 +69,4 @@ private:
     std::vector<CallFrame> frames_;
 };
 
-} // namespace optrich
+} // namespace segmem

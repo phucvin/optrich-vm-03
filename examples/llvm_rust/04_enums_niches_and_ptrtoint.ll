@@ -113,22 +113,22 @@ _RNvNtCs1kk4FBGAjRi_5alloc5boxed14box_new_uninit.exit: ; preds = %start
   %same = zext i1 %_9 to i32
   %6 = trunc i64 %tagged to i32
   %recovered_tag = and i32 %6, 3
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_125af81ac88d8b2d4254bab0c6fa4f63, i32 noundef 3, i32 noundef %recovered_tag) #11
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e6d9f61038fd23990e7d2c096d49ff53, i32 noundef 6, i32 noundef %same) #11
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_560378e2fec5a3cd7b956944922e95fe, i32 noundef 4, i32 noundef %some_v) #11
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_890cb1a408d0b866810322ffa0505985, i32 noundef 4, i32 noundef %none_v) #11
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_ad5f8ebc99ee30fb8d6947864ce258c0, i32 noundef 2, i32 noundef %5) #11
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_753aceb6ee79a10c747ccb31227ed98f, i32 noundef 3, i32 noundef %4) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_125af81ac88d8b2d4254bab0c6fa4f63, i32 noundef 3, i32 noundef %recovered_tag) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_e6d9f61038fd23990e7d2c096d49ff53, i32 noundef 6, i32 noundef %same) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_560378e2fec5a3cd7b956944922e95fe, i32 noundef 4, i32 noundef %some_v) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_890cb1a408d0b866810322ffa0505985, i32 noundef 4, i32 noundef %none_v) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_ad5f8ebc99ee30fb8d6947864ce258c0, i32 noundef 2, i32 noundef %5) #11
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_753aceb6ee79a10c747ccb31227ed98f, i32 noundef 3, i32 noundef %4) #11
 ; call __rustc::__rust_dealloc
   tail call void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr noundef nonnull %0, i64 noundef 8, i64 noundef 8) #11, !noalias !3
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_89e2f04d8a8ff53d9abdd48cf42b18d0, i32 noundef 10) #11
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_89e2f04d8a8ff53d9abdd48cf42b18d0, i32 noundef 10) #11
   %_28 = add i32 %recovered_tag, %some_v
   %_0 = add i32 %_28, %5
   ret i32 %_0
@@ -154,13 +154,13 @@ declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc5alloc18handle_alloc_error(i64
 ; Function Attrs: nounwind allockind("free")
 declare dso_local void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr allocptr noundef nonnull captures(address), i64 noundef, i64 noundef range(i64 1, -9223372036854775807)) unnamed_addr #7
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #8
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #8
 
-; optrich_host::ffi::trace_mem_stats
+; host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #9
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #9
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }

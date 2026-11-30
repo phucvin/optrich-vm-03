@@ -1,7 +1,7 @@
-#include "optrich/llvm2wat.hpp"
-#include "optrich/llvm_parser.hpp"
-#include "optrich/runtime.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/llvm2wat.hpp"
+#include "segmem/llvm_parser.hpp"
+#include "segmem/runtime.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -17,7 +17,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace optrich;
+using namespace segmem;
 
 static std::string readText(const fs::path& p) {
     std::ifstream in(p);
@@ -220,7 +220,7 @@ static void runMultiLl(const fs::path& dir) {
         return;
     }
 
-    // Pass 2: verify both WAT text (with checked-in .wat snapshots) and Optrich Wasm binary pipelines.
+    // Pass 2: verify both WAT text (with checked-in .wat snapshots) and SegMem Wasm binary pipelines.
     std::string mainWat = compileLlvmToWat(mainMod, mainOpts);
     checkOrRegenWatSnapshot(mainLlPath, mainWat);
     std::unordered_map<std::string, std::string> depWats;
@@ -400,7 +400,7 @@ static void testLlvmBitcodeSupport() {
     }
 
     // 3. End-to-end C -> .bc -> compileLlvmIrTextToModule + Rust main.ll interop
-    fs::path bcPath = fs::temp_directory_path() / "optrich_test_scale.bc";
+    fs::path bcPath = fs::temp_directory_path() / "segmem_test_scale.bc";
     std::string cmd =
         "clang --target=wasm64-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize "
         "-c -emit-llvm examples/llvm_multilang/01_rust_c_slice_interop/scale.c -o " +

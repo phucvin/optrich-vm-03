@@ -79,14 +79,14 @@ start:
   %d1 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %add, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.0, i32 noundef %f1) #6
 ; call 06_fn_pointers_and_dyn_trait::run_dyn
   %d2 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %mul, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.1, i32 noundef %d1) #6
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_1613cfe9e04a128e4a1ce6f15db12dab, i32 noundef 7, i32 noundef %f1) #6
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_27108293204b9f08a6b1ece81d5350d7, i32 noundef 7, i32 noundef %f2) #6
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_fe5850eb2fe46d47af75bdd93a21fc26, i32 noundef 7, i32 noundef %d1) #6
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e97b09953e5a5a1a5961439f020d35b5, i32 noundef 7, i32 noundef %d2) #6
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_1613cfe9e04a128e4a1ce6f15db12dab, i32 noundef 7, i32 noundef %f1) #6
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_27108293204b9f08a6b1ece81d5350d7, i32 noundef 7, i32 noundef %f2) #6
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_fe5850eb2fe46d47af75bdd93a21fc26, i32 noundef 7, i32 noundef %d1) #6
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_e97b09953e5a5a1a5961439f020d35b5, i32 noundef 7, i32 noundef %d2) #6
   %_0 = add i32 %d2, %f2
   call void @llvm.lifetime.end.p0(ptr nonnull %mul)
   call void @llvm.lifetime.end.p0(ptr nonnull %add)
@@ -96,9 +96,9 @@ start:
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.start.p0(ptr captures(none)) #4
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #4

@@ -2,7 +2,7 @@
 ;; Showcases: i32/i64/f64 arithmetic, bitwise ops, conversions,
 ;;            if/else, block/loop, br_table, recursion, and mutable globals.
 ;;
-;; Run: ./build/optrich examples/01_core_wasm.wat main
+;; Run: ./build/segmem examples/01_core_wasm.wat main
 (module
   (global $calls (mut i32) (i32.const 0))
 

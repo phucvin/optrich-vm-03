@@ -6,9 +6,9 @@ target triple = "wasm64-unknown-unknown"
 ; Function Attrs: nounwind
 define dso_local void @trap_double_free() unnamed_addr #0 {
 start:
-  %p = tail call noundef ptr @optrich_alloc(i64 noundef 8) #2
-  tail call void @optrich_free(ptr noundef %p) #2
-  tail call void @optrich_free(ptr noundef %p) #2
+  %p = tail call noundef ptr @segmem_alloc(i64 noundef 8) #2
+  tail call void @segmem_free(ptr noundef %p) #2
+  tail call void @segmem_free(ptr noundef %p) #2
   ret void
 }
 
@@ -29,17 +29,17 @@ start:
 ; Function Attrs: nounwind
 define dso_local noundef i32 @trap_oob() unnamed_addr #0 {
 start:
-  %_2 = tail call noundef ptr @optrich_alloc(i64 noundef 8) #2
+  %_2 = tail call noundef ptr @segmem_alloc(i64 noundef 8) #2
   %_3 = getelementptr inbounds nuw i8, ptr %_2, i64 16
   %_0 = load i32, ptr %_3, align 4, !noundef !1
   ret i32 %_0
 }
 
 ; Function Attrs: nounwind
-declare dso_local noundef ptr @optrich_alloc(i64 noundef) unnamed_addr #0
+declare dso_local noundef ptr @segmem_alloc(i64 noundef) unnamed_addr #0
 
 ; Function Attrs: nounwind
-declare dso_local void @optrich_free(ptr noundef) unnamed_addr #0
+declare dso_local void @segmem_free(ptr noundef) unnamed_addr #0
 
 attributes #0 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { mustprogress nofree norecurse nosync nounwind willreturn memory(read, inaccessiblemem: none, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }

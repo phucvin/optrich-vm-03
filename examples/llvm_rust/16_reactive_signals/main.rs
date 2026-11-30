@@ -1,14 +1,14 @@
 #![no_std]
 
 extern crate alloc;
-extern crate optrich_host;
+extern crate host;
 extern crate pricing;
 extern crate signals;
 
 use alloc::rc::Rc;
 use alloc::string::String;
 use core::cell::Cell;
-use optrich_host::{trace_i32, trace_i64, trace_mem, trace_str};
+use host::{trace_i32, trace_i64, trace_mem, trace_str};
 use pricing::PricingModel;
 use signals::{
     arena_free_count, arena_slot_count, create_effect, create_memo, create_signal, with_runtime,

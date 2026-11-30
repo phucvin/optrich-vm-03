@@ -1,9 +1,9 @@
 #![no_std]
 
-extern crate optrich_host;
+extern crate host;
 extern crate sorter;
 
-use optrich_host::trace_i32;
+use host::trace_i32;
 use sorter::{insertion_sort_dyn, Record};
 
 #[no_mangle]

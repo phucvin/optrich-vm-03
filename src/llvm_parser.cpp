@@ -1,5 +1,5 @@
-#include "optrich/llvm_parser.hpp"
-#include "optrich/types.hpp"
+#include "segmem/llvm_parser.hpp"
+#include "segmem/types.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -16,7 +16,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace optrich {
+namespace segmem {
 
 // ---------------------------------------------------------------------------
 // DataLayout helpers (64-bit little-endian: ptr = 8 bytes, align 8)
@@ -1607,7 +1607,7 @@ std::string disassembleLlvmBitcode(std::string_view bitcode) {
     }
 
     // Write bitcode to a private temporary file with .bc suffix
-    std::string tmpl = "/tmp/optrich_bc_XXXXXX.bc";
+    std::string tmpl = "/tmp/segmem_bc_XXXXXX.bc";
     int fd = ::mkstemps(tmpl.data(), 3);
     if (fd < 0) {
         throw CompileError("LLVM bitcode: failed to create temporary file");
@@ -1631,7 +1631,7 @@ std::string disassembleLlvmBitcode(std::string_view bitcode) {
     ::close(fd);
 
     std::vector<std::vector<std::string>> candidates;
-    if (const char* envTool = std::getenv("OPTRICH_LLVM_DIS"); envTool && envTool[0] != '\0') {
+    if (const char* envTool = std::getenv("SEGMEM_LLVM_DIS"); envTool && envTool[0] != '\0') {
         candidates.push_back({envTool, tmpl, "-o", "-"});
     }
     candidates.push_back({"llvm-dis", tmpl, "-o", "-"});
@@ -1652,7 +1652,7 @@ std::string disassembleLlvmBitcode(std::string_view bitcode) {
     }
 
     if (lastErr.empty()) {
-        throw CompileError("LLVM bitcode: no disassembler found (install llvm-dis or clang, or set OPTRICH_LLVM_DIS)");
+        throw CompileError("LLVM bitcode: no disassembler found (install llvm-dis or clang, or set SEGMEM_LLVM_DIS)");
     }
     throw CompileError("LLVM bitcode decode failed: " + lastErr);
 }
@@ -1671,4 +1671,4 @@ LlvmModule parseLlvmIr(std::string_view src) {
     return parser.parse();
 }
 
-} // namespace optrich
+} // namespace segmem

@@ -1,4 +1,4 @@
-# Optrich VM 03 — TODO & Later Items
+# SegMem VM 01 — TODO & Later Items
 
 This document tracks deferred work and future enhancements beyond the completed Phase 1–4 core.
 
@@ -24,11 +24,11 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Remaining `mem.read_*` / `mem.write_*` interpreter optimizations** (see [`docs/memory-access-performance.md`](memory-access-performance.md); check collapsing, `blocks_` register caching, `mem.read_ptr`/`mem.write_ptr`, typed-mem bytecode unification, and immediate write/load-to-local superinstructions are implemented):
   * Add GEP offset-folded loads/stores (`LocalGet(h) + LocalGet(base) + I32Const(imm) + I32Add + MemRead*`).
   * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
-* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/optrich/jit.hpp`, `src/jit.cpp`, `optrich --jit`) with inline `mem.*` and `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
+* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/segmem/jit.hpp`, `src/jit.cpp`, `segmem --jit`) with inline `mem.*` and `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
 
 ---
 
 ## Obsolete / Not Planned
 
-* **Direct `LlvmModule` → Optrich `.wasm` binary emitter (bypassing intermediate WAT):**
-  * *Why not needed:* Runtime execution (`optrich foo.wasm`) already decodes `.wasm` binaries directly into `CompiledModule` with zero WAT parsing, so cold-start performance already gets the full binary speedup. Meanwhile, AOT compilation (`llvm2wat` → WAT → `encodeWatToWasm` → `.wasm`) takes only a few milliseconds even on 150 KB+ `.ll` modules, and routing through a single lowering pass guarantees exact 1:1 parity between `.wat` and `.wasm` without duplicating ~2,500 lines of LLVM IR lowering logic.
+* **Direct `LlvmModule` → SegMem `.wasm` binary emitter (bypassing intermediate WAT):**
+  * *Why not needed:* Runtime execution (`segmem foo.wasm`) already decodes `.wasm` binaries directly into `CompiledModule` with zero WAT parsing, so cold-start performance already gets the full binary speedup. Meanwhile, AOT compilation (`llvm2wat` → WAT → `encodeWatToWasm` → `.wasm`) takes only a few milliseconds even on 150 KB+ `.ll` modules, and routing through a single lowering pass guarantees exact 1:1 parity between `.wat` and `.wasm` without duplicating ~2,500 lines of LLVM IR lowering logic.

@@ -16,8 +16,8 @@ define dso_local noundef i32 @main() unnamed_addr #0 {
 start:
   %edges = alloca [112 x i8], align 8
   %d = alloca [56 x i8], align 8
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #7
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #7
   call void @llvm.lifetime.start.p0(ptr nonnull %d)
 ; call <dsu::Dsu>::new
   call void @_RNvMCs1Sn1r6UvZN2_3dsuNtB2_3Dsu3new(ptr noalias nofree noundef nonnull sret([56 x i8]) align 8 captures(none) dereferenceable(56) %d, i64 noundef 8) #7
@@ -72,16 +72,16 @@ start:
   %_23 = icmp eq i64 %_24, %_26
   %same_0_7 = zext i1 %_23 to i32
   %merged1 = trunc i64 %merged to i32
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_05c169b89fdc8e7a56d01ab7a1ceaaad, i32 noundef 6, i32 noundef %merged1) #7
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_cd881d37be0a6f926aef82c8a72940a1, i32 noundef 10, i32 noundef %comps) #7
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c, i32 noundef 8, i32 noundef %same_0_2) #7
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8c3f3bf869f4e6981e9f1f1491fc0b58, i32 noundef 8, i32 noundef %same_3_7) #7
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_31061329f090c30a8cf28fa05dea7763, i32 noundef 8, i32 noundef %same_0_7) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_05c169b89fdc8e7a56d01ab7a1ceaaad, i32 noundef 6, i32 noundef %merged1) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_cd881d37be0a6f926aef82c8a72940a1, i32 noundef 10, i32 noundef %comps) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_4ebc4e7c3c90d0151605fdcc3bcd1b7c, i32 noundef 8, i32 noundef %same_0_2) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_8c3f3bf869f4e6981e9f1f1491fc0b58, i32 noundef 8, i32 noundef %same_3_7) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_31061329f090c30a8cf28fa05dea7763, i32 noundef 8, i32 noundef %same_0_7) #7
   call void @llvm.lifetime.end.p0(ptr nonnull %edges)
   call void @llvm.experimental.noalias.scope.decl(metadata !1)
   call void @llvm.experimental.noalias.scope.decl(metadata !4)
@@ -120,8 +120,8 @@ bb6.i.i.i.i2.i:                                   ; preds = %_RINvNtCsdYfpy0cm6B
 
 _RINvNtCsdYfpy0cm6B4_4core3ptr9drop_glueNtCs1Sn1r6UvZN2_3dsu3DsuECse0lensxwTFW_4main.exit: ; preds = %_RINvNtCsdYfpy0cm6B4_4core3ptr9drop_glueINtNtCs1kk4FBGAjRi_5alloc3vec3VecmEECse0lensxwTFW_4main.exit.i, %bb6.i.i.i.i2.i
   call void @llvm.lifetime.end.p0(ptr nonnull %d)
-; call optrich_host::ffi::trace_mem_stats
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i32 noundef 10) #7
+; call host::ffi::trace_mem_stats
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i32 noundef 10) #7
   %_36 = mul i32 %merged1, 10
   %_0 = add i32 %_36, %comps
   ret i32 %_0
@@ -137,9 +137,9 @@ declare void @llvm.lifetime.end.p0(ptr captures(none)) #1
 ; Function Attrs: nounwind allockind("free")
 declare dso_local void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr allocptr noundef nonnull captures(address), i64 noundef, i64 noundef range(i64 1, -9223372036854775807)) unnamed_addr #2
 
-; optrich_host::ffi::trace_mem_stats
+; host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #3
 
 ; <dsu::Dsu>::new
 ; Function Attrs: noinline nounwind
@@ -157,9 +157,9 @@ declare dso_local noundef i32 @_RNvMCs1Sn1r6UvZN2_3dsuNtB2_3Dsu10components(ptr 
 ; Function Attrs: noinline nounwind
 declare dso_local noundef i64 @_RNvMCs1Sn1r6UvZN2_3dsuNtB2_3Dsu4find(ptr noalias nofree noundef align 8 dereferenceable(56), i64 noundef) unnamed_addr #4
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
 declare void @llvm.experimental.noalias.scope.decl(metadata) #6

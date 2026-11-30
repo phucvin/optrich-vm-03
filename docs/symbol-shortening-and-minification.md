@@ -1,11 +1,11 @@
 # Symbol Shortening & Whole-Graph Minification
 
-`optrich-vm-03` compiles multi-module Rust, C, and C++ programs into `.wat` and `.wasm` artifacts that compose at runtime. Because compilers emit long mangled symbol names (e.g. 45–115 byte Rust v0 `_RNv...` identifiers) into Wasm import and export tables, `optrich-vm-03` provides **two complementary mechanisms**:
+`segmem-vm-01` compiles multi-module Rust, C, and C++ programs into `.wat` and `.wasm` artifacts that compose at runtime. Because compilers emit long mangled symbol names (e.g. 45–115 byte Rust v0 `_RNv...` identifiers) into Wasm import and export tables, `segmem-vm-01` provides **two complementary mechanisms**:
 
 1. **Stateless Symbol Shortening (enabled by default in `llvm2wat`)** — designed for **dynamic runtime composition**, where modules are compiled, distributed, and upgraded independently with zero build-time coordination.
 2. **Whole-Graph Minification (`--minify-dir`)** — designed for **closed-world bundles**, where all modules are known at build time and maximum size reduction is desired.
 
-Implementation: [`include/optrich/minify.hpp`](../include/optrich/minify.hpp), [`src/minify.cpp`](../src/minify.cpp), [`src/llvm2wat.cpp`](../src/llvm2wat.cpp), [`src/llvm2wat_main.cpp`](../src/llvm2wat_main.cpp), [`src/runtime.cpp`](../src/runtime.cpp).
+Implementation: [`include/segmem/minify.hpp`](../include/segmem/minify.hpp), [`src/minify.cpp`](../src/minify.cpp), [`src/llvm2wat.cpp`](../src/llvm2wat.cpp), [`src/llvm2wat_main.cpp`](../src/llvm2wat_main.cpp), [`src/runtime.cpp`](../src/runtime.cpp).
 
 ---
 
@@ -47,7 +47,7 @@ Both `Llvm2WatCompiler` (`src/llvm2wat.cpp`) and `shortenWatModule` / `shortenCo
 Because all symbols `> 8` chars (including plain C/`#[no_mangle]` exports and `"host"` imports) are shortened by default, `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)) and the CLI ([`src/main.cpp`](../src/main.cpp)) handle full-name interop transparently:
 
 * **Alias registration (`registerLinkedAliases`):** Every `Runtime::registerHostFunc` and guest module export in `Runtime::instantiate` is indexed under both its exact `(mod, field)` and its shortened alias(es).
-* **Fallback lookup (`findLinkedFunc`, `exportedFuncRef`, `getGlobal`, CLI):** Exact lookup runs first; on a miss, `Runtime` and `optrich` automatically fall back to `shortenIdentifier(name)`.
+* **Fallback lookup (`findLinkedFunc`, `exportedFuncRef`, `getGlobal`, CLI):** Exact lookup runs first; on a miss, `Runtime` and `segmem` automatically fall back to `shortenIdentifier(name)`.
 
 This makes all four interop patterns work with zero changes to host code, tests, or hand-written `.wat` files:
 1. **Compiled `.ll`/`.wasm` ↔ Compiled `.ll`/`.wasm`:** Exact match on shortened names.
@@ -57,7 +57,7 @@ This makes all four interop patterns work with zero changes to host code, tests,
 
 ### Why Module Names Stay Unshortened by Default
 `llvm2wat` does **not** shorten module names during normal compilation because:
-1. **`optrich` resolves dependencies by filename** (`<depName>.wasm` / `<depName>.wat`), so keeping module names 1:1 with filenames (`signals.wasm`, `plugin_add.wasm`) preserves zero-config dynamic loading.
+1. **`segmem` resolves dependencies by filename** (`<depName>.wasm` / `<depName>.wat`), so keeping module names 1:1 with filenames (`signals.wasm`, `plugin_add.wasm`) preserves zero-config dynamic loading.
 2. **Hashing a module's export list into its module name** would break backwards-compatible runtime upgrades (adding one new export to a library would invalidate all already-compiled callers).
 
 Module-name shortening is still available explicitly via `--shorten-dir` and `--minify-dir` when producing self-contained output directories.
@@ -96,19 +96,19 @@ Because preserved names are reserved before assigning IDs, collisions are imposs
 ./build/llvm2wat --minify-dir examples/llvm_rust/16_reactive_signals -o out_dir \
   [--entry main] [--preserve-export custom_entry]
 
-# Run output directly (optrich auto-resolves sibling .wasm files)
-./build/optrich out_dir/main.wasm
+# Run output directly (segmem auto-resolves sibling .wasm files)
+./build/segmem out_dir/main.wasm
 ```
 
 ### C++ API
-* **Single-file compilation (`include/optrich/llvm2wat.hpp`):**
+* **Single-file compilation (`include/segmem/llvm2wat.hpp`):**
   * `Llvm2WatOptions::{shortenSymbols, maxSymbolLen, symbolHashLen}` (defaults: `true`, `8`, `3`).
-* **Stateless shortening (`include/optrich/minify.hpp`):**
+* **Stateless shortening (`include/segmem/minify.hpp`):**
   * `extractSymbolLeaf(name)`
   * `shortenIdentifier(name, maxLen = 8, hashLen = 3)`
   * `shortenWatModule(mod, modName, ShortenOptions)`
   * `shortenCompiledModule(mod, modName, ShortenOptions)`
-* **Whole-graph minification (`include/optrich/minify.hpp`):**
+* **Whole-graph minification (`include/segmem/minify.hpp`):**
   * `encodeCompactId(index)`
   * `minifyWatGraph(graph, MinifyOptions)` → `MinifyMap`
   * `minifyCompiledGraph(graph, MinifyOptions)` → `MinifyMap`

@@ -1,6 +1,6 @@
 (module
   (data $g_alloc_e3467bc9714282b0f1ab0275283b19bf "transform_buf")
-  (import "host" "trac~7ak" (func $fn_trac_Oly (param ptr i32 ptr)))
+  (import "host" "trac~7ak" (func $fn_trac_MUM (param ptr i32 ptr)))
   (export "norm~cpU" (func $fn_norm_cpU))
   (func $fn_norm_cpU (param $0 ptr) (param $1 i64) (param $2 i32) (param $3 i32)
     (local $4 ptr)
@@ -9,7 +9,7 @@
     (local $7 ptr)
     (local $8 i64)
     (block $__blk_5
-      (call $fn_trac_Oly (ptr.data $g_alloc_e3467bc9714282b0f1ab0275283b19bf) (i32.const 13) (local.get $0))
+      (call $fn_trac_MUM (ptr.data $g_alloc_e3467bc9714282b0f1ab0275283b19bf) (i32.const 13) (local.get $0))
       (local.set $7 (ptr.add (local.get $0) (i32.wrap_i64 (local.tee $5 (i64.shl (local.get $1) (i64.const 2))))))
       (br_if $__blk_5 (i64.eqz (local.get $1)))
       (block $__blk_3

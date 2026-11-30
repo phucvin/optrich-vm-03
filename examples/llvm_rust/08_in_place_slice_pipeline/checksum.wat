@@ -1,6 +1,6 @@
 (module
   (data $g_alloc_b138ffaee967cd0757c65f41f2b206d9 "checksum_buf")
-  (import "host" "trac~7ak" (func $fn_trac_Oly (param ptr i32 ptr)))
+  (import "host" "trac~7ak" (func $fn_trac_MUM (param ptr i32 ptr)))
   (export "hash~WT9" (func $fn_hash_WT9))
   (func $fn_hash_WT9 (param $0 ptr) (param $1 i64) (result i32)
     (local $2 i32)
@@ -14,7 +14,7 @@
     (local $10 i32)
     (local $11 i32)
     (local $12 i32)
-    (call $fn_trac_Oly (ptr.data $g_alloc_b138ffaee967cd0757c65f41f2b206d9) (i32.const 12) (local.get $0))
+    (call $fn_trac_MUM (ptr.data $g_alloc_b138ffaee967cd0757c65f41f2b206d9) (i32.const 12) (local.get $0))
     (block $__blk_7
       (if (i64.eqz (local.get $1))
         (then

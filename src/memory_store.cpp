@@ -1,11 +1,11 @@
-#include "optrich/memory_store.hpp"
+#include "segmem/memory_store.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
-namespace optrich {
+namespace segmem {
 
 MemoryStore::MemoryStore(uint32_t maxBlockSize)
     : maxBlockSize_(maxBlockSize) {
@@ -477,4 +477,4 @@ int32_t MemoryStore::cmp(HandleId a, uint32_t aOff, HandleId b, uint32_t bOff, u
     return r < 0 ? -1 : (r > 0 ? 1 : 0);
 }
 
-} // namespace optrich
+} // namespace segmem

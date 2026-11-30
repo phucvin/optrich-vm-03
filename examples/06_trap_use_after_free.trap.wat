@@ -1,7 +1,7 @@
 ;; Example 06 (Negative Trap) — Use-After-Free Host Safety (Phase 1 & 2)
 ;; Showcases: Reading from a freed pointer traps deterministically.
 ;;
-;; Run: ./build/optrich examples/06_trap_use_after_free.trap.wat main
+;; Run: ./build/segmem examples/06_trap_use_after_free.trap.wat main
 (module
   (func (export "main") (result i32)
     (local $p ptr)

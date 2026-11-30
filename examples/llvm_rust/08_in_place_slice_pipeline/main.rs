@@ -2,11 +2,11 @@
 
 extern crate alloc;
 extern crate checksum;
-extern crate optrich_host;
+extern crate host;
 extern crate transform;
 
 use alloc::vec;
-use optrich_host::{trace_i32, trace_slice_handle};
+use host::{trace_i32, trace_slice_handle};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {

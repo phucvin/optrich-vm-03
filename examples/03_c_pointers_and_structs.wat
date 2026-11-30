@@ -3,7 +3,7 @@
 ;;            { int32_t val; Node* next; } (12 bytes), linked-list traversal,
 ;;            and manual free.
 ;;
-;; Run: ./build/optrich examples/03_c_pointers_and_structs.wat main
+;; Run: ./build/segmem examples/03_c_pointers_and_structs.wat main
 (module
   ;; struct Node { int32_t val; Node* next; }
   ;;   offset 0: val  (i32, 4B)

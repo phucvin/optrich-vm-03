@@ -1,8 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern crate optrich_host;
-use optrich_host::{trace_f64, trace_i32, trace_i64};
+extern crate host;
+use host::{trace_f64, trace_i32, trace_i64};
 
 #[inline(never)]
 #[no_mangle]

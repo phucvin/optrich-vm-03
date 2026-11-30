@@ -1,23 +1,23 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/compiler.hpp"
-#include "optrich/wat_parser.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/compiler.hpp"
+#include "segmem/wat_parser.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
-// Optrich Wasm Binary Format (.wasm)
+// SegMem Wasm Binary Format (.wasm)
 // ----------------------------------
 // Standard WebAssembly 1.0 binary header (\0asm, v1) and sections
 // (Type=1, Import=2, Function=3, Global=6, Export=7, Start=8, Code=10, Data=11)
 // extended with:
-//   - Value type 0x6E = `handle`
-//   - Prefix 0xF0 <subop> for Optrich flat-block memory, handle/funcref cast,
+//   - Value type 0x6E = `ptr`
+//   - Prefix 0xF0 <subop> for SegMem segmented pointer (`ptr.*`), funcref cast,
 //     and LIFO stack-frame arena opcodes.
 
 namespace wasm_bin {
@@ -29,10 +29,10 @@ inline constexpr uint8_t kValTypeF64     = 0x7C;
 inline constexpr uint8_t kValTypeFuncRef = 0x70;
 inline constexpr uint8_t kValTypePtr     = 0x6E;
 
-inline constexpr uint8_t kOptrichPrefix = 0xF0;
+inline constexpr uint8_t kSegMemPrefix = 0xF0;
 
 // 0xF0 sub-opcodes
-enum class OptrichSubOp : uint8_t {
+enum class SegMemSubOp : uint8_t {
     FuncRefToI32   = 0x03,
     FuncRefFromI32 = 0x04,
 
@@ -81,14 +81,14 @@ enum class OptrichSubOp : uint8_t {
 bool isWasmBinary(const uint8_t* data, size_t size) noexcept;
 bool isWasmBinary(std::string_view bytes) noexcept;
 
-// Encodes a parsed WatModule into Optrich Wasm binary format.
+// Encodes a parsed WatModule into SegMem Wasm binary format.
 std::vector<uint8_t> encodeWatModuleToWasm(const WatModule& wat);
 
-// Convenience wrapper: parses WAT text and encodes to Optrich Wasm binary format.
+// Convenience wrapper: parses WAT text and encodes to SegMem Wasm binary format.
 std::vector<uint8_t> encodeWatToWasm(std::string_view watSrc);
 
-// Decodes and statically validates an Optrich Wasm binary directly into a CompiledModule.
+// Decodes and statically validates an SegMem Wasm binary directly into a CompiledModule.
 CompiledModule compileWasmBinary(const uint8_t* data, size_t size, CompileOptions opts = {});
 CompiledModule compileWasmBinary(const std::vector<uint8_t>& bytes, CompileOptions opts = {});
 
-} // namespace optrich
+} // namespace segmem

@@ -1,12 +1,12 @@
 #![no_std]
 
 extern crate filter_api;
-extern crate optrich_host;
+extern crate host;
 extern crate plugin_add;
 extern crate plugin_mul;
 
 use filter_api::Filter;
-use optrich_host::trace_i32;
+use host::trace_i32;
 
 #[inline(never)]
 fn apply_all(plugins: [&dyn Filter; 2], buf: &mut [i32]) {

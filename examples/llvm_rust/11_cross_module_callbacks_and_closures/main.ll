@@ -97,14 +97,14 @@ start:
   call void @_RNvCs5aq7qe8qIrA_6sorter18insertion_sort_dyn(ptr noalias nofree noundef nonnull align 4 %recs, i64 noundef 4, ptr noundef nonnull %_9, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(40) @vtable.0) #7
   call void @llvm.lifetime.end.p0(ptr nonnull %_9)
   %_13 = load i32, ptr %0, align 4, !noundef !1
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i32 noundef 9, i32 noundef %_13) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_5a4bcc30dd1b484cc338f1eefec17364, i32 noundef 9, i32 noundef %_13) #7
   %_15 = load i32, ptr %5, align 4, !noundef !1
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i32 noundef 8, i32 noundef %_15) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_166053f150c11ea30f45cc8cd468fe20, i32 noundef 8, i32 noundef %_15) #7
   %_17 = load i32, ptr %comparisons, align 4, !noundef !1
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i32 noundef 11, i32 noundef %_17) #7
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_236883c7abe42cf9260e2f2a3ce7c47f, i32 noundef 11, i32 noundef %_17) #7
   %_20 = load i32, ptr %0, align 4, !noundef !1
   %_19 = mul i32 %_20, 100
   %_22 = load i32, ptr %5, align 4, !noundef !1
@@ -128,9 +128,9 @@ declare dso_local void @_RNvCs5aq7qe8qIrA_6sorter18insertion_sort_dyn(ptr noalia
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #3
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
 declare void @llvm.experimental.noalias.scope.decl(metadata) #6

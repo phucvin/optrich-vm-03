@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 using HandleId = uint32_t;
 using FuncRef  = uint32_t;
@@ -95,4 +95,4 @@ public:
     explicit CompileError(const std::string& msg) : std::runtime_error(msg) {}
 };
 
-} // namespace optrich
+} // namespace segmem

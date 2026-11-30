@@ -3,9 +3,9 @@
 extern crate alloc;
 extern crate bfs;
 extern crate graph;
-extern crate optrich_host;
+extern crate host;
 
-use optrich_host::{trace_i32, trace_mem};
+use host::{trace_i32, trace_mem};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {

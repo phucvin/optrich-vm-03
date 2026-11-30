@@ -2,7 +2,7 @@
 ;; Showcases: Offset 0xFFFFFFFC + width 4 wraps 32-bit unsigned arithmetic,
 ;;            but MemoryStore's overflow-safe check traps cleanly.
 ;;
-;; Run: ./build/optrich examples/07_trap_oob_overflow.trap.wat main
+;; Run: ./build/segmem examples/07_trap_oob_overflow.trap.wat main
 (module
   (func (export "main") (result i32)
     (local $p ptr)

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/memory_store.hpp"
-#include "optrich/types.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/memory_store.hpp"
+#include "segmem/types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 class Runtime;
 class LinkedInstance;
@@ -97,4 +97,4 @@ bool isJitSupported() noexcept;
 // Functions using unsupported opcodes get nullptr in `funcs[i]` (transparent interpreter fallback).
 JitModuleCode compileModuleJit(const CompiledModule& mod);
 
-} // namespace optrich
+} // namespace segmem

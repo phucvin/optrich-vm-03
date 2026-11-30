@@ -117,19 +117,19 @@ start:
   store i32 %_11, ptr %9, align 4
 ; call 02_stack_alloca_and_structs::sum_array
   %total = call noundef i32 @_RNvCs0i1Rn0tls8o_27_02_stack_alloca_and_structs9sum_array(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) dereferenceable(32) %arr) #6
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e90a79cded9e434983d79a378795f547, i32 noundef 8, i32 noundef %_10) #6
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_20a8b473b258104f00f2ac4fd1b5b907, i32 noundef 8, i32 noundef %_11) #6
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_2691a423b10f6d71c4997e70669305a9, i32 noundef 4, i32 noundef %area) #6
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_e90a79cded9e434983d79a378795f547, i32 noundef 8, i32 noundef %_10) #6
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_20a8b473b258104f00f2ac4fd1b5b907, i32 noundef 8, i32 noundef %_11) #6
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_2691a423b10f6d71c4997e70669305a9, i32 noundef 4, i32 noundef %area) #6
   %_20 = load i32, ptr %bonus, align 4, !noundef !1
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_fc072ab8e61f4205bdb882d5817625de, i32 noundef 5, i32 noundef %_20) #6
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_c90aa662b7398908e891dedcf90bb573, i32 noundef 7, i32 noundef %total) #6
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_b98c959d475e99953d99ecf1f2b00ecf, i32 noundef 8) #6
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_fc072ab8e61f4205bdb882d5817625de, i32 noundef 5, i32 noundef %_20) #6
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_c90aa662b7398908e891dedcf90bb573, i32 noundef 7, i32 noundef %total) #6
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_b98c959d475e99953d99ecf1f2b00ecf, i32 noundef 8) #6
   %_23 = add i32 %total, %area
   %_0 = add i32 %_23, %_20
   call void @llvm.lifetime.end.p0(ptr nonnull %arr)
@@ -144,13 +144,13 @@ declare void @llvm.lifetime.start.p0(ptr captures(none)) #3
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #3
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #4
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #4
 
-; optrich_host::ffi::trace_mem_stats
+; host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #5
 
 attributes #0 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: readwrite) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }

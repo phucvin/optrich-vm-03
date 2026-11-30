@@ -2,8 +2,8 @@
   (data $g__RNvCslnsER4Pefn2_10plugin_add12ADD_INSTANCE "\07\00\00\00")
   (data $g_vtable.0 "\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
   (export "get~9PP" (func $fn_get_9PP))
-  (start $__optrich_init)
-  (func $__optrich_init
+  (start $__segmem_init)
+  (func $__segmem_init
     (ptr.write_i64 (ptr.data $g_vtable.0) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_appl_JMz))))
   )
   (func $fn_get_9PP (result ptr ptr)

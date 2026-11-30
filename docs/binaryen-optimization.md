@@ -1,12 +1,12 @@
 # Binaryen (`wasm-opt`) Optimization Bridge
 
-`optrich-vm-03` runs a native C++ **Lower → `wasm-opt` → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp), with a standalone Python CLI equivalent at [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets Optrich WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen, requiring Python at runtime, or re-implementing CFG liveness and register-like slot allocation.
+`segmem-vm-01` runs a native C++ **Lower → `wasm-opt` → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp), with a standalone Python CLI equivalent at [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets SegMem WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen, requiring Python at runtime, or re-implementing CFG liveness and register-like slot allocation.
 
 ---
 
-## Why Local Coalescing Matters in Optrich
+## Why Local Coalescing Matters in SegMem
 
-`llvm2wat` lowers LLVM SSA values into fresh WAT locals without cross-statement slot reuse. Beyond WAT/Wasm size, high local counts directly affect runtime performance in `optrich-vm-03`:
+`llvm2wat` lowers LLVM SSA values into fresh WAT locals without cross-statement slot reuse. Beyond WAT/Wasm size, high local counts directly affect runtime performance in `segmem-vm-01`:
 
 1. **Per-call prologue zero-initialization:** Both the interpreter ([`src/vm.cpp`](../src/vm.cpp)) and the AArch64 baseline JIT ([`src/jit.cpp`](../src/jit.cpp)) zero-initialize `[paramCount .. localCount)` on every function call. In `examples/llvm_multilang/04_log_analytics_stress/analytics.wat`, recursive `$fn_lt_t00` (Rust's driftsort) originally declared **725 locals** (~5.8 KB zeroed per call, ~2.9 KB of unrolled `STR XZR` instructions in the JIT prologue).
 2. **8-bit VM superinstruction cutoff (`< 256`):** Fused load/store/branch superinstructions in [`src/compiler.cpp`](../src/compiler.cpp) pack local indices into 8-bit fields (`<= 0xFF`). Any local at index `>= 256` cannot participate in superinstruction fusion. Binaryen's `--coalesce-locals` + `--reorder-locals` both shrinks local counts well below 256 and places the hottest locals at the lowest indices.
@@ -15,17 +15,17 @@
 
 ## How the Bridge Works
 
-Stock `wasm-opt` does not understand Optrich's `handle` type or `mem.*` instructions directly. [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py) bridges the gap in three mechanical stages:
+Stock `wasm-opt` does not understand SegMem's `handle` type or `mem.*` instructions directly. [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py) bridges the gap in three mechanical stages:
 
-### 1. Lower (Optrich WAT → Standard Wasm + GC / Multivalue WAT)
-| Optrich construct | Standard Wasm lowering | Why |
+### 1. Lower (SegMem WAT → Standard Wasm + GC / Multivalue WAT)
+| SegMem construct | Standard Wasm lowering | Why |
 |---|---|---|
 | `handle` | `eqref` | Distinct from `i32`/`i64`/`funcref` (so `--coalesce-locals` never mixes handles with integers) and supports `ref.eq`. |
 | `(handle.null)` | `(ref.null eq)` | Standard Wasm GC null reference. |
 | `(mem.is_null h)` | `(ref.is_null h)` | Binaryen knows `ref.is_null` is pure. |
 | `(mem.eq a b)` | `(ref.eq a b)` | Binaryen knows `ref.eq` is pure and folds `(ref.eq h (ref.null eq))` → `(ref.is_null h)`. |
-| `(mem.data $g)` | `(global.get $__data_g)` | Lowered to an immutable imported global (`"__optrich_data"`) so Binaryen treats data-segment handle lookups as pure. |
-| `mem.*`, `handle.to_i32`/`from_i32`, `funcref.*`, `call_ref` | `(call $__op_...)` | Typed shim imports in `"__optrich"` / `"__optrich_call_ref"` (including multi-value `(result eqref i32)` for `mem.read_ptr`). Because they are opaque imports, Binaryen conservatively preserves memory ordering and side effects. |
+| `(mem.data $g)` | `(global.get $__data_g)` | Lowered to an immutable imported global (`"__segmem_data"`) so Binaryen treats data-segment handle lookups as pure. |
+| `mem.*`, `handle.to_i32`/`from_i32`, `funcref.*`, `call_ref` | `(call $__op_...)` | Typed shim imports in `"__segmem"` / `"__segmem_call_ref"` (including multi-value `(result eqref i32)` for `mem.read_ptr`). Because they are opaque imports, Binaryen conservatively preserves memory ordering and side effects. |
 | `(select a b c)` on `handle`/`funcref` | `(select (result eqref\|funcref) a b c)` | Required by Wasm reference-types validation. |
 | `(ref.func $f)` | `(elem declare func ...)` | Required by Wasm reference-types validation. |
 | `(data $g "...")` | Stored out-of-band | Re-attached verbatim on lift. |
@@ -39,9 +39,9 @@ wasm-opt --enable-gc --enable-multivalue --enable-reference-types \
          -S <lowered.wat> -o <opt.wat> -O3
 ```
 
-### 3. Lift (Optimized Wasm WAT → Optrich WAT)
+### 3. Lift (Optimized Wasm WAT → SegMem WAT)
 - Reverses the 1-to-1 mappings (`eqref` → `handle`, `ref.null eq` → `handle.null`, `ref.is_null` → `mem.is_null`, `ref.eq` → `mem.eq`, shim `call`s → `mem.*`/`call_ref`, data `global.get` → `mem.data`).
-- Strips `(result ...)` from `select`, removes `(elem declare ...)`, strips `"__optrich*"` shim imports, and re-attaches original `(type ...)` and `(data ...)` declarations.
+- Strips `(result ...)` from `select`, removes `(elem declare ...)`, strips `"__segmem*"` shim imports, and re-attaches original `(type ...)` and `(data ...)` declarations.
 - **Desugars Binaryen `tuple` pseudo-ops:** `wasm-opt -S` represents multi-value locals/expressions internally as `(local $t (tuple ...))`, `tuple.make`, and `tuple.extract`. The lifter expands tuple locals into scalar slots (`$t__t0`, `$t__t1`, ...) and desugars `tuple.extract` via zero-cost `(block (result T) ...)`.
 
 ---
@@ -59,7 +59,7 @@ Install Binaryen so `wasm-opt` is on `PATH` (e.g., `sudo apt-get install binarye
 # Emit unoptimized WAT (keeps LLVM SSA names and basic-block comments)
 ./build/llvm2wat input.ll --no-binaryen -o output.wat
 
-# Emit Binaryen-optimized Optrich .wasm binary with a custom opt level
+# Emit Binaryen-optimized SegMem .wasm binary with a custom opt level
 ./build/llvm2wat input.ll --binaryen-opt -Oz -o output.wasm
 
 # Combine with whole-graph minification or stateless symbol shortening
@@ -119,5 +119,5 @@ Verified across all **58 `.wat` files** in `examples/` (all 58 lower, optimize w
 
 Because `mem.*` and `handle.to_i32` are modeled as opaque imports, Binaryen conservatively avoids reordering or eliminating across them:
 - **No load CSE / dead-load elimination** across `mem.read_*` (safe by default, since `mem.read_*` can trap on OOB).
-- **No Optrich-specific same-handle `ptrtoint` folding** (e.g., collapsing 64-bit `(handle << 32) | off` pointer comparisons to `i32.lt_u` when both handles are known equal—best handled directly in `llvm2wat.cpp`).
+- **No SegMem-specific same-handle `ptrtoint` folding** (e.g., collapsing 64-bit `(handle << 32) | off` pointer comparisons to `i32.lt_u` when both handles are known equal—best handled directly in `llvm2wat.cpp`).
 - **Optional future native fixes in `llvm2wat.cpp`:** Avoiding redundant `$__t` temps in `umin`/`umax` and single-pointer `mem.read_ptr`/`mem.write_ptr` would also improve unoptimized WAT output when `--binaryen` is not used.

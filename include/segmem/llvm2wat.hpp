@@ -1,8 +1,8 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/compiler.hpp"
-#include "optrich/llvm_ir.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/compiler.hpp"
+#include "segmem/llvm_ir.hpp"
 
 #include <cstdint>
 #include <string>
@@ -10,12 +10,12 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct Llvm2WatOptions {
     // Optional name of the module currently being compiled (used to avoid self-imports).
     std::string moduleName;
-    // Maps external symbol name (without '@') -> Optrich import module name.
+    // Maps external symbol name (without '@') -> SegMem import module name.
     std::unordered_map<std::string, std::string> importMap;
     std::string defaultImportModule = "host";
     // Statelessly shorten all symbols longer than maxSymbolLen to "<leaf>~<hash>".
@@ -27,17 +27,17 @@ struct Llvm2WatOptions {
     std::string binaryenOptLevel = "-O3";
 };
 
-// Lowers a parsed LlvmModule to Optrich VM 03 WAT source text.
+// Lowers a parsed LlvmModule to SegMem VM 01 WAT source text.
 std::string compileLlvmToWat(const LlvmModule& mod, const Llvm2WatOptions& opts = {});
 
 // Convenience wrapper: parses textual LLVM IR and lowers it to WAT.
 std::string compileLlvmIrTextToWat(std::string_view irText, const Llvm2WatOptions& opts = {});
 
-// Lowers a parsed LlvmModule to Optrich Wasm binary format (.wasm with 0xF0 opcodes).
+// Lowers a parsed LlvmModule to SegMem Wasm binary format (.wasm with 0xF0 opcodes).
 std::vector<uint8_t> compileLlvmToWasm(const LlvmModule& mod, const Llvm2WatOptions& opts = {});
 std::vector<uint8_t> compileLlvmIrTextToWasm(std::string_view irText, const Llvm2WatOptions& opts = {});
 
-// Direct pipeline: lowers LLVM IR -> Optrich Wasm binary -> CompiledModule.
+// Direct pipeline: lowers LLVM IR -> SegMem Wasm binary -> CompiledModule.
 CompiledModule compileLlvmToModule(const LlvmModule& mod,
                                    const Llvm2WatOptions& opts = {},
                                    CompileOptions compileOpts = {});
@@ -57,4 +57,4 @@ void registerDirectoryLlvmExports(const std::string& dirPath,
                                   std::unordered_map<std::string, std::string>& importMap,
                                   std::string_view excludeStem = {});
 
-} // namespace optrich
+} // namespace segmem

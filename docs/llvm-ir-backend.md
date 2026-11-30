@@ -1,6 +1,6 @@
-# LLVM IR → Optrich WAT Backend (Phase 4 Design & Plan)
+# LLVM IR → SegMem WAT Backend (Phase 4 Design & Plan)
 
-This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`(handle, i32)` Optrich VM 03 WAT**.
+This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`(handle, i32)` SegMem VM 01 WAT**.
 
 * **Roadmap context:** [`docs/roadmap.md`](roadmap.md) (Phase 4)
 * **Multi-language strategy:** [`docs/multi-language-compilation.md`](multi-language-compilation.md) (Option 1 — active plan)
@@ -11,21 +11,21 @@ This document details the architecture, lowering rules, ABI invariants, and phas
 
 ## 1. The Core Idea: Why LLVM IR + Native `(handle, i32)`?
 
-Standard WebAssembly (`wasm32`) erases every pointer into a flat 32-bit offset inside a module-private linear memory. When we prototyped hosting each `wasm32` module's linear memory inside a single Optrich `handle` (the deprecated Option 2 transpiler, see [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), it hit a fundamental wall: **unmodified Rust `&[T]` / `&mut T` or C `T*` pointers could not point to another module's allocations** without wrapper types, handle tables, or copying.
+Standard WebAssembly (`wasm32`) erases every pointer into a flat 32-bit offset inside a module-private linear memory. When we prototyped hosting each `wasm32` module's linear memory inside a single SegMem `handle` (the deprecated Option 2 transpiler, see [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md)), it hit a fundamental wall: **unmodified Rust `&[T]` / `&mut T` or C `T*` pointers could not point to another module's allocations** without wrapper types, handle tables, or copying.
 
-**LLVM IR preserves pointer identity (`ptr`), allocations (`alloca`, `malloc`), and aggregate structure** before linear-memory lowering happens. By lowering LLVM IR directly to Optrich WAT:
+**LLVM IR preserves pointer identity (`ptr`), allocations (`alloca`, `malloc`), and aggregate structure** before linear-memory lowering happens. By lowering LLVM IR directly to SegMem WAT:
 
-1. **Per-allocation handles everywhere:** Every `malloc`, Rust `Box`/`Vec`, Zig `Allocator.alloc`, stack frame (`alloca`), and static global gets its own Optrich `handle`.
+1. **Per-allocation handles everywhere:** Every `malloc`, Rust `Box`/`Vec`, Zig `Allocator.alloc`, stack frame (`alloca`), and static global gets its own SegMem `handle`.
 2. **Transparent zero-copy cross-module sharing:** A Rust `&mut [i32]` is just `{ ptr, i64 }` → `(handle, i32, i64)`. Passing it to a C function `void scale(int32_t* p, size_t n)` requires **zero wrapper types, zero marshaling, and zero copying**.
 3. **Host-safe & intra-module bounds/UAF checks:** Every allocation is bounds-checked and use-after-free checked by `MemoryStore`, even *within* a single module.
 4. **One backend for many languages:** `clang`, `clang++`, `rustc`, `zig`, and `tinygo` all emit LLVM IR.
 
-### The Enabling Insight of `optrich-vm-03`
+### The Enabling Insight of `segmem-vm-01`
 
-Because `optrich-vm-03` dropped Split Blocks and side tags in favor of **4-byte forgeable `handle` IDs** (with host safety enforced by `MemoryStore`), a native `(handle, i32 offset)` pointer is **exactly 64 bits** (`4 + 4 = 8` bytes).
+Because `segmem-vm-01` dropped Split Blocks and side tags in favor of **4-byte forgeable `handle` IDs** (with host safety enforced by `MemoryStore`), a native `(handle, i32 offset)` pointer is **exactly 64 bits** (`4 + 4 = 8` bytes).
 
 That matches standard **64-bit LLVM targets (`p:64:64:64`, `sizeof(void*) == sizeof(usize) == 8`)**—which means:
-* Struct layouts, `sizeof`, `offsetof`, and pointer arrays computed by `clang`/`rustc`/`zig` for a 64-bit target match Optrich's 8-byte `(handle, i32)` representation **with zero layout rewriting**.
+* Struct layouts, `sizeof`, `offsetof`, and pointer arrays computed by `clang`/`rustc`/`zig` for a 64-bit target match SegMem's 8-byte `(handle, i32)` representation **with zero layout rewriting**.
 * `ptrtoint` / `inttoptr`, `uintptr_t`, Rust `NonNull<T>` / `Option<Box<T>>` niche optimizations, and low-bit pointer tagging all work cleanly via 64-bit packing.
 
 ---
@@ -38,13 +38,13 @@ Frontends must emit LLVM IR targeting a **64-bit little-endian data layout** (`e
 | :--- | :--- | :--- |
 | **C** | `clang --target=wasm64-unknown-unknown -O1 -S -emit-llvm foo.c -o foo.ll` | Clean 64-bit little-endian IR; avoids x86_64 SysV struct-register coercion hacks. |
 | **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -fno-rtti -O1 -S -emit-llvm foo.cpp -o foo.ll` | Disables `invoke`/`landingpad` unwind tables. |
-| **Rust** | `rustc +nightly --target wasm64-unknown-unknown --sysroot ~/.local/share/optrich-wasm64-sysroot --crate-type=lib -O --emit=llvm-ir foo.rs` | `#![no_std]` + `extern crate alloc` (no per-module `GlobalAlloc`); `wasm64-unknown-unknown` is Tier 3 so it uses nightly + `rust-src` (`-Z build-std=core,alloc`), enabling `#[link(wasm_import_module = "...")]`. See `scripts/regen_ll.sh` (`make regen-ll`), which falls back to host 64-bit `rustc` if the sysroot is absent. |
+| **Rust** | `rustc +nightly --target wasm64-unknown-unknown --sysroot ~/.local/share/segmem-wasm64-sysroot --crate-type=lib -O --emit=llvm-ir foo.rs` | `#![no_std]` + `extern crate alloc` (no per-module `GlobalAlloc`); `wasm64-unknown-unknown` is Tier 3 so it uses nightly + `rust-src` (`-Z build-std=core,alloc`), enabling `#[link(wasm_import_module = "...")]`. See `scripts/regen_ll.sh` (`make regen-ll`), which falls back to host 64-bit `rustc` if the sysroot is absent. |
 | **Zig** | `zig build-obj -target wasm64-freestanding -O ReleaseSmall -femit-llvm-ir foo.zig` | Explicit `std.mem.Allocator` maps directly to `mem.alloc`/`mem.free`. |
 | **TinyGo** | `tinygo build -gc=leaking -scheduler=none -o foo.ll ...` | Uses LLVM backend; requires 64-bit target spec or `wasm64` target. |
 
 > [!NOTE]
 > **Why `wasm64-unknown-unknown` as the default frontend target?**
-> 1. **64-bit pointers (`p:64:64`) & little-endian (`e`)** matching Optrich's 8-byte `(handle, i32)` layout.
+> 1. **64-bit pointers (`p:64:64`) & little-endian (`e`)** matching SegMem's 8-byte `(handle, i32)` layout.
 > 2. **Clean calling convention:** Unlike `x86_64` SysV ABI (which packs small structs into coerced `{ i64, i64 }` or `<2 x float>` registers), `wasm64` keeps scalar/pointer parameters clean and avoids OS-specific or inline-asm assumptions.
 > 3. The backend itself should accept any 64-bit little-endian LLVM IR module (`p:64:...`) and reject 32-bit pointer modules (`p:32:...`) with a clear diagnostic.
 
@@ -98,7 +98,7 @@ Rather than attempting fragile whole-program pointer-type reconstruction, we enc
 
 ## 4. Required VM Additions
 
-Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opcode groups** (~100–150 LOC across `bytecode.hpp`, `wat_parser.cpp`, `compiler.cpp`, `vm.cpp`):
+Before implementing the backend, `segmem-vm-01` needs **3 small, host-safe opcode groups** (~100–150 LOC across `bytecode.hpp`, `wat_parser.cpp`, `compiler.cpp`, `vm.cpp`):
 
 1. **Zero-cost handle/integer bit-casts (for `ptrtoint` / `inttoptr`):**
    * `handle.to_i32 (h: handle) -> i32`
@@ -121,7 +121,7 @@ Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opco
 
 ### 5.1 Types
 
-| LLVM Type | Optrich VM Lowering | Notes |
+| LLVM Type | SegMem VM Lowering | Notes |
 | :--- | :--- | :--- |
 | `void` | `()` | Empty result list. |
 | `i1` | `i32` (`0` or `1`) | Mask `& 1` on truncation; `sext i1 -> i32` is `0 - v`. |
@@ -133,7 +133,7 @@ Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opco
 
 ### 5.2 Instructions & Memory Operations
 
-| LLVM IR Construct | Optrich WAT Lowering |
+| LLVM IR Construct | SegMem WAT Lowering |
 | :--- | :--- |
 | `alloca T` (static, entry block) | Packed into a single per-function frame block: `(local.set $frame (mem.alloc <size>))` on entry, `(mem.free $frame)` before every `ret`. `alloca` evaluates to `($frame, <offset>)`. |
 | `alloca T, i64 %n` (dynamic) | Individual `(mem.alloc (i32.mul (i32.wrap_i64 %n) <sizeof(T)>))` tracked in a frame cleanup list freed on `ret`. |
@@ -155,7 +155,7 @@ Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opco
   Emit `(data $g "...")`. Taking `@g` evaluates to `((mem.data $g), 0)`.
 * **Relocated globals** (globals whose initializers contain pointers to other globals or functions—e.g. `static const char* names[]`, C++ vtables, Rust `&dyn Trait` vtables, `&'static [&'static str]`):
   1. Emit `(data $g ...)` with zeroed 8-byte placeholders at each pointer field offset.
-  2. Synthesize a module init function `(func $__optrich_init ...)` wired to `(start $__optrich_init)`.
+  2. Synthesize a module init function `(func $__segmem_init ...)` wired to `(start $__segmem_init)`.
   3. For each static relocation `(global $g, byte_offset K, target)`:
      * Data target `@other + addend`:
        ```wat
@@ -168,11 +168,11 @@ Before implementing the backend, `optrich-vm-03` needs **3 small, host-safe opco
        (mem.write_handle (mem.data $g) (i32.const (+ K 4)) (handle.null))
        ```
 
-Because `Runtime::instantiate` runs `(start $__optrich_init)` automatically, vtables and static pointer tables are ready before any exported function is called.
+Because `Runtime::instantiate` runs `(start $__segmem_init)` automatically, vtables and static pointer tables are ready before any exported function is called.
 
-### 5.4 Control Flow: SSA & CFG → Structured Optrich WAT
+### 5.4 Control Flow: SSA & CFG → Structured SegMem WAT
 
-LLVM IR functions are arbitrary Control Flow Graphs (basic blocks, `br`, `switch`, `phi`), while Optrich WAT requires structured control flow (`block`, `loop`, `if`, `br`, `br_if`, `br_table`).
+LLVM IR functions are arbitrary Control Flow Graphs (basic blocks, `br`, `switch`, `phi`), while SegMem WAT requires structured control flow (`block`, `loop`, `if`, `br`, `br_if`, `br_table`).
 
 1. **Out-of-SSA (PHI elimination):**
    For each `phi` node, allocate a VM local (or pair of locals for `ptr`). Along each incoming edge `pred -> succ`, emit parallel copies into the `phi` locals before branching (breaking cyclic swaps like `a, b = b, a` with a temporary local).
@@ -184,7 +184,7 @@ LLVM IR functions are arbitrary Control Flow Graphs (basic blocks, `br`, `switch
 
 ### 5.5 Intrinsics & Standard Allocators
 
-| LLVM Intrinsic / Runtime Call | Optrich WAT Lowering |
+| LLVM Intrinsic / Runtime Call | SegMem WAT Lowering |
 | :--- | :--- |
 | `llvm.memcpy.*` / `llvm.memmove.*` | `(mem.copy dst_h dst_off src_h src_off (i32.wrap_i64 len))` |
 | `llvm.memset.*` | `(mem.fill dst_h dst_off val (i32.wrap_i64 len))` |
@@ -230,13 +230,13 @@ extern "C" {
 
 #[no_mangle]
 pub extern "C" fn run() -> i32 {
-    let mut v = vec![10, 20, 30]; // allocated via OptrichAlloc -> mem.alloc
+    let mut v = vec![10, 20, 30]; // allocated via SegMemAlloc -> mem.alloc
     unsafe { scale_slice(v.as_mut_ptr(), v.len(), 3); }
     v[0] + v[1] + v[2] // returns 180
 }
 ```
 
-### 3. Lowered Optrich WAT (C Module & Rust Module)
+### 3. Lowered SegMem WAT (C Module & Rust Module)
 ```wat
 ;; scale.wat (lowered from scale.ll)
 (module
@@ -287,7 +287,7 @@ pub extern "C" fn run() -> i32 {
 )
 ```
 
-Notice that both `scale_slice` and `run` have matching Optrich ABI signatures `(param handle i32 i64 i32)` **automatically**—no IDL, no bindgen, no handle-table shim, and no buffer copying.
+Notice that both `scale_slice` and `run` have matching SegMem ABI signatures `(param handle i32 i64 i32)` **automatically**—no IDL, no bindgen, no handle-table shim, and no buffer copying.
 
 ---
 
@@ -301,7 +301,7 @@ Notice that both `scale_slice` and `run` have matching Optrich ABI signatures `(
                │
                ▼
    ┌───────────────────────────┐
-   │   optrich-llvm / llvm2wat │
+   │   segmem-llvm / llvm2wat │
    │  1. IR Reader & DataLayout│
    │  2. Pass: PHI Elimination │
    │  3. Pass: Frame Layout    │
@@ -310,10 +310,10 @@ Notice that both `scale_slice` and `run` have matching Optrich ABI signatures `(
    └───────────┬───────────────┘
                │
                ▼
-       Optrich WAT (.wat)  ──►  optrich CLI / Runtime::instantiateWat
+       SegMem WAT (.wat)  ──►  segmem CLI / Runtime::instantiateWat
 ```
 
-**Emitting Optrich `.wat` first** gives human-readable output for debugging, diffing, and golden-file tests (`foo.ll` → `foo.wat` → `optrich` execution → `.expected.txt`). Direct `CompiledModule` emission can be added later as an optimization.
+**Emitting SegMem `.wat` first** gives human-readable output for debugging, diffing, and golden-file tests (`foo.ll` → `foo.wat` → `segmem` execution → `.expected.txt`). Direct `CompiledModule` emission can be added later as an optimization.
 
 ### Choosing the LLVM IR Front-End Parser
 
@@ -324,13 +324,13 @@ There are two viable implementation strategies for Step 1 (IR Reader):
 | **Option A: LLVM C API (`llvm-c/Core.h`, `IRReader.h`, `Target.h`)** *(Recommended)* | Official parser for both `.ll` and `.bc`; exact `LLVMOffsetOfElement` / `LLVMABISizeOfType` from `DataLayout`; immune to `.ll` syntax/attribute churn; can optionally invoke `mem2reg`/`sroa` passes. | Requires `llvm-dev` headers/libs installed on the build machine (e.g., `libllvm19` + `llvm-19-dev`). |
 | **Option B: Self-Contained `.ll` Text Parser in C++** | Zero external LLVM library dependency; keeps `Makefile` build purely C++20. | Must track LLVM `.ll` grammar, constant expressions, attributes, metadata, and re-implement `DataLayout` struct/alignment calculations. |
 
-**Decision (Implemented):** We went with **Option B (Self-Contained C++20 `.ll` Parser + 64-bit `DataLayout`)** in `src/llvm_parser.cpp` and `src/llvm2wat.cpp`. Because modern `rustc` (`1.100.0`) emits LLVM 23 IR while host distros often ship older `libllvm19`, a self-contained C++20 parser avoids LLVM version-skew breakage, keeps the entire `optrich-vm-03` build 100% dependency-free, and cleanly ignores unknown optimizer metadata/attributes.
+**Decision (Implemented):** We went with **Option B (Self-Contained C++20 `.ll` Parser + 64-bit `DataLayout`)** in `src/llvm_parser.cpp` and `src/llvm2wat.cpp`. Because modern `rustc` (`1.100.0`) emits LLVM 23 IR while host distros often ship older `libllvm19`, a self-contained C++20 parser avoids LLVM version-skew breakage, keeps the entire `segmem-vm-01` build 100% dependency-free, and cleanly ignores unknown optimizer metadata/attributes.
 
 ---
 
 ## 8. Pre-Implementation Design & Golden-Test Workflow (Real Rust LLVM IR → `.guessed.wat`)
 
-Before implementing the automated `llvm2wat` compiler, we validate every lowering rule **lowering-first** using real `rustc --emit=llvm-ir` output and runnable golden tests on `optrich-vm-03` (following the same iterative workflow used in [`optrich-vm-02/docs/optic-design-workflow.md`](https://github.com/phucvin/optrich-vm-02/blob/main/docs/optic-design-workflow.md)).
+Before implementing the automated `llvm2wat` compiler, we validate every lowering rule **lowering-first** using real `rustc --emit=llvm-ir` output and runnable golden tests on `segmem-vm-01` (following the same iterative workflow used in [`optrich-vm-02/docs/optic-design-workflow.md`](https://github.com/phucvin/optrich-vm-02/blob/main/docs/optic-design-workflow.md)).
 
 ### 8.1 Iterative Loop & Idiomatic Rust Convention
 
@@ -340,8 +340,8 @@ Before implementing the automated `llvm2wat` compiler, we validate every lowerin
    * **Panic/OOM helpers under `-C panic=abort`:** `core::panicking::*` and `alloc::raw_vec::handle_error` lower directly to `unreachable` (deterministic VM trap).
    * Restrict `unsafe` to thin `host::trace_*` wrappers or intentionally low-level examples (e.g., `04` `ptrtoint` bit-tagging, `15` trap guards).
 2. **Generate real 64-bit LLVM IR (`.ll`):** Run `rustc --emit=llvm-ir` targeting a 64-bit little-endian layout (`wasm64-unknown-unknown` when available, or the host 64-bit target such as `aarch64-unknown-linux-gnu` with `-C opt-level=2 -C panic=abort -C overflow-checks=off`—both use 64-bit little-endian `p:64:64:64` pointers). Check the `.ll` into the example directory so every lowering decision is grounded in real compiler output.
-3. **Hand-lower to `.guessed.wat`:** Translate the real `.ll` into the exact Optrich WAT that `llvm2wat` *should* emit according to §3–§5 (using the exact mangled Rust symbols, `sret` structs, native `&[T]` → `(handle, i32, i64)` slices, and inlined `Drop` glue).
-4. **Run & verify against `.expected.txt`:** Execute the `.guessed.wat` (single-module or linked multi-module via `Runtime` + `Linker`) on `optrich-vm-03` and verify **step-level trace output + final return value** against `.expected.txt`.
+3. **Hand-lower to `.guessed.wat`:** Translate the real `.ll` into the exact SegMem WAT that `llvm2wat` *should* emit according to §3–§5 (using the exact mangled Rust symbols, `sret` structs, native `&[T]` → `(handle, i32, i64)` slices, and inlined `Drop` glue).
+4. **Run & verify against `.expected.txt`:** Execute the `.guessed.wat` (single-module or linked multi-module via `Runtime` + `Linker`) on `segmem-vm-01` and verify **step-level trace output + final return value** against `.expected.txt`.
 5. **Refine spec & VM primitives:** Whenever real `.ll` exposes an unexpected LLVM construct, intrinsic, or ABI subtlety, update §3–§5 (or add a small VM primitive in Milestone 4.1) before writing `llvm2wat`.
 6. **Build `llvm2wat` against the exact same golden suite:** Once all 15 examples pass as `.guessed.wat`, implement `llvm2wat` so its generated `.wat` passes the exact same `.ll` → `.expected.txt` golden suite.
 
@@ -351,7 +351,7 @@ Before implementing the automated `llvm2wat` compiler, we validate every lowerin
 examples/llvm_rust/
   01_scalars_cfg_and_phi.rs
   01_scalars_cfg_and_phi.ll             # Real rustc --emit=llvm-ir output
-  01_scalars_cfg_and_phi.guessed.wat    # Hand-lowered Optrich WAT per §3–§5
+  01_scalars_cfg_and_phi.guessed.wat    # Hand-lowered SegMem WAT per §3–§5
   01_scalars_cfg_and_phi.expected.txt   # Step-level trace + final return value
   ...
   07_disjoint_set_library/              # Multi-module example directory
@@ -375,7 +375,7 @@ To verify intermediate steps, zero-copy handle identity, and memory cleanup (not
 
 Multi-module directories do **not** require a `modules.txt` manifest—dependencies are inferred directly from the modules themselves:
 
-* **Runtime import-graph auto-loading (`Runtime::instantiateWithResolver` / `Runtime::instantiateGraph`):** Every `.wat` and `.wasm` module already declares its dependencies in `(import "<mod>" "<field>" ...)`. `optrich <dir>/main.{wat,wasm,ll}` automatically searches the entrypoint's directory (and any `-L <dir>` paths), recursively resolves imported modules by stem (`<mod>.wasm` / `<mod>.wat` / `<mod>.ll`), detects cycles, and instantiates them in topological post-order. Explicit `--link <name>=<file>` overrides remain supported.
+* **Runtime import-graph auto-loading (`Runtime::instantiateWithResolver` / `Runtime::instantiateGraph`):** Every `.wat` and `.wasm` module already declares its dependencies in `(import "<mod>" "<field>" ...)`. `segmem <dir>/main.{wat,wasm,ll}` automatically searches the entrypoint's directory (and any `-L <dir>` paths), recursively resolves imported modules by stem (`<mod>.wasm` / `<mod>.wat` / `<mod>.ll`), detects cycles, and instantiates them in topological post-order. Explicit `--link <name>=<file>` overrides remain supported.
 * **Two-pass LLVM IR export indexing (`registerDirectoryLlvmExports` / `llvm2wat -L <dir>`):** For idiomatic Rust crates (`examples/llvm_rust/07`–`14`) whose cross-crate calls don't carry `wasm-import-module` attributes, Pass 1 scans sibling `*.ll` files in any order to populate `importMap` (`symbol -> module_stem`), and Pass 2 lowers each `.ll` with exact `(import "<mod>" "<sym>" ...)` declarations. Multi-language LLVM IR (`examples/llvm_multilang/`) uses explicit `#[link(wasm_import_module = "...")]` / `__attribute__((import_module("...")))` attributes directly.
 * **Rust `rlib` build order (`scripts/regen_ll.sh`):** Topologically sorts sibling `*.rs` crates via their `extern crate <dep>;` declarations using `tsort` before invoking `rustc --emit=link,llvm-ir`.
 
@@ -387,9 +387,9 @@ Multi-module directories do **not** require a `modules.txt` manifest—dependenc
 | :-: | :--- | :--- | :--- |
 | **01** | `01_scalars_cfg_and_phi` | 1 (`main`) | `i8`/`i16`/`i32`/`i64`/`f32`/`f64`/`bool`, loops, `match` (`switch`), recursion, `phi` nodes, overflow-checked math, saturating `as i32` (`trunc_sat`). |
 | **02** | `02_stack_alloca_and_structs` | 1 (`main`) | Stack structs (`Point`, `Rect`), nested aggregates, `[i32; 8]`, `&mut s.field`, per-function `alloca` frame block (`mem.alloc`/`mem.free`), `getelementptr`. |
-| **03** | `03_heap_vec_and_box` | 1 (`main`) | `no_std` + `alloc` with `OptrichAlloc`, `Box<Node>` linked list, `Vec<i32>` growth via `mem.realloc`, `llvm.memcpy`, `Drop` verified with `trace_mem_stats`. |
+| **03** | `03_heap_vec_and_box` | 1 (`main`) | `no_std` + `alloc` with `SegMemAlloc`, `Box<Node>` linked list, `Vec<i32>` growth via `mem.realloc`, `llvm.memcpy`, `Drop` verified with `trace_mem_stats`. |
 | **04** | `04_enums_niches_and_ptrtoint` | 1 (`main`) | `Option<Box<T>>`, `Option<&T>`, `Result<T, E>`, `NonNull<T>`, low-bit pointer tagging (`ptr as usize \| 1`), `handle.to_i32`/`handle.from_i32`, `ptrtoint`/`inttoptr`, pointer `icmp`. |
-| **05** | `05_static_globals_and_slices` | 1 (`main`) | `static` lookup tables, `&'static str`, `&'static [&'static str]` relocated pointer tables (`(data ...)` + `(start $__optrich_init)`), flattened `{ ptr, i64 }` slices. |
+| **05** | `05_static_globals_and_slices` | 1 (`main`) | `static` lookup tables, `&'static str`, `&'static [&'static str]` relocated pointer tables (`(data ...)` + `(start $__segmem_init)`), flattened `{ ptr, i64 }` slices. |
 | **06** | `06_fn_pointers_and_dyn_trait` | 1 (`main`) | `fn(i32) -> i32`, `Option<fn(...)>` niche, function-pointer tables, `&dyn Trait` vtables, opaque `ptr` `(handle.null, funcref_id)` + `funcref.to_i32`/`from_i32` + `call_ref`. |
 
 #### Part B — Multi-Module Runtime Composition via Shared Memory (07–14)
@@ -425,24 +425,24 @@ Multi-module directories do **not** require a `modules.txt` manifest—dependenc
   1. `llvm.fptosi.sat.i32.f64` / `llvm.fptoui.sat.i32.f64` map 1:1 to `i32.trunc_sat_f64_{s,u}` (`01_scalars_cfg_and_phi.ll`).
   2. `Option<Box<Node>>` and `Option<&Cell>` compile to nullable opaque `ptr`s (`icmp eq ptr %0, null`) with recursive `drop_glue` (`03_heap_vec_and_box.ll`, `04_enums_niches_and_ptrtoint.ll`).
   3. Rust's `Result<i32, i32>` and `extern "C"` slice coercions (`[2 x i64]` with `ptrtoint`/`inttoptr` constant GEPs in `05_static_globals_and_slices.ll`) work seamlessly with 64-bit `(handle << 32) | off` packing.
-  4. Rust `&dyn Trait` vtables emit `<{ [24 x i8], ptr }>` with the first trait method at byte offset `+24` (`06_fn_pointers_and_dyn_trait.ll`, `12_cross_module_dyn_trait_plugins/*.ll`), lowered cleanly via `(data ...)` + `(start $__optrich_init)` relocation patching and cross-module `call_ref`.
+  4. Rust `&dyn Trait` vtables emit `<{ [24 x i8], ptr }>` with the first trait method at byte offset `+24` (`06_fn_pointers_and_dyn_trait.ll`, `12_cross_module_dyn_trait_plugins/*.ll`), lowered cleanly via `(data ...)` + `(start $__segmem_init)` relocation patching and cross-module `call_ref`.
   5. Multi-module shared-memory patterns (`07`–`14`)—including the **Disjoint Set library (`07`)**, zero-copy slice pipelines (`08`), zero-copy KV sub-slices (`09`), shared ring buffer (`10`), cross-module `call_ref` comparator (`11`), `&dyn Trait` plugins (`12`), shared bump-arena AST (`13`), and CSR graph BFS ownership transfer (`14`)—compose with zero copying and zero leaked blocks.
 
 ### Milestone 4.3 — `llvm2wat` Skeleton, Scalars & Control Flow *(Complete)*
-* Implemented self-contained C++20 `.ll` lexer/parser (`include/optrich/llvm_ir.hpp`, `src/llvm_parser.cpp`), `llvm2wat` compiler (`src/llvm2wat.cpp`), and standalone CLI (`build/llvm2wat`, `src/llvm2wat_main.cpp`).
+* Implemented self-contained C++20 `.ll` lexer/parser (`include/segmem/llvm_ir.hpp`, `src/llvm_parser.cpp`), `llvm2wat` compiler (`src/llvm2wat.cpp`), and standalone CLI (`build/llvm2wat`, `src/llvm2wat_main.cpp`).
 * Implemented type lowering (`i1`/`i8`/`i16`/`i32`/`i64`/`f32`/`f64`, flattened aggregates), arithmetic/comparison/conversion instructions, direct function calls, PHI elimination (parallel edge copies with cycle-breaking temps), and Stage A CFG dispatcher (`loop` + `br_table`).
 * Verified against `01_scalars_cfg_and_phi.ll` → `.expected.txt`.
 
 ### Milestone 4.4 — Native `(handle, i32)` Memory, Structs & Globals *(Complete)*
 * Implemented 64-bit little-endian `DataLayout` size/alignment/field-offset computation, static entry-block `alloca` frame packing (`mem.alloc` on entry, `mem.free` before every `ret`), and dynamic `alloca` fallback.
 * Implemented `getelementptr` (constant & dynamic indices), typed `load`/`store` (including 8-byte little-endian `[off, handle]` pointers and flattened aggregates), `ptrtoint`/`inttoptr`, and pointer `icmp`.
-* Implemented dead-global elimination, deterministic `(data ...)` emission, and `(start $__optrich_init)` relocation patching for pointer-bearing globals/vtables.
+* Implemented dead-global elimination, deterministic `(data ...)` emission, and `(start $__segmem_init)` relocation patching for pointer-bearing globals/vtables.
 * Lowered `llvm.memcpy`/`memmove`/`memset`, Rust allocator shims (`___rust_alloc`/`_zeroed`/`_realloc`/`_dealloc`) + C `malloc`/`calloc`/`realloc`/`free`/`memcmp`, panic/OOM helpers (`unreachable`), and `host::trace_*` wrappers.
 * Verified against `02`–`05` `.ll` → `.expected.txt` (with 0 leaked blocks).
 
 ### Milestone 4.5 — Indirect Calls, Vtables & Full 15-Example Rust Suite *(Complete)*
 * Lowered function pointer values to `(handle.null, funcref.to_i32 (ref.func $fn))` and indirect `call`s to `funcref.from_i32` + `call_ref` with deduplicated `(type ...)` signatures.
-* Mapped LLVM external declarations (`declare`) to Optrich `(import "<mod>" "<name>" ...)` (with automatic cross-module export→import resolution via `--link-ll` / `registerModuleExports`) and external `define`s to `(export ...)`.
+* Mapped LLVM external declarations (`declare`) to SegMem `(import "<mod>" "<name>" ...)` (with automatic cross-module export→import resolution via `--link-ll` / `registerModuleExports`) and external `define`s to `(export ...)`.
 * Added `tests/test_llvm2wat.cpp` (`make test-llvm2wat`), compiling all **15 Rust `.ll` examples** (single-module `01`–`06`, multi-module `07`–`14`, and all 4 negative traps in `15`) directly through `llvm2wat` and verifying parity with every `.expected.txt`.
 
 ### Milestone 4.6 — Additional Frontends (C, C++) & Cross-Language Interop *(Complete — C/C++/Rust)*
@@ -458,7 +458,7 @@ Multi-module directories do **not** require a `modules.txt` manifest—dependenc
 ### Milestone 4.7 — Optimization, Arena & Wasm Binary Pipeline *(Complete — Core)*
 * Upgraded CFG structurization to **Stackifier** with loop-aware RPO (0 dispatch loops across the suite), plus constant folding, temp/copy elimination, and single-use inlining.
 * Added VM peephole superinstructions, `MemoryStore` small-block pool, and **LIFO stack-frame arena** (`mem.frame_alloc` / `mem.frame_free`, preserving full bounds/UAF/double-free safety).
-* Added **Optrich Wasm Binary Format (`.wasm`)** (`include/optrich/wasm_binary.hpp`, `src/wasm_binary.cpp`) using standard `\0asm` sections + `0x6E` (`handle`) valtype + `0xF0 <subop>` Optrich opcodes, `compileLlvmToWasm` / `compileLlvmToModule`, `llvm2wat --emit-wasm`, and automatic `.wat`/`.wasm`/`.ll` loading in `optrich`.
+* Added **SegMem Wasm Binary Format (`.wasm`)** (`include/segmem/wasm_binary.hpp`, `src/wasm_binary.cpp`) using standard `\0asm` sections + `0x6E` (`handle`) valtype + `0xF0 <subop>` SegMem opcodes, `compileLlvmToWasm` / `compileLlvmToModule`, `llvm2wat --emit-wasm`, and automatic `.wat`/`.wasm`/`.ll` loading in `segmem`.
 * Added `benchmarks/bench_llvm2wat.cpp` (`make bench-llvm2wat`) comparing compiled output against hand-lowered `.guessed.wat` baselines.
 * *(Deferred items — `i128` full ops, SIMD scalarization, ASan/fuzzing, baseline JIT — tracked in [`docs/todo.md`](todo.md).)*
 

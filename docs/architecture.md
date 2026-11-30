@@ -1,6 +1,6 @@
 # Architecture & Memory Model
 
-`optrich-vm-03` strips the handle-based VM model down to its simplest, fastest form that still guarantees **100% host memory safety** and enables **normal C** + **zero-copy multi-module runtime composition**.
+`segmem-vm-01` strips the handle-based VM model down to its simplest, fastest form that still guarantees **100% host memory safety** and enables **normal C** + **zero-copy multi-module runtime composition**.
 
 ---
 
@@ -8,9 +8,9 @@
 
 In `optrich-vm-02`, tracing GC drove the **Split Blocks (`bytes` vs. `refs`)** model, which prevented normal C (`malloc(n)`, `sizeof`, `memcpy`, `void*`, unions) from compiling natively to the VM.
 
-For `optrich-vm-03`, our threat model is **host sandboxing + trusted/cooperative guest modules** (guest-to-guest adversarial isolation is *not* a requirement):
+For `segmem-vm-01`, our threat model is **host sandboxing + trusted/cooperative guest modules** (guest-to-guest adversarial isolation is *not* a requirement):
 
-| Feature from `optrich-vm-02` | Status in `optrich-vm-03` | Why |
+| Feature from `optrich-vm-02` | Status in `segmem-vm-01` | Why |
 | :--- | :--- | :--- |
 | Tracing GC & root scanning | **Removed** | Replaced by manual `mem.alloc` / `mem.free` / `mem.realloc` (matching C). Eliminates pauses and runtime `ValType` tags on the stack. |
 | Split Blocks (`bytes` vs. `refs`) | **Removed** | Replaced by flat `uint8_t` byte buffers so C structs, `memcpy`, `void*`, and unions work naturally. |

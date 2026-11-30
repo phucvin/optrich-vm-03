@@ -1,10 +1,10 @@
-#include "optrich/sexpr.hpp"
-#include "optrich/types.hpp"
+#include "segmem/sexpr.hpp"
+#include "segmem/types.hpp"
 
 #include <cctype>
 #include <string>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -237,4 +237,4 @@ std::vector<SExpr> parseSExprs(std::string_view src) {
     return lex.parseAll();
 }
 
-} // namespace optrich
+} // namespace segmem

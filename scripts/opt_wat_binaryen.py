@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Binaryen optimization bridge for Optrich VM 03 WAT files.
+Binaryen optimization bridge for SegMem VM 01 WAT files.
 
 Pipeline:
-  1. Lower Optrich WAT -> standard Wasm (+GC / multivalue / reference-types) WAT:
+  1. Lower SegMem WAT -> standard Wasm (+GC / multivalue / reference-types) WAT:
        - handle         -> eqref
        - handle.null    -> (ref.null eq)
        - mem.is_null    -> ref.is_null
        - mem.eq         -> ref.eq
        - (mem.data $g)  -> (global.get $__data_g) on an immutable imported global
-       - mem.* / handle.* / funcref.* / call_ref -> typed shim imports in "__optrich*"
+       - mem.* / handle.* / funcref.* / call_ref -> typed shim imports in "__segmem*"
        - (ref.func $f)  -> recorded in (elem declare func ...)
   2. Optimize with stock `wasm-opt` (default: -O3).
-  3. Lift optimized WAT back -> Optrich WAT (including desugaring Binaryen's
+  3. Lift optimized WAT back -> SegMem WAT (including desugaring Binaryen's
      internal `tuple` locals / `tuple.make` / `tuple.extract` pseudo-ops).
 
 Usage:
@@ -179,9 +179,9 @@ def format_sexpr(node: Node, indent: int = 0) -> str:
     return "(" + " ".join(format_sexpr(c, indent) for c in node) + ")"
 
 
-# ---- Optrich Shim Definitions ----
+# ---- SegMem Shim Definitions ----
 
-OPTRICH_OP_SIGS: Dict[str, Tuple[List[str], List[str]]] = {
+SEGMEM_OP_SIGS: Dict[str, Tuple[List[str], List[str]]] = {
     "mem.alloc":        (["i32"], ["eqref"]),
     "mem.free":         (["eqref"], []),
     "mem.frame_alloc":  (["i32"], ["eqref"]),
@@ -331,7 +331,7 @@ def lower_expr(node: Node, local_types: Dict[str, str], ctx: LowerContext) -> No
         ctx.used_call_ref_sigs.add(sig_name)
         args = [lower_expr(c, local_types, ctx) for c in node[2:]]
         return ["call", f"$__op_call_ref_{sig_name.lstrip('$')}"] + args
-    if op in OPTRICH_OP_SIGS:
+    if op in SEGMEM_OP_SIGS:
         ctx.used_shims.add(op)
         args = [lower_expr(c, local_types, ctx) for c in node[1:]]
         return ["call", shim_func_name(op)] + args
@@ -462,22 +462,22 @@ def lower_module(mod: List[Node]) -> Tuple[List[Node], LowerContext]:
     shim_imports: List[Node] = []
     for dname in ctx.data_names:
         gname = f"$__data_{dname.lstrip('$')}"
-        shim_imports.append(["import", StrLit('"__optrich_data"'), StrLit(f'"{dname}"'), ["global", gname, "eqref"]])
+        shim_imports.append(["import", StrLit('"__segmem_data"'), StrLit(f'"{dname}"'), ["global", gname, "eqref"]])
     for op in sorted(ctx.used_shims):
-        params, results = OPTRICH_OP_SIGS[op]
+        params, results = SEGMEM_OP_SIGS[op]
         fdesc: List[Node] = ["func", shim_func_name(op)]
         if params:
             fdesc.append(["param"] + params)
         if results:
             fdesc.append(["result"] + results)
-        shim_imports.append(["import", StrLit('"__optrich"'), StrLit(f'"{op}"'), fdesc])
+        shim_imports.append(["import", StrLit('"__segmem"'), StrLit(f'"{op}"'), fdesc])
     for sig_name in sorted(ctx.used_call_ref_sigs):
         params, results = ctx.type_sigs[sig_name]
         fdesc = ["func", f"$__op_call_ref_{sig_name.lstrip('$')}"]
         fdesc.append(["param"] + params + ["funcref"])
         if results:
             fdesc.append(["result"] + results)
-        shim_imports.append(["import", StrLit('"__optrich_call_ref"'), StrLit(f'"{sig_name}"'), fdesc])
+        shim_imports.append(["import", StrLit('"__segmem_call_ref"'), StrLit(f'"{sig_name}"'), fdesc])
 
     elem_decls: List[Node] = []
     if ctx.used_ref_funcs:
@@ -487,7 +487,7 @@ def lower_module(mod: List[Node]) -> Tuple[List[Node], LowerContext]:
     return out_mod, ctx
 
 
-# ---- Lifter: Standard Wasm WAT (from wasm-opt) -> Optrich WAT ----
+# ---- Lifter: Standard Wasm WAT (from wasm-opt) -> SegMem WAT ----
 
 @dataclass
 class LiftFuncCtx:
@@ -742,13 +742,13 @@ def lift_module(opt_mod: List[Node], ctx: LowerContext) -> List[Node]:
             mod_name = item[1].raw.strip('"') if isinstance(item[1], StrLit) else str(item[1])
             field_name = item[2].raw.strip('"') if isinstance(item[2], StrLit) else str(item[2])
             desc = item[3]
-            if mod_name == "__optrich_data":
+            if mod_name == "__segmem_data":
                 data_global_map[str(desc[1])] = field_name
                 continue
-            if mod_name == "__optrich":
+            if mod_name == "__segmem":
                 shim_map[str(desc[1])] = field_name
                 continue
-            if mod_name == "__optrich_call_ref":
+            if mod_name == "__segmem_call_ref":
                 call_ref_map[str(desc[1])] = field_name
                 continue
             kept_items.append(lift_expr(item, data_global_map, call_ref_map, shim_map, empty_fctx))
@@ -855,7 +855,7 @@ def optimize_wat_text(src: str, passes: List[str], wasm_opt_bin: str = "wasm-opt
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Optimize Optrich WAT via Binaryen wasm-opt")
+    ap = argparse.ArgumentParser(description="Optimize SegMem WAT via Binaryen wasm-opt")
     ap.add_argument("files", nargs="+", help="<input.wat|-> <output.wat|->, or <file.wat>... with --in-place")
     ap.add_argument("--in-place", "-i", action="store_true", help="Optimize file(s) in place")
     ap.add_argument("--opt-level", default="-O3", help="wasm-opt optimization flag (default: -O3)")

@@ -2,7 +2,7 @@
 ;; Showcases: (data $name "..."), ptr.data, zero-copy (ptr, len)
 ;;            CSV tokenizer with zero heap allocations, and ptr.cmp.
 ;;
-;; Run: ./build/optrich examples/04_data_segments_and_slices.wat main
+;; Run: ./build/segmem examples/04_data_segments_and_slices.wat main
 (module
   (import "host" "print_str" (func $print_str (param ptr i32)))
 

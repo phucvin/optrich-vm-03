@@ -1,4 +1,4 @@
-#include "optrich/wasm_binary.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 using namespace wasm_bin;
 
@@ -409,7 +409,7 @@ static const FcTruncSatEntry kFcTruncSatTable[] = {
 };
 
 // ============================================================================
-// WAT -> Optrich Wasm Binary Encoder
+// WAT -> SegMem Wasm Binary Encoder
 // ============================================================================
 std::string stripUnderscores(const std::string& s) {
     std::string out;
@@ -507,41 +507,41 @@ public:
         for (const auto& e : kFcTruncSatTable) {
             fcOpByName_[e.name] = e.subop;
         }
-        optrichOpByName_ = {
-            {"funcref.to_i32",   OptrichSubOp::FuncRefToI32},
-            {"funcref.from_i32", OptrichSubOp::FuncRefFromI32},
-            {"ptr.add",          OptrichSubOp::PtrAdd},
-            {"ptr.alloc",        OptrichSubOp::PtrAlloc},
-            {"ptr.free",         OptrichSubOp::PtrFree},
-            {"ptr.frame_alloc",  OptrichSubOp::PtrFrameAlloc},
-            {"ptr.frame_free",   OptrichSubOp::PtrFrameFree},
-            {"ptr.realloc",      OptrichSubOp::PtrRealloc},
-            {"ptr.len",          OptrichSubOp::PtrLen},
-            {"ptr.null",         OptrichSubOp::PtrNull},
-            {"ptr.is_null",      OptrichSubOp::PtrIsNull},
-            {"ptr.eq",           OptrichSubOp::PtrEq},
-            {"ptr.ne",           OptrichSubOp::PtrNe},
-            {"ptr.to_i64",       OptrichSubOp::PtrToI64},
-            {"ptr.from_i64",     OptrichSubOp::PtrFromI64},
-            {"ptr.read_u8",      OptrichSubOp::PtrReadU8},
-            {"ptr.read_i8",      OptrichSubOp::PtrReadI8},
-            {"ptr.read_u16",     OptrichSubOp::PtrReadU16},
-            {"ptr.read_i16",     OptrichSubOp::PtrReadI16},
-            {"ptr.read_i32",     OptrichSubOp::PtrReadI32},
-            {"ptr.read_i64",     OptrichSubOp::PtrReadI64},
-            {"ptr.read_f32",     OptrichSubOp::PtrReadF32},
-            {"ptr.read_f64",     OptrichSubOp::PtrReadF64},
-            {"ptr.read_ptr",     OptrichSubOp::PtrReadPtr},
-            {"ptr.write_u8",     OptrichSubOp::PtrWriteU8},
-            {"ptr.write_u16",    OptrichSubOp::PtrWriteU16},
-            {"ptr.write_i32",    OptrichSubOp::PtrWriteI32},
-            {"ptr.write_i64",    OptrichSubOp::PtrWriteI64},
-            {"ptr.write_f32",    OptrichSubOp::PtrWriteF32},
-            {"ptr.write_f64",    OptrichSubOp::PtrWriteF64},
-            {"ptr.write_ptr",    OptrichSubOp::PtrWritePtr},
-            {"ptr.copy",         OptrichSubOp::PtrCopy},
-            {"ptr.fill",         OptrichSubOp::PtrFill},
-            {"ptr.cmp",          OptrichSubOp::PtrCmp},
+        segmemOpByName_ = {
+            {"funcref.to_i32",   SegMemSubOp::FuncRefToI32},
+            {"funcref.from_i32", SegMemSubOp::FuncRefFromI32},
+            {"ptr.add",          SegMemSubOp::PtrAdd},
+            {"ptr.alloc",        SegMemSubOp::PtrAlloc},
+            {"ptr.free",         SegMemSubOp::PtrFree},
+            {"ptr.frame_alloc",  SegMemSubOp::PtrFrameAlloc},
+            {"ptr.frame_free",   SegMemSubOp::PtrFrameFree},
+            {"ptr.realloc",      SegMemSubOp::PtrRealloc},
+            {"ptr.len",          SegMemSubOp::PtrLen},
+            {"ptr.null",         SegMemSubOp::PtrNull},
+            {"ptr.is_null",      SegMemSubOp::PtrIsNull},
+            {"ptr.eq",           SegMemSubOp::PtrEq},
+            {"ptr.ne",           SegMemSubOp::PtrNe},
+            {"ptr.to_i64",       SegMemSubOp::PtrToI64},
+            {"ptr.from_i64",     SegMemSubOp::PtrFromI64},
+            {"ptr.read_u8",      SegMemSubOp::PtrReadU8},
+            {"ptr.read_i8",      SegMemSubOp::PtrReadI8},
+            {"ptr.read_u16",     SegMemSubOp::PtrReadU16},
+            {"ptr.read_i16",     SegMemSubOp::PtrReadI16},
+            {"ptr.read_i32",     SegMemSubOp::PtrReadI32},
+            {"ptr.read_i64",     SegMemSubOp::PtrReadI64},
+            {"ptr.read_f32",     SegMemSubOp::PtrReadF32},
+            {"ptr.read_f64",     SegMemSubOp::PtrReadF64},
+            {"ptr.read_ptr",     SegMemSubOp::PtrReadPtr},
+            {"ptr.write_u8",     SegMemSubOp::PtrWriteU8},
+            {"ptr.write_u16",    SegMemSubOp::PtrWriteU16},
+            {"ptr.write_i32",    SegMemSubOp::PtrWriteI32},
+            {"ptr.write_i64",    SegMemSubOp::PtrWriteI64},
+            {"ptr.write_f32",    SegMemSubOp::PtrWriteF32},
+            {"ptr.write_f64",    SegMemSubOp::PtrWriteF64},
+            {"ptr.write_ptr",    SegMemSubOp::PtrWritePtr},
+            {"ptr.copy",         SegMemSubOp::PtrCopy},
+            {"ptr.fill",         SegMemSubOp::PtrFill},
+            {"ptr.cmp",          SegMemSubOp::PtrCmp},
         };
     }
 
@@ -693,11 +693,11 @@ private:
             w.u8(0xD2);
             w.u32(resolveIdxOrName(imm, wat_.funcNames, wat_.totalFuncCount(), "function"));
         } else if (op == "ptr.null") {
-            w.u8(kOptrichPrefix);
-            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrNull));
+            w.u8(kSegMemPrefix);
+            w.u8(static_cast<uint8_t>(SegMemSubOp::PtrNull));
         } else if (op == "ptr.data") {
-            w.u8(kOptrichPrefix);
-            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrData));
+            w.u8(kSegMemPrefix);
+            w.u8(static_cast<uint8_t>(SegMemSubOp::PtrData));
             w.u32(resolveIdxOrName(imm, wat_.dataNames, wat_.dataSegments.size(), "data segment"));
         } else {
             throw CompileError("wasm encoder: unsupported global init '" + op + "'");
@@ -1008,8 +1008,8 @@ private:
             return;
         }
         if (op == "ptr.data") {
-            w.u8(kOptrichPrefix);
-            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrData));
+            w.u8(kSegMemPrefix);
+            w.u8(static_cast<uint8_t>(SegMemSubOp::PtrData));
             w.u32(resolveIdxOrName(imms.at(0), wat_.dataNames, wat_.dataSegments.size(), "data segment"));
             return;
         }
@@ -1023,8 +1023,8 @@ private:
             w.u32(it->second);
             return;
         }
-        if (auto it = optrichOpByName_.find(op); it != optrichOpByName_.end()) {
-            w.u8(kOptrichPrefix);
+        if (auto it = segmemOpByName_.find(op); it != segmemOpByName_.end()) {
+            w.u8(kSegMemPrefix);
             w.u8(static_cast<uint8_t>(it->second));
             return;
         }
@@ -1036,11 +1036,11 @@ private:
     std::vector<FuncType> types_;
     std::unordered_map<std::string, uint8_t> stdOpByName_;
     std::unordered_map<std::string, uint8_t> fcOpByName_;
-    std::unordered_map<std::string, OptrichSubOp> optrichOpByName_;
+    std::unordered_map<std::string, SegMemSubOp> segmemOpByName_;
 };
 
 // ============================================================================
-// Optrich Wasm Binary -> CompiledModule Direct Decoder & Validator
+// SegMem Wasm Binary -> CompiledModule Direct Decoder & Validator
 // ============================================================================
 class WasmFuncDecoder {
 public:
@@ -1310,8 +1310,8 @@ public:
                     pushType(e.outT);
                     break;
                 }
-                case kOptrichPrefix: {
-                    decodeOptrichOp(r);
+                case kSegMemPrefix: {
+                    decodeSegMemOp(r);
                     break;
                 }
                 default: {
@@ -1471,41 +1471,41 @@ private:
         return bIdx;
     }
 
-    void decodeOptrichOp(BinReader& r) {
-        auto sub = static_cast<OptrichSubOp>(r.u8());
+    void decodeSegMemOp(BinReader& r) {
+        auto sub = static_cast<SegMemSubOp>(r.u8());
         switch (sub) {
-            case OptrichSubOp::FuncRefToI32:
+            case SegMemSubOp::FuncRefToI32:
                 popExpect(ValType::FuncRef); emit(Op::FuncRefToI32); pushType(ValType::I32); break;
-            case OptrichSubOp::FuncRefFromI32:
+            case SegMemSubOp::FuncRefFromI32:
                 popExpect(ValType::I32); emit(Op::FuncRefFromI32); pushType(ValType::FuncRef); break;
 
-            case OptrichSubOp::PtrNull:
+            case SegMemSubOp::PtrNull:
                 emit(Op::PtrNull); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrIsNull:
+            case SegMemSubOp::PtrIsNull:
                 popExpect(ValType::Ptr); emit(Op::I64Eqz); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrEq:
+            case SegMemSubOp::PtrEq:
                 popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Eq); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrNe:
+            case SegMemSubOp::PtrNe:
                 popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Ne); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrToI64:
+            case SegMemSubOp::PtrToI64:
                 popExpect(ValType::Ptr); pushType(ValType::I64); break;
-            case OptrichSubOp::PtrFromI64:
+            case SegMemSubOp::PtrFromI64:
                 popExpect(ValType::I64); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrAdd:
+            case SegMemSubOp::PtrAdd:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrAdd); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrAlloc:
+            case SegMemSubOp::PtrAlloc:
                 popExpect(ValType::I32); emit(Op::PtrAlloc); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrFree:
+            case SegMemSubOp::PtrFree:
                 popExpect(ValType::Ptr); emit(Op::PtrFree); break;
-            case OptrichSubOp::PtrFrameAlloc:
+            case SegMemSubOp::PtrFrameAlloc:
                 popExpect(ValType::I32); emit(Op::PtrFrameAlloc); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrFrameFree:
+            case SegMemSubOp::PtrFrameFree:
                 popExpect(ValType::Ptr); emit(Op::PtrFrameFree); break;
-            case OptrichSubOp::PtrRealloc:
+            case SegMemSubOp::PtrRealloc:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrRealloc); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrLen:
+            case SegMemSubOp::PtrLen:
                 popExpect(ValType::Ptr); emit(Op::PtrLen); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrData: {
+            case SegMemSubOp::PtrData: {
                 uint32_t dIdx = r.u32();
                 if (dIdx >= mod_.dataSegments.size()) {
                     throw CompileError("wasm binary: ptr.data index out of range");
@@ -1514,31 +1514,31 @@ private:
                 pushType(ValType::Ptr);
                 break;
             }
-            case OptrichSubOp::PtrReadU8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU8);  pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI8);  pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadU16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU16); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI16); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::I64); break;
-            case OptrichSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::F32); break;
-            case OptrichSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::F64); break;
-            case OptrichSubOp::PtrReadPtr: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::Ptr); break;
-            case OptrichSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU8);  break;
-            case OptrichSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU16); break;
-            case OptrichSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
-            case OptrichSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
-            case OptrichSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
-            case OptrichSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
-            case OptrichSubOp::PtrWritePtr: popExpect(ValType::Ptr); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
-            case OptrichSubOp::PtrCopy:
+            case SegMemSubOp::PtrReadU8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU8);  pushType(ValType::I32); break;
+            case SegMemSubOp::PtrReadI8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI8);  pushType(ValType::I32); break;
+            case SegMemSubOp::PtrReadU16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU16); pushType(ValType::I32); break;
+            case SegMemSubOp::PtrReadI16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI16); pushType(ValType::I32); break;
+            case SegMemSubOp::PtrReadI32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::I32); break;
+            case SegMemSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::I64); break;
+            case SegMemSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::F32); break;
+            case SegMemSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::F64); break;
+            case SegMemSubOp::PtrReadPtr: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::Ptr); break;
+            case SegMemSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU8);  break;
+            case SegMemSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU16); break;
+            case SegMemSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
+            case SegMemSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case SegMemSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
+            case SegMemSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case SegMemSubOp::PtrWritePtr: popExpect(ValType::Ptr); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case SegMemSubOp::PtrCopy:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); popExpect(ValType::Ptr);
                 emit(Op::PtrCopy);
                 break;
-            case OptrichSubOp::PtrFill:
+            case SegMemSubOp::PtrFill:
                 popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr);
                 emit(Op::PtrFill);
                 break;
-            case OptrichSubOp::PtrCmp:
+            case SegMemSubOp::PtrCmp:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); popExpect(ValType::Ptr);
                 emit(Op::PtrCmp);
                 pushType(ValType::I32);
@@ -1662,16 +1662,16 @@ CompiledModule compileWasmBinary(const uint8_t* data, size_t size, CompileOption
                     } else if (op == 0xD2) {
                         g.initKind = CompiledGlobal::InitKind::RefFunc;
                         g.initIndex = r.u32();
-                    } else if (op == kOptrichPrefix) {
-                        auto sub = static_cast<OptrichSubOp>(r.u8());
-                        if (sub == OptrichSubOp::PtrNull) {
+                    } else if (op == kSegMemPrefix) {
+                        auto sub = static_cast<SegMemSubOp>(r.u8());
+                        if (sub == SegMemSubOp::PtrNull) {
                             g.initKind = CompiledGlobal::InitKind::ConstSlot;
                             g.initSlot = Slot::fromU64(0);
-                        } else if (sub == OptrichSubOp::PtrData) {
+                        } else if (sub == SegMemSubOp::PtrData) {
                             g.initKind = CompiledGlobal::InitKind::PtrData;
                             g.initIndex = r.u32();
                         } else {
-                            throw CompileError("wasm binary: unsupported Optrich global init");
+                            throw CompileError("wasm binary: unsupported SegMem global init");
                         }
                     } else {
                         throw CompileError("wasm binary: unsupported global init opcode");
@@ -1767,4 +1767,4 @@ CompiledModule compileWasmBinary(const std::vector<uint8_t>& bytes, CompileOptio
     return compileWasmBinary(bytes.data(), bytes.size(), opts);
 }
 
-} // namespace optrich
+} // namespace segmem

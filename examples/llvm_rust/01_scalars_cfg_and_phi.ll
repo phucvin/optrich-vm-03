@@ -93,18 +93,18 @@ start:
   %sat = tail call noundef i64 @sat_casts(double noundef 1.000000e+20, double noundef -1.250000e+01) #10
   %_7 = sitofp i32 %f10 to double
   %ratio = fmul nnan double %_7, 5.000000e-01
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_3e8127a0080dc0e15f0fe82a16145fd1, i32 noundef 5, i32 noundef %f10) #10
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_117ff4180158c6cec9261fdb2b254639, i32 noundef 6, i32 noundef %c0) #10
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7ced08b9f906ae5e497da7c7ac7076c5, i32 noundef 6, i32 noundef %c2) #10
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_a8e15f605e71e0f9adb68bed591a3106, i32 noundef 6, i32 noundef %c9) #10
-; call optrich_host::ffi::trace_i64
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i64(ptr noundef nonnull @alloc_16ed8eacd08657a14856cae9c441c776, i32 noundef 7, i64 noundef %sat) #10
-; call optrich_host::ffi::trace_f64
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_f64(ptr noundef nonnull @alloc_d975bacbd8c26838f5cb26807b831b6b, i32 noundef 5, double noundef %ratio) #10
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_3e8127a0080dc0e15f0fe82a16145fd1, i32 noundef 5, i32 noundef %f10) #10
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_117ff4180158c6cec9261fdb2b254639, i32 noundef 6, i32 noundef %c0) #10
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_7ced08b9f906ae5e497da7c7ac7076c5, i32 noundef 6, i32 noundef %c2) #10
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_a8e15f605e71e0f9adb68bed591a3106, i32 noundef 6, i32 noundef %c9) #10
+; call host::ffi::trace_i64
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i64(ptr noundef nonnull @alloc_16ed8eacd08657a14856cae9c441c776, i32 noundef 7, i64 noundef %sat) #10
+; call host::ffi::trace_f64
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_f64(ptr noundef nonnull @alloc_d975bacbd8c26838f5cb26807b831b6b, i32 noundef 5, double noundef %ratio) #10
   %_15 = add i32 %c0, %f10
   %_14 = add i32 %_15, %c2
   %_0 = add i32 %_14, %c9
@@ -126,17 +126,17 @@ start:
 ; Function Attrs: cold noinline noreturn nounwind
 declare dso_local void @_RNvNtNtCsdYfpy0cm6B4_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24)) unnamed_addr #4
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #5
 
-; optrich_host::ffi::trace_i64
+; host::ffi::trace_i64
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i64(ptr noundef, i32 noundef, i64 noundef) unnamed_addr #6
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i64(ptr noundef, i32 noundef, i64 noundef) unnamed_addr #6
 
-; optrich_host::ffi::trace_f64
+; host::ffi::trace_f64
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_f64(ptr noundef, i32 noundef, double noundef) unnamed_addr #7
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_f64(ptr noundef, i32 noundef, double noundef) unnamed_addr #7
 
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
 declare i32 @llvm.fptosi.sat.i32.f64(double) #8

@@ -83,12 +83,12 @@ start:
   %_8 = add i32 %_9, %_12
   %_13 = load i32, ptr %4, align 4, !noundef !1
   %sum = add i32 %_8, %_13
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i32 noundef 2, i32 noundef %_10) #4
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i32 noundef 2, i32 noundef %_13) #4
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i32 noundef 3, i32 noundef %sum) #4
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i32 noundef 2, i32 noundef %_10) #4
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i32 noundef 2, i32 noundef %_13) #4
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i32 noundef 3, i32 noundef %sum) #4
   call void @llvm.lifetime.end.p0(ptr nonnull %buf)
   ret i32 %sum
 }
@@ -107,9 +107,9 @@ declare dso_local { ptr, ptr } @_RNvCslnsER4Pefn2_10plugin_add14get_add_plugin()
 ; Function Attrs: noinline nounwind
 declare dso_local { ptr, ptr } @_RNvCsi2QSoLdXyMZ_10plugin_mul14get_mul_plugin() unnamed_addr #0
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #3
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }

@@ -1,7 +1,7 @@
 ;; Example 10 — C-ABI Dynamic Vector of Pointer-Bearing Structs (main.wat)
 ;;
 ;; Run:
-;;   ./build/optrich \
+;;   ./build/segmem \
 ;;     --link vec=examples/10_c_abi_vec_realloc/vec.wat \
 ;;     examples/10_c_abi_vec_realloc/main.wat main
 (module

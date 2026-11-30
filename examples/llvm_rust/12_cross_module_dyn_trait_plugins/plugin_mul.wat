@@ -2,8 +2,8 @@
   (data $g__RNvCsi2QSoLdXyMZ_10plugin_mul12MUL_INSTANCE "\03\00\00\00")
   (data $g_vtable.0 "\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
   (export "get~QQi" (func $fn_get_QQi))
-  (start $__optrich_init)
-  (func $__optrich_init
+  (start $__segmem_init)
+  (func $__segmem_init
     (ptr.write_i64 (ptr.data $g_vtable.0) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_appl_sfL))))
   )
   (func $fn_get_QQi (result ptr ptr)

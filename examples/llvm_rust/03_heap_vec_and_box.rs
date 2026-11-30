@@ -2,11 +2,11 @@
 #![crate_type = "lib"]
 
 extern crate alloc;
-extern crate optrich_host;
+extern crate host;
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use optrich_host::{trace_i32, trace_mem};
+use host::{trace_i32, trace_mem};
 
 struct Node {
     val: i32,

@@ -1,12 +1,12 @@
 #![no_std]
 
 extern crate alloc;
-extern crate optrich_host;
+extern crate host;
 extern crate reader;
 extern crate ringbuf;
 extern crate writer;
 
-use optrich_host::{trace_bytes, trace_i32};
+use host::{trace_bytes, trace_i32};
 use ringbuf::RingBuf;
 
 #[no_mangle]

@@ -1,6 +1,6 @@
 # Pointer Representation: `(handle, i32)` Pair vs. Single Packed `i64`
 
-In `optrich-vm-03`, an LLVM `ptr` currently has a **dual representation** (see [`llvm-ir-backend.md`](llvm-ir-backend.md)):
+In `segmem-vm-01`, an LLVM `ptr` currently has a **dual representation** (see [`llvm-ir-backend.md`](llvm-ir-backend.md)):
 
 * **In SSA / locals / params / returns:** a pair of VM values `(h: handle, off: i32)` (2 × 8-byte VM slots).
 * **In memory & `ptrtoint`/`inttoptr`:** a single 8-byte little-endian packed `i64`:
@@ -58,7 +58,7 @@ Every VM `Slot` is already 8 bytes ([`architecture.md`](architecture.md)). Repre
 
 ## 3. Recommended Design If Adopted
 
-Given `optrich-vm-03`'s current threat model (no GC, forgeable handles, host safety enforced at `MemoryStore`, 8-byte `Slot`s, and `llvm2wat` as the primary frontend), a single packed `i64` is a strong fit **if** paired with two ISA primitives:
+Given `segmem-vm-01`'s current threat model (no GC, forgeable handles, host safety enforced at `MemoryStore`, 8-byte `Slot`s, and `llvm2wat` as the primary frontend), a single packed `i64` is a strong fit **if** paired with two ISA primitives:
 
 1. **`ptr.add (p: i64, delta: i32) -> i64`** — performs 32-bit wrapping addition on the low 32 bits while leaving the high 32-bit `handle` untouched, keeping GEP at 1 instruction and eliminating carry/borrow bugs.
 2. **Offset-bearing memory ops (`mem.read_* (p: i64, imm_off: i32)` / indexed variants)** — avoids repacking `i64` for struct field accesses and array loops, and gives the JIT a clear base pointer for hoisting `blocks[p >> 32]`.

@@ -1,13 +1,13 @@
 #pragma once
 
-#include "optrich/types.hpp"
+#include "segmem/types.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct Block {
     uint8_t* data = nullptr; // nullptr when freed
@@ -226,4 +226,4 @@ private:
     size_t                     peakLiveBytes_       = 0;
 };
 
-} // namespace optrich
+} // namespace segmem

@@ -3,7 +3,7 @@
 ;;            a flat struct buffer, ptr.copy preserving function pointers,
 ;;            and indirect dispatch via call_ref.
 ;;
-;; Run: ./build/optrich examples/05_funcref_callbacks.wat main
+;; Run: ./build/segmem examples/05_funcref_callbacks.wat main
 (module
   (type $binop (func (param i32 i32) (result i32)))
 

@@ -1,4 +1,4 @@
-#include "optrich/compiler.hpp"
+#include "segmem/compiler.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -1566,4 +1566,4 @@ void optimizeCompiledFunc(CompiledFunc& out_) {
     out_.code = std::move(fused);
 }
 
-} // namespace optrich
+} // namespace segmem

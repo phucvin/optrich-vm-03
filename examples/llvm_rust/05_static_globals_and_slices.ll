@@ -96,22 +96,22 @@ start:
   %0 = load i32, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4, !noundef !1
   %1 = add i32 %0, %sum
   store i32 %1, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i32 noundef 7, i32 noundef %sum) #5
-; call optrich_host::ffi::trace_str
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i32 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i32 noundef 5) #5
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i32 noundef 7, i32 noundef %1) #5
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i32 noundef 7, i32 noundef %sum) #5
+; call host::ffi::trace_str
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i32 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i32 noundef 5) #5
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i32 noundef 7, i32 noundef %1) #5
   ret i32 %1
 }
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #2
 
-; optrich_host::ffi::trace_str
+; host::ffi::trace_str
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #3
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
 declare void @llvm.assume(i1 noundef) #4

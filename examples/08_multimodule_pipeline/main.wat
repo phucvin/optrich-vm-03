@@ -2,7 +2,7 @@
 ;; Wires producer -> parser over a shared MemoryStore with zero copying.
 ;;
 ;; Run:
-;;   ./build/optrich \
+;;   ./build/segmem \
 ;;     --link producer=examples/08_multimodule_pipeline/producer.wat \
 ;;     --link parser=examples/08_multimodule_pipeline/parser.wat \
 ;;     examples/08_multimodule_pipeline/main.wat main

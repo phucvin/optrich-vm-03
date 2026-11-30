@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct LlvmType {
     enum class Kind : uint8_t {
@@ -282,4 +282,4 @@ struct LlvmModule {
     uint32_t structFieldOffset(const LlvmType& structTy, uint32_t fieldIdx) const;
 };
 
-} // namespace optrich
+} // namespace segmem

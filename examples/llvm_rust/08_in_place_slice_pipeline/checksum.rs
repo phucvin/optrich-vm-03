@@ -1,7 +1,7 @@
 #![no_std]
 
-extern crate optrich_host;
-use optrich_host::trace_slice_handle;
+extern crate host;
+use host::trace_slice_handle;
 
 #[inline(never)]
 pub fn hash_slice(buf: &[i32]) -> i32 {

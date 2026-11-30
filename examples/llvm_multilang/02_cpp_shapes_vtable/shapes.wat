@@ -17,8 +17,8 @@
   (export "Ev~NMq" (func $fn_Ev_NMq))
   (export "Squa~DEu" (func $fn_Rect_bv7))
   (export "main~WrH" (func $fn_main))
-  (start $__optrich_init)
-  (func $__optrich_init
+  (start $__segmem_init)
+  (func $__segmem_init
     (ptr.write_i64 (ptr.data $g__ZTV4Rect) (i32.const 16) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_area_9Np))))
     (ptr.write_i64 (ptr.data $g__ZTV4Rect) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_peri_ppU))))
     (ptr.write_i64 (ptr.data $g__ZTV4Rect) (i32.const 32) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_Ev_NMq))))

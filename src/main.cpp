@@ -1,9 +1,9 @@
-#include "optrich/compiler.hpp"
-#include "optrich/llvm2wat.hpp"
-#include "optrich/llvm_parser.hpp"
-#include "optrich/minify.hpp"
-#include "optrich/runtime.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/compiler.hpp"
+#include "segmem/llvm2wat.hpp"
+#include "segmem/llvm_parser.hpp"
+#include "segmem/minify.hpp"
+#include "segmem/runtime.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-using namespace optrich;
+using namespace segmem;
 namespace fs = std::filesystem;
 
 static std::string readRawFile(const fs::path& path) {
@@ -60,7 +60,7 @@ static void printTypedValue(const TypedValue& tv) {
 
 static void printUsage() {
     std::cerr
-        << "Usage: optrich [options] <file.wat|file.wasm|file.ll> [export_name [args...]]\n"
+        << "Usage: segmem [options] <file.wat|file.wasm|file.ll> [export_name [args...]]\n"
         << "Options:\n"
         << "  -L <dir>                  Add directory to search for imported modules (repeatable;\n"
         << "                            the entrypoint's parent directory is always searched)\n"

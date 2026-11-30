@@ -4,10 +4,10 @@ extern crate alloc;
 extern crate arena;
 extern crate builder;
 extern crate evaluator;
-extern crate optrich_host;
+extern crate host;
 
 use arena::Arena;
-use optrich_host::{trace_i32, trace_mem};
+use host::{trace_i32, trace_mem};
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {

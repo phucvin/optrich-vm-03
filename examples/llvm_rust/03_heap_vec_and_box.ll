@@ -179,8 +179,8 @@ bb19:                                             ; preds = %start
 define dso_local noundef i32 @main() unnamed_addr #0 {
 start:
   %vec = alloca [24 x i8], align 8
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #14
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #14
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
   tail call void @_RNvCsdYfpy0cm6B4_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
@@ -265,12 +265,12 @@ bb8.i.preheader:                                  ; preds = %bb24.4, %bb21.5
   %_37.i.5 = getelementptr inbounds nuw i8, ptr %_83, i64 20
   %_4.i.i3.5 = load i32, ptr %_37.i.5, align 4, !alias.scope !22, !noundef !5
   %_5.0.i.i.5 = add i32 %_4.i.i3.5, %_5.0.i.i.4
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_76c6faa7423bd246823e4b4c18456ea8, i32 noundef 8, i32 noundef %list_sum) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_d81400e633117a79393065ca194d9413, i32 noundef 7, i32 noundef 6) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i32 noundef 7, i32 noundef %_5.0.i.i.5) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_76c6faa7423bd246823e4b4c18456ea8, i32 noundef 8, i32 noundef %list_sum) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_d81400e633117a79393065ca194d9413, i32 noundef 7, i32 noundef 6) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_492638b31118b27de5ef3711b551e430, i32 noundef 7, i32 noundef %_5.0.i.i.5) #14
   tail call void @llvm.experimental.noalias.scope.decl(metadata !25)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !28)
   tail call void @llvm.experimental.noalias.scope.decl(metadata !31)
@@ -291,8 +291,8 @@ _RINvNtCsdYfpy0cm6B4_4core3ptr9drop_glueINtNtB4_6option6OptionINtNtCs1kk4FBGAjRi
   tail call fastcc void @_RINvNtCsdYfpy0cm6B4_4core3ptr9drop_glueNtCskQcVoK71MIB_19_03_heap_vec_and_box4NodeEBD_(ptr noalias nofree noundef align 8 dereferenceable(16) %9) #14, !noalias !38, !inline_history !9
 ; call __rustc::__rust_dealloc
   tail call void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr noundef nonnull %9, i64 noundef 16, i64 noundef 8) #14, !noalias !43, !inline_history !46
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_25af73d3f3a2c063e4198c455eb7f33d, i32 noundef 5) #14
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_25af73d3f3a2c063e4198c455eb7f33d, i32 noundef 5) #14
   %_0 = add i32 %_5.0.i.i.5, %list_sum
   ret i32 %_0
 
@@ -389,13 +389,13 @@ declare i64 @llvm.umax.i64(i64, i64) #10
 ; Function Attrs: cold minsize noreturn nounwind optsize
 declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc5alloc18handle_alloc_error(i64 noundef range(i64 1, -9223372036854775807), i64 noundef) unnamed_addr #9
 
-; optrich_host::ffi::trace_mem_stats
+; host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #11
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #11
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #12
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #12
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
 declare void @llvm.experimental.noalias.scope.decl(metadata) #13

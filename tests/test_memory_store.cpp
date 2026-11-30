@@ -1,4 +1,4 @@
-#include "optrich/memory_store.hpp"
+#include "segmem/memory_store.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace optrich;
+using namespace segmem;
 
 static int gPassed = 0;
 
@@ -98,7 +98,7 @@ static void testAllocZeroInitAndTypedRW() {
     EXPECT_EQ(mem.readFunc(h, 36), 99u);
 
     // Raw bytes
-    const char msg[] = "optrich-vm-03";
+    const char msg[] = "segmem-vm-01";
     mem.writeBytes(h, 40, msg, sizeof(msg));
     char out[sizeof(msg)] = {};
     mem.readBytes(h, 40, out, sizeof(msg));

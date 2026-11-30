@@ -1,5 +1,5 @@
-#include "optrich/runtime.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/runtime.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace optrich;
+using namespace segmem;
 
 static std::string readText(const fs::path& p) {
     std::ifstream in(p);
@@ -97,7 +97,7 @@ static void benchMulti(const char* label,
 }
 
 int main() {
-    std::cout << "=== Optrich VM 03: llvm2wat (.wasm) Benchmarks ===\n";
+    std::cout << "=== SegMem VM 01: llvm2wat (.wasm) Benchmarks ===\n";
     fs::path root = "examples/llvm_rust";
 
     benchSingle("01 fib(40) x 50k",

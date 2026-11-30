@@ -1,8 +1,8 @@
 #![no_std]
 #![crate_type = "lib"]
 
-extern crate optrich_host;
-use optrich_host::trace_i32;
+extern crate host;
+use host::trace_i32;
 
 pub trait Op {
     fn apply(&self, x: i32) -> i32;

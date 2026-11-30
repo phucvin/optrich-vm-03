@@ -1,4 +1,4 @@
-# Optrich VM 03 Examples
+# SegMem VM 01 Examples
 
 Every example pairs `.wat` source files with a `.expected.txt` (or `expected.txt` for multi-module directories) golden output file (`.trap.wat` / `.trap.expected.txt` for deterministic host-safety trap demos).
 
@@ -25,14 +25,14 @@ make examples
 
 ```bash
 # Single-module examples
-./build/optrich examples/01_core_wasm.wat main
-./build/optrich --mem-stats examples/02_flat_memory_and_realloc.wat main
-./build/optrich --mem-stats examples/03_c_pointers_and_structs.wat main
-./build/optrich examples/04_data_segments_and_slices.wat main
-./build/optrich --mem-stats examples/05_funcref_callbacks.wat main
+./build/segmem examples/01_core_wasm.wat main
+./build/segmem --mem-stats examples/02_flat_memory_and_realloc.wat main
+./build/segmem --mem-stats examples/03_c_pointers_and_structs.wat main
+./build/segmem examples/04_data_segments_and_slices.wat main
+./build/segmem --mem-stats examples/05_funcref_callbacks.wat main
 
 # Multi-module Phase 3 examples (sibling imports are auto-resolved)
-./build/optrich examples/08_multimodule_pipeline/main.wat main
-./build/optrich --mem-stats examples/09_cross_module_callbacks/main.wat main
-./build/optrich --mem-stats examples/10_c_abi_vec_realloc/main.wat main
+./build/segmem examples/08_multimodule_pipeline/main.wat main
+./build/segmem --mem-stats examples/09_cross_module_callbacks/main.wat main
+./build/segmem --mem-stats examples/10_c_abi_vec_realloc/main.wat main
 ```

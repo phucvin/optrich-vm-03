@@ -4,7 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-WASM64_SYSROOT="${OPTRICH_WASM64_SYSROOT:-$HOME/.local/share/optrich-wasm64-sysroot}"
+WASM64_SYSROOT="${SEGMEM_WASM64_SYSROOT:-$HOME/.local/share/segmem-wasm64-sysroot}"
+if [[ ! -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" && -d "$HOME/.local/share/optrich-wasm64-sysroot/lib/rustlib/wasm64-unknown-unknown/lib" ]]; then
+    WASM64_SYSROOT="$HOME/.local/share/optrich-wasm64-sysroot"
+fi
 if [[ -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" ]] && rustup toolchain list | grep -q '^nightly'; then
     RUSTC=(rustc +nightly)
     RUST_FLAGS=(
@@ -55,14 +58,14 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "=== Regenerating examples/llvm_rust/*.ll ==="
-"${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=rlib --crate-name=optrich_host \
-    examples/llvm_rust/optrich_host.rs -o "$TMP_DIR/liboptrich_host.rlib"
+"${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=rlib --crate-name=host \
+    examples/llvm_rust/host.rs -o "$TMP_DIR/libhost.rlib"
 
 for rs in examples/llvm_rust/[0-9][0-9]_*.rs; do
     ll="${rs%.rs}.ll"
     echo "  rustc $rs -> $ll"
     "${RUSTC[@]}" "${RUST_FLAGS[@]}" --crate-type=lib \
-        -L "$TMP_DIR" --extern "optrich_host=$TMP_DIR/liboptrich_host.rlib" \
+        -L "$TMP_DIR" --extern "host=$TMP_DIR/libhost.rlib" \
         --emit=llvm-ir "$rs" -o "$ll"
 done
 
@@ -70,7 +73,7 @@ for main_rs in examples/llvm_rust/*/main.rs; do
     dir="$(dirname "$main_rs")"
     dir_tmp="$TMP_DIR/$(basename "$dir")"
     mkdir -p "$dir_tmp"
-    externs=(--extern "optrich_host=$TMP_DIR/liboptrich_host.rlib")
+    externs=(--extern "host=$TMP_DIR/libhost.rlib")
 
     # Topologically sort sibling *.rs crates (excluding main.rs) by `extern crate <dep>;`
     edges=""

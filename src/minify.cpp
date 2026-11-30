@@ -1,11 +1,11 @@
-#include "optrich/minify.hpp"
-#include "optrich/types.hpp"
+#include "segmem/minify.hpp"
+#include "segmem/types.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <string_view>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -527,4 +527,4 @@ void shortenCompiledModule(CompiledModule& mod,
     }
 }
 
-} // namespace optrich
+} // namespace segmem

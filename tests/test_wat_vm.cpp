@@ -1,6 +1,6 @@
-#include "optrich/compiler.hpp"
-#include "optrich/vm.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/compiler.hpp"
+#include "segmem/vm.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-using namespace optrich;
+using namespace segmem;
 
 static int gPassed = 0;
 

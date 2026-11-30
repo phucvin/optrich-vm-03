@@ -1,12 +1,12 @@
-#include "optrich/jit.hpp"
-#include "optrich/runtime.hpp"
+#include "segmem/jit.hpp"
+#include "segmem/runtime.hpp"
 
 #include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <string>
 
-using namespace optrich;
+using namespace segmem;
 
 static double timeMs(auto&& fn, int64_t& outRes) {
     auto t0 = std::chrono::steady_clock::now();
@@ -32,7 +32,7 @@ static void runCompare(const char* name, auto&& runInterp, auto&& runJit) {
 }
 
 int main() {
-    std::cout << "=== Optrich VM 03 Benchmarks (Interpreter vs Baseline JIT ["
+    std::cout << "=== SegMem VM 01 Benchmarks (Interpreter vs Baseline JIT ["
               << (isJitSupported() ? "aarch64" : "fallback") << "]) ===\n";
 
     // 1. Tight i32 array sum loop (exercises inline bounds-checked ptr.read_i32/write_i32)

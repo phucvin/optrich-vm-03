@@ -1,11 +1,11 @@
-#include "optrich/jit.hpp"
+#include "segmem/jit.hpp"
 
 #include <cstddef>
 #include <cstring>
 #include <sys/mman.h>
 #include <unistd.h>
 
-namespace optrich {
+namespace segmem {
 
 JitCodeChunk::~JitCodeChunk() {
     if (mem && size > 0) {
@@ -1576,4 +1576,4 @@ JitModuleCode compileModuleJit(const CompiledModule& mod) {
 
 #endif
 
-} // namespace optrich
+} // namespace segmem

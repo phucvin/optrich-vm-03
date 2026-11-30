@@ -277,8 +277,8 @@ start:
   %_6.i = load ptr, ptr %_1, align 8, !alias.scope !114, !nonnull !21, !noundef !21
   %_8.i = getelementptr inbounds nuw i8, ptr %_6.i, i64 16
   store i32 %_0.i.i.i, ptr %_8.i, align 4, !noalias !114
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_6d3408e263c1a8b051ddc112cb74e114, i32 noundef 12, i32 noundef %_0.i.i.i) #14, !noalias !114
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_6d3408e263c1a8b051ddc112cb74e114, i32 noundef 12, i32 noundef %_0.i.i.i) #14, !noalias !114
   ret i1 false
 }
 
@@ -317,8 +317,8 @@ start:
   %_6.i.i.i = load ptr, ptr %_1, align 8, !alias.scope !129, !nonnull !21, !noundef !21
   %_8.i.i.i = getelementptr inbounds nuw i8, ptr %_6.i.i.i, i64 16
   store i32 %_0.i.i.i.i.i, ptr %_8.i.i.i, align 4, !noalias !129
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_6d3408e263c1a8b051ddc112cb74e114, i32 noundef 12, i32 noundef %_0.i.i.i.i.i) #14, !noalias !129
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_6d3408e263c1a8b051ddc112cb74e114, i32 noundef 12, i32 noundef %_0.i.i.i.i.i) #14, !noalias !129
   %_7.i.i.i.i.i = load i64, ptr %_6.i.i.i, align 8, !noalias !133, !noundef !21
   %_6.i.i.i.i.i = add i64 %_7.i.i.i.i.i, -1
   store i64 %_6.i.i.i.i.i, ptr %_6.i.i.i, align 8, !noalias !133
@@ -366,8 +366,8 @@ start:
   %last_total.i.i = alloca [8 x i8], align 8
   %model.i.i = alloca [32 x i8], align 4
   %_guard.i = alloca [8 x i8], align 8
-; call optrich_host::ffi::trace_mem_stats
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #14
+; call host::ffi::trace_mem_stats
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_e49a8dce3195009b64f9549143de050b, i32 noundef 6) #14
 ; call signals::enter_runtime
   %prev.i = tail call noundef i64 @_RNvCslDGlTS6C25n_7signals13enter_runtime(i64 noundef 16) #14
   call void @llvm.lifetime.start.p0(ptr nonnull %_guard.i)
@@ -470,14 +470,14 @@ _RINvCslDGlTS6C25n_7signals13create_effectNCNCNvCse0lensxwTFW_4main4main00EBJ_.e
 ; call signals::memo_pull_ptr
   %_3.i11.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %7, i32 noundef %9) #14
   %_0.i.i12.i.i = load i32, ptr %_3.i11.i.i, align 4, !alias.scope !153, !noundef !21
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_6e646334eaae59325e9850d6b30e2405, i32 noundef 10, i32 noundef %_0.i.i12.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_2b39cc0c9568c52f4f4b00527ba9ab14, i32 noundef 10, i32 noundef %_0.i.i.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_6e646334eaae59325e9850d6b30e2405, i32 noundef 10, i32 noundef %_0.i.i12.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_2b39cc0c9568c52f4f4b00527ba9ab14, i32 noundef 10, i32 noundef %_0.i.i.i.i) #14
 ; call signals::node_compute_count
   %_17.i.i = tail call noundef i32 @_RNvCslDGlTS6C25n_7signals18node_compute_count(i32 noundef %_11.0.i.i, i32 noundef %_11.1.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_e720fba660c75ff53832a937bf4cd13f, i32 noundef 19, i32 noundef %_17.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_e720fba660c75ff53832a937bf4cd13f, i32 noundef 19, i32 noundef %_17.i.i) #14
 ; call signals::signal_write_ptr
   %_4.i.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals16signal_write_ptr(i32 noundef %id.i.i.i, i32 noundef %gen.i.i.i) #14
   %_3.i.i.i.i = load i32, ptr %_4.i.i.i, align 4, !alias.scope !156, !noalias !159, !noundef !21
@@ -500,14 +500,14 @@ _RNvMs5_CslDGlTS6C25n_7signalsINtB5_6SignallE3setCse0lensxwTFW_4main.exit.i.i: ;
 ; call signals::memo_pull_ptr
   %_3.i16.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %_22.0.i.i, i32 noundef %_22.1.i.i) #14
   %_0.i.i17.i.i = load i32, ptr %_3.i16.i.i, align 4, !alias.scope !164, !noundef !21
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_dce63287bed2728c54336d1a1502bf54, i32 noundef 14, i32 noundef %_0.i.i17.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_adbd63a41972f2710b315103e4c5d10f, i32 noundef 11, i32 noundef %_0.i.i15.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_dce63287bed2728c54336d1a1502bf54, i32 noundef 14, i32 noundef %_0.i.i17.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_adbd63a41972f2710b315103e4c5d10f, i32 noundef 11, i32 noundef %_0.i.i15.i.i) #14
 ; call signals::node_compute_count
   %_26.i.i = tail call noundef i32 @_RNvCslDGlTS6C25n_7signals18node_compute_count(i32 noundef %_11.0.i.i, i32 noundef %_11.1.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_ff94844962d49c5ef899f4981b57215c, i32 noundef 20, i32 noundef %_26.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_ff94844962d49c5ef899f4981b57215c, i32 noundef 20, i32 noundef %_26.i.i) #14
 ; call signals::signal_write_ptr
   %_4.i18.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals16signal_write_ptr(i32 noundef %id.i.i.i, i32 noundef %gen.i.i.i) #14
   %_3.i.i19.i.i = load i32, ptr %_4.i18.i.i, align 4, !alias.scope !167, !noalias !170, !noundef !21
@@ -540,8 +540,8 @@ _RNvMs5_CslDGlTS6C25n_7signalsINtB5_6SignallE3setCse0lensxwTFW_4main.exit27.i.i:
 ; call signals::memo_pull_ptr
   %_3.i30.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %_22.0.i.i, i32 noundef %_22.1.i.i) #14
   %_0.i.i31.i.i = load i32, ptr %_3.i30.i.i, align 4, !alias.scope !180, !noundef !21
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_58baa0b2dc39f811d9d958a672ca01dd, i32 noundef 14, i32 noundef %_0.i.i31.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_58baa0b2dc39f811d9d958a672ca01dd, i32 noundef 14, i32 noundef %_0.i.i31.i.i) #14
   %15 = getelementptr inbounds nuw i8, ptr %model.i.i, i64 8
   %_34.0.i.i = load i32, ptr %15, align 4, !noundef !21
   %16 = getelementptr inbounds nuw i8, ptr %model.i.i, i64 12
@@ -549,18 +549,18 @@ _RNvMs5_CslDGlTS6C25n_7signalsINtB5_6SignallE3setCse0lensxwTFW_4main.exit27.i.i:
 ; call signals::memo_pull_ptr
   %_3.i32.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %_34.0.i.i, i32 noundef %_34.1.i.i) #14
   %_0.i.i33.i.i = load i32, ptr %_3.i32.i.i, align 4, !alias.scope !183, !noundef !21
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_040a73b0c5b5683439e95a74551f3748, i32 noundef 14, i32 noundef %_0.i.i33.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_b1cab02bf5acb340c36ad79d4301320e, i32 noundef 11, i32 noundef %_0.i.i29.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_040a73b0c5b5683439e95a74551f3748, i32 noundef 14, i32 noundef %_0.i.i33.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_b1cab02bf5acb340c36ad79d4301320e, i32 noundef 11, i32 noundef %_0.i.i29.i.i) #14
 ; call signals::node_compute_count
   %_38.i.i = tail call noundef i32 @_RNvCslDGlTS6C25n_7signals18node_compute_count(i32 noundef %_11.0.i.i, i32 noundef %_11.1.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_08e1ab14ab2c4f58fa4d757d303640f2, i32 noundef 20, i32 noundef %_38.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_08e1ab14ab2c4f58fa4d757d303640f2, i32 noundef 20, i32 noundef %_38.i.i) #14
 ; call <signals::Effect>::runs
   %_41.i.i = tail call noundef i32 @_RNvMs7_CslDGlTS6C25n_7signalsNtB5_6Effect4runs(i32 noundef %id.i8.i.i, i32 noundef %gen.i9.i.i) #14
-; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_11da1958ea41780cf93366540bf2eb71, i32 noundef 11, i32 noundef %_41.i.i) #14
+; call host::ffi::trace_i32
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_11da1958ea41780cf93366540bf2eb71, i32 noundef 11, i32 noundef %_41.i.i) #14
 ; call signals::enter_scope
   tail call void @_RNvCslDGlTS6C25n_7signals11enter_scope() #14, !noalias !186
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
@@ -672,8 +672,8 @@ _RINvCslDGlTS6C25n_7signals11create_memoNtNtCs1kk4FBGAjRi_5alloc6string6StringNC
 ; call signals::memo_pull_ptr
   %_3.i.i.i.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %id.i7.i.i.i.i, i32 noundef %gen.i6.i.i.i.i) #14, !noalias !202
   %_0.i.i.i.i.i.i = load i64, ptr %_3.i.i.i.i.i, align 8, !alias.scope !206, !noalias !202, !noundef !21
-; call optrich_host::ffi::trace_i64
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i64(ptr noundef nonnull @alloc_72b985625edb689300e96137e701d3bd, i32 noundef 14, i64 noundef %_0.i.i.i.i.i.i) #14, !noalias !202
+; call host::ffi::trace_i64
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i64(ptr noundef nonnull @alloc_72b985625edb689300e96137e701d3bd, i32 noundef 14, i64 noundef %_0.i.i.i.i.i.i) #14, !noalias !202
 ; call signals::memo_pull_ptr
   %_4.i.i.i.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %id.i12.i.i.i.i, i32 noundef %gen.i11.i.i.i.i) #14, !noalias !202
   tail call void @llvm.experimental.noalias.scope.decl(metadata !209)
@@ -682,8 +682,8 @@ _RINvCslDGlTS6C25n_7signals11create_memoNtNtCs1kk4FBGAjRi_5alloc6string6StringNC
   %28 = getelementptr inbounds nuw i8, ptr %_4.i.i.i.i.i, i64 16
   %_8.i.i.i.i.i.i = load i64, ptr %28, align 8, !alias.scope !209, !noalias !202, !noundef !21
   %_15.i.i.i.i.i.i = trunc i64 %_8.i.i.i.i.i.i to i32
-; call optrich_host::ffi::trace_str
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_2a8d086dcc4add842e02f2fe3e189db5, i32 noundef 14, ptr noundef nonnull %_9.i.i.i.i.i.i, i32 noundef %_15.i.i.i.i.i.i) #14, !noalias !212
+; call host::ffi::trace_str
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef nonnull @alloc_2a8d086dcc4add842e02f2fe3e189db5, i32 noundef 14, ptr noundef nonnull %_9.i.i.i.i.i.i, i32 noundef %_15.i.i.i.i.i.i) #14, !noalias !212
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
   tail call void @_RNvCsdYfpy0cm6B4_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14, !noalias !213
 ; call __rustc::__rust_alloc
@@ -774,8 +774,8 @@ _RINvCslDGlTS6C25n_7signals10with_scopeuNCNCNvCse0lensxwTFW_4main4main0s_0EBH_.e
 ; call signals::memo_pull_ptr
   %_3.i21.i.i.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %id.i7.i.i.i.i, i32 noundef %gen.i6.i.i.i.i) #14, !noalias !202
   %_0.i.i22.i.i.i.i = load i64, ptr %_3.i21.i.i.i.i, align 8, !alias.scope !267, !noalias !202, !noundef !21
-; call optrich_host::ffi::trace_i64
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i64(ptr noundef nonnull @alloc_ab1933875b196ec295da48c23aaef627, i32 noundef 15, i64 noundef %_0.i.i22.i.i.i.i) #14, !noalias !202
+; call host::ffi::trace_i64
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i64(ptr noundef nonnull @alloc_ab1933875b196ec295da48c23aaef627, i32 noundef 15, i64 noundef %_0.i.i22.i.i.i.i) #14, !noalias !202
 ; call signals::memo_pull_ptr
   %_4.i23.i.i.i.i = tail call noundef ptr @_RNvCslDGlTS6C25n_7signals13memo_pull_ptr(i32 noundef %id.i12.i.i.i.i, i32 noundef %gen.i11.i.i.i.i) #14, !noalias !202
   tail call void @llvm.experimental.noalias.scope.decl(metadata !270)
@@ -784,18 +784,18 @@ _RINvCslDGlTS6C25n_7signals10with_scopeuNCNCNvCse0lensxwTFW_4main4main0s_0EBH_.e
   %49 = getelementptr inbounds nuw i8, ptr %_4.i23.i.i.i.i, i64 16
   %_8.i.i25.i.i.i.i = load i64, ptr %49, align 8, !alias.scope !270, !noalias !202, !noundef !21
   %_15.i.i26.i.i.i.i = trunc i64 %_8.i.i25.i.i.i.i to i32
-; call optrich_host::ffi::trace_str
-  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_587ac78a9cc936cd1483313497db7187, i32 noundef 15, ptr noundef nonnull %_9.i.i24.i.i.i.i, i32 noundef %_15.i.i26.i.i.i.i) #14, !noalias !273
+; call host::ffi::trace_str
+  tail call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef nonnull @alloc_587ac78a9cc936cd1483313497db7187, i32 noundef 15, ptr noundef nonnull %_9.i.i24.i.i.i.i, i32 noundef %_15.i.i26.i.i.i.i) #14, !noalias !273
 ; call <signals::with_scope::ScopeGuard as core::ops::drop::Drop>::drop
   call void @_RNvXNvCslDGlTS6C25n_7signals10with_scopeNtB2_10ScopeGuardNtNtNtCsdYfpy0cm6B4_4core3ops4drop4Drop4drop(ptr noalias nofree noundef nonnull %_3.i34.i.i) #14, !noalias !186
 ; call signals::arena_slot_count
   %_47.i.i = call noundef i32 @_RNvCslDGlTS6C25n_7signals16arena_slot_count() #14
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_6f3c3d653f5d941d563480b5bcb853ca, i32 noundef 23, i32 noundef %_47.i.i) #14
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_6f3c3d653f5d941d563480b5bcb853ca, i32 noundef 23, i32 noundef %_47.i.i) #14
 ; call signals::arena_free_count
   %_50.i.i = call noundef i32 @_RNvCslDGlTS6C25n_7signals16arena_free_count() #14
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_0a6db950c59142fedc448a3cad30b842, i32 noundef 22, i32 noundef %_50.i.i) #14
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_0a6db950c59142fedc448a3cad30b842, i32 noundef 22, i32 noundef %_50.i.i) #14
 ; call __rustc::__rust_no_alloc_shim_is_unstable_v2
   call void @_RNvCsdYfpy0cm6B4_7___rustc35___rust_no_alloc_shim_is_unstable_v2() #14
 ; call __rustc::__rust_alloc
@@ -817,12 +817,12 @@ _RINvCslDGlTS6C25n_7signals13create_signallECse0lensxwTFW_4main.exit40.i.i: ; pr
   %gen.i38.i.i = trunc nuw i64 %_13.i37.i.i to i32
 ; call signals::arena_slot_count
   %_54.i.i = call noundef i32 @_RNvCslDGlTS6C25n_7signals16arena_slot_count() #14
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_395f78a2d018c22a61e61d872c61f34d, i32 noundef 23, i32 noundef %_54.i.i) #14
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_395f78a2d018c22a61e61d872c61f34d, i32 noundef 23, i32 noundef %_54.i.i) #14
 ; call signals::arena_free_count
   %_57.i.i = call noundef i32 @_RNvCslDGlTS6C25n_7signals16arena_free_count() #14
-; call optrich_host::ffi::trace_i32
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_38a359d5afc3ff5c11756b8ce762adef, i32 noundef 22, i32 noundef %_57.i.i) #14
+; call host::ffi::trace_i32
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_38a359d5afc3ff5c11756b8ce762adef, i32 noundef 22, i32 noundef %_57.i.i) #14
 ; call signals::dispose_node
   call void @_RNvCslDGlTS6C25n_7signals12dispose_node(i32 noundef %id.i36.i.i, i32 noundef %gen.i38.i.i) #14
   %_0.i.i = load i32, ptr %_4.sroa.5.0._6.sroa_idx.i.i.i, align 8, !noundef !21
@@ -843,8 +843,8 @@ _RINvCslDGlTS6C25n_7signals12with_runtimelNCNvCse0lensxwTFW_4main4main0EBH_.exit
 ; call <signals::with_runtime::Guard as core::ops::drop::Drop>::drop
   call void @_RNvXNvCslDGlTS6C25n_7signals12with_runtimeNtB2_5GuardNtNtNtCsdYfpy0cm6B4_4core3ops4drop4Drop4drop(ptr noalias nofree noundef nonnull align 8 dereferenceable(8) %_guard.i) #14
   call void @llvm.lifetime.end.p0(ptr nonnull %_guard.i)
-; call optrich_host::ffi::trace_mem_stats
-  call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i32 noundef 10) #14
+; call host::ffi::trace_mem_stats
+  call void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef nonnull @alloc_1b2f10f69ce73648616295f18da675ee, i32 noundef 10) #14
   ret i32 %_0.i.i
 }
 
@@ -912,17 +912,17 @@ declare dso_local noundef ptr @_RNvCslDGlTS6C25n_7signals16memo_current_ptr(i32 
 ; Function Attrs: noinline nounwind
 declare dso_local void @_RNvCslDGlTS6C25n_7signals14memo_set_value(i32 noundef, i32 noundef, ptr noundef, ptr noundef nonnull) unnamed_addr #2
 
-; optrich_host::ffi::trace_str
+; host::ffi::trace_str
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #6
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #6
 
-; optrich_host::ffi::trace_i32
+; host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #7
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #7
 
-; optrich_host::ffi::trace_i64
+; host::ffi::trace_i64
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i64(ptr noundef, i32 noundef, i64 noundef) unnamed_addr #8
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i64(ptr noundef, i32 noundef, i64 noundef) unnamed_addr #8
 
 ; <pricing::PricingModel>::new
 ; Function Attrs: noinline nounwind
@@ -975,9 +975,9 @@ declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc5alloc18handle_alloc_error(i64
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: read)
 declare i32 @memcmp(ptr captures(none), ptr captures(none), i64) local_unnamed_addr #11
 
-; optrich_host::ffi::trace_mem_stats
+; host::ffi::trace_mem_stats
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #12
+declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi15trace_mem_stats(ptr noundef, i32 noundef) unnamed_addr #12
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: readwrite)
 declare void @llvm.experimental.noalias.scope.decl(metadata) #13

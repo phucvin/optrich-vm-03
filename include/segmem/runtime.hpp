@@ -1,11 +1,11 @@
 #pragma once
 
-#include "optrich/bytecode.hpp"
-#include "optrich/compiler.hpp"
-#include "optrich/jit.hpp"
-#include "optrich/memory_store.hpp"
-#include "optrich/types.hpp"
-#include "optrich/vm.hpp"
+#include "segmem/bytecode.hpp"
+#include "segmem/compiler.hpp"
+#include "segmem/jit.hpp"
+#include "segmem/memory_store.hpp"
+#include "segmem/types.hpp"
+#include "segmem/vm.hpp"
 
 #include <functional>
 #include <iosfwd>
@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 class Runtime;
 
@@ -76,7 +76,7 @@ public:
                                    std::string_view watSrc,
                                    CompileOptions opts = {});
 
-    // Decode and instantiate an Optrich Wasm binary (.wasm) module directly.
+    // Decode and instantiate an SegMem Wasm binary (.wasm) module directly.
     LinkedInstance& instantiateWasm(std::string_view name,
                                     const std::vector<uint8_t>& wasmBytes,
                                     CompileOptions opts = {});
@@ -170,4 +170,4 @@ private:
     std::vector<CallFrame> frames_;
 };
 
-} // namespace optrich
+} // namespace segmem

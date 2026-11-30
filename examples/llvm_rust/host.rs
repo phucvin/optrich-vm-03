@@ -1,6 +1,6 @@
 #![no_std]
 
-//! Safe, zero-overhead (`#[inline(always)]`) wrappers around Optrich VM's
+//! Safe, zero-overhead (`#[inline(always)]`) wrappers around SegMem VM's
 //! `"host"` golden-test trace imports (`trace_i32`, `trace_i64`, `trace_f64`,
 //! `trace_str`, `trace_handle`, `trace_mem_stats`).
 

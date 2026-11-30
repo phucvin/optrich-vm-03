@@ -1,7 +1,7 @@
-#include "optrich/runtime.hpp"
-#include "optrich/minify.hpp"
-#include "optrich/wasm_binary.hpp"
-#include "optrich/compiler.hpp"
+#include "segmem/runtime.hpp"
+#include "segmem/minify.hpp"
+#include "segmem/wasm_binary.hpp"
+#include "segmem/compiler.hpp"
 
 #include <bit>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <ostream>
 #include <string>
 
-namespace optrich {
+namespace segmem {
 
 namespace {
 
@@ -754,11 +754,11 @@ bool Runtime::executeGuestJit(LinkedInstance* inst,
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-#define OPTRICH_RT_COMPUTED_GOTO 1
+#define SEGMEM_RT_COMPUTED_GOTO 1
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #else
-#define OPTRICH_RT_COMPUTED_GOTO 0
+#define SEGMEM_RT_COMPUTED_GOTO 0
 #endif
 
 void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase) {
@@ -807,7 +807,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
 
     Instr ins{};
 
-#if OPTRICH_RT_COMPUTED_GOTO
+#if SEGMEM_RT_COMPUTED_GOTO
     static const void* const kDispatch[static_cast<size_t>(Op::Count_)] = {
         &&L_Nop,
         &&L_Unreachable,
@@ -935,7 +935,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         pc = fn->code.data() + bi.targetPc;
     };
 
-#if OPTRICH_RT_COMPUTED_GOTO
+#if SEGMEM_RT_COMPUTED_GOTO
     DISPATCH();
 #else
     for (;;) {
@@ -1535,7 +1535,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         DISPATCH();
     }
 
-#if !OPTRICH_RT_COMPUTED_GOTO
+#if !SEGMEM_RT_COMPUTED_GOTO
         default:
             throw TrapError("invalid bytecode opcode");
         }
@@ -1545,4 +1545,4 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
 #endif
 }
 
-} // namespace optrich
+} // namespace segmem

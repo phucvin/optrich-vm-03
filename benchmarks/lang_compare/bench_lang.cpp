@@ -1,5 +1,5 @@
-#include "optrich/runtime.hpp"
-#include "optrich/wasm_binary.hpp"
+#include "segmem/runtime.hpp"
+#include "segmem/wasm_binary.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-using namespace optrich;
+using namespace segmem;
 
 static std::vector<uint8_t> readBin(const std::string& p) {
     std::ifstream in(p, std::ios::binary);

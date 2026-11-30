@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace optrich {
+namespace segmem {
 
 struct SExpr {
     enum class Kind : uint8_t { Atom, String, List };
@@ -33,4 +33,4 @@ struct SExpr {
 // Throws CompileError on lexical or syntax errors.
 std::vector<SExpr> parseSExprs(std::string_view src);
 
-} // namespace optrich
+} // namespace segmem

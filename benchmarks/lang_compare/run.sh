@@ -14,7 +14,10 @@ clang --target=wasm64-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize \
 ./build/llvm2wat "$OUT_DIR/bench_c.ll" --emit-wasm -o "$OUT_DIR/bench_c.wasm"
 
 # 2. Rust -> .ll -> .wasm
-WASM64_SYSROOT="${OPTRICH_WASM64_SYSROOT:-$HOME/.local/share/optrich-wasm64-sysroot}"
+WASM64_SYSROOT="${SEGMEM_WASM64_SYSROOT:-$HOME/.local/share/segmem-wasm64-sysroot}"
+if [[ ! -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" && -d "$HOME/.local/share/optrich-wasm64-sysroot/lib/rustlib/wasm64-unknown-unknown/lib" ]]; then
+    WASM64_SYSROOT="$HOME/.local/share/optrich-wasm64-sysroot"
+fi
 if [[ -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" ]] && rustup toolchain list | grep -q '^nightly'; then
     rustc +nightly --target wasm64-unknown-unknown --sysroot "$WASM64_SYSROOT" \
         --edition=2021 -C opt-level=2 -C panic=abort -C overflow-checks=off \
@@ -27,7 +30,7 @@ else
 fi
 ./build/llvm2wat "$OUT_DIR/bench_rs.ll" --emit-wasm -o "$OUT_DIR/bench_rs.wasm"
 
-echo "=== Optrich .wasm binary sizes (bytes) ==="
+echo "=== SegMem .wasm binary sizes (bytes) ==="
 wc -c \
     "$OUT_DIR/bench_c.wasm" \
     "$OUT_DIR/bench_rs.wasm"

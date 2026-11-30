@@ -1,7 +1,7 @@
 ;; Example 09 — Cross-Module Function Pointers & call_ref (main.wat)
 ;;
 ;; Run:
-;;   ./build/optrich \
+;;   ./build/segmem \
 ;;     --link math_ops=examples/09_cross_module_callbacks/math_ops.wat \
 ;;     --link runner=examples/09_cross_module_callbacks/runner.wat \
 ;;     examples/09_cross_module_callbacks/main.wat main

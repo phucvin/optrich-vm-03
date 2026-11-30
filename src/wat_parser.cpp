@@ -1,9 +1,9 @@
-#include "optrich/wat_parser.hpp"
+#include "segmem/wat_parser.hpp"
 
 #include <charconv>
 #include <string>
 
-namespace optrich {
+namespace segmem {
 
 ValType parseValType(std::string_view s, uint32_t line) {
     if (s == "i32")     return ValType::I32;
@@ -439,4 +439,4 @@ WatModule parseWatModule(std::string_view src) {
     return mod;
 }
 
-} // namespace optrich
+} // namespace segmem
