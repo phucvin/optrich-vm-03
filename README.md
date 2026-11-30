@@ -27,6 +27,7 @@ A clean-slate, **no-GC** WebAssembly prototype virtual machine and LLVM IR backe
 * [WebAssembly Segmented Memory Proposal (Draft)](docs/segmented-memory-proposal.md) — Proposal overview, `ptr` (`0x6E`) value type, `0xF0` opcode family, and comparison with Linear Memory and Wasm GC.
 * [Architecture & Memory Model](docs/architecture.md) — Flat `MemoryStore`, segmented pointers, host-safety invariants, WAT opcode set, and multi-module runtime design.
 * [Pointer Representation Notes](docs/pointer-consideration.md) — Design analysis of packed `i64` vs. distinct `ptr` (`0x6E`) value type.
+* [Targeting `wasm32-unknown-unknown`](docs/targeting-wasm32.md) — Options, tradeoffs, and post-implementation doc checklist for targeting `wasm32` instead of `wasm64`.
 * [Memory Access Performance](docs/memory-access-performance.md) — Analysis of `ptr.read_*` / `ptr.write_*` hot-path overhead and optimization options (check collapsing, table caching, peephole writes, frame fast paths, JIT hoisting).
 * [Native C-ABI Lowering (Historical)](docs/c-lowering.md) — Early Phase 3 C-ABI reference (superseded by [`docs/llvm-ir-backend.md`](docs/llvm-ir-backend.md)).
 * [Compiling Static-Typed Languages](docs/multi-language-compilation.md) — Multi-language strategy: LLVM IR → SegMem WAT (Phase 4) and archived alternatives.
