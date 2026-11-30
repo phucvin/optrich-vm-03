@@ -34,6 +34,7 @@ uint8_t encodeValType(ValType t) {
         case ValType::F32:     return kValTypeF32;
         case ValType::F64:     return kValTypeF64;
         case ValType::FuncRef: return kValTypeFuncRef;
+        case ValType::Ptr:     return kValTypePtr;
     }
     throw CompileError("wasm binary: unknown ValType");
 }
@@ -45,6 +46,7 @@ ValType decodeValType(uint8_t b) {
         case kValTypeF32:     return ValType::F32;
         case kValTypeF64:     return ValType::F64;
         case kValTypeFuncRef: return ValType::FuncRef;
+        case kValTypePtr:     return ValType::Ptr;
         default:
             throw CompileError("wasm binary: invalid valtype byte 0x" + std::to_string(b));
     }
@@ -515,6 +517,12 @@ public:
             {"ptr.frame_free",   OptrichSubOp::PtrFrameFree},
             {"ptr.realloc",      OptrichSubOp::PtrRealloc},
             {"ptr.len",          OptrichSubOp::PtrLen},
+            {"ptr.null",         OptrichSubOp::PtrNull},
+            {"ptr.is_null",      OptrichSubOp::PtrIsNull},
+            {"ptr.eq",           OptrichSubOp::PtrEq},
+            {"ptr.ne",           OptrichSubOp::PtrNe},
+            {"ptr.to_i64",       OptrichSubOp::PtrToI64},
+            {"ptr.from_i64",     OptrichSubOp::PtrFromI64},
             {"ptr.read_u8",      OptrichSubOp::PtrReadU8},
             {"ptr.read_i8",      OptrichSubOp::PtrReadI8},
             {"ptr.read_u16",     OptrichSubOp::PtrReadU16},
@@ -523,12 +531,14 @@ public:
             {"ptr.read_i64",     OptrichSubOp::PtrReadI64},
             {"ptr.read_f32",     OptrichSubOp::PtrReadF32},
             {"ptr.read_f64",     OptrichSubOp::PtrReadF64},
+            {"ptr.read_ptr",     OptrichSubOp::PtrReadPtr},
             {"ptr.write_u8",     OptrichSubOp::PtrWriteU8},
             {"ptr.write_u16",    OptrichSubOp::PtrWriteU16},
             {"ptr.write_i32",    OptrichSubOp::PtrWriteI32},
             {"ptr.write_i64",    OptrichSubOp::PtrWriteI64},
             {"ptr.write_f32",    OptrichSubOp::PtrWriteF32},
             {"ptr.write_f64",    OptrichSubOp::PtrWriteF64},
+            {"ptr.write_ptr",    OptrichSubOp::PtrWritePtr},
             {"ptr.copy",         OptrichSubOp::PtrCopy},
             {"ptr.fill",         OptrichSubOp::PtrFill},
             {"ptr.cmp",          OptrichSubOp::PtrCmp},
@@ -682,6 +692,9 @@ private:
         } else if (op == "ref.func") {
             w.u8(0xD2);
             w.u32(resolveIdxOrName(imm, wat_.funcNames, wat_.totalFuncCount(), "function"));
+        } else if (op == "ptr.null") {
+            w.u8(kOptrichPrefix);
+            w.u8(static_cast<uint8_t>(OptrichSubOp::PtrNull));
         } else if (op == "ptr.data") {
             w.u8(kOptrichPrefix);
             w.u8(static_cast<uint8_t>(OptrichSubOp::PtrData));
@@ -1404,7 +1417,7 @@ private:
         uint8_t p = r.peek();
         if (p == 0x40) { r.u8(); return {}; }
         if (p == kValTypeI32 || p == kValTypeI64 || p == kValTypeF32 ||
-            p == kValTypeF64 || p == kValTypeFuncRef) {
+            p == kValTypeF64 || p == kValTypeFuncRef || p == kValTypePtr) {
             r.u8();
             return {decodeValType(p)};
         }
@@ -1466,53 +1479,67 @@ private:
             case OptrichSubOp::FuncRefFromI32:
                 popExpect(ValType::I32); emit(Op::FuncRefFromI32); pushType(ValType::FuncRef); break;
 
+            case OptrichSubOp::PtrNull:
+                emit(Op::PtrNull); pushType(ValType::Ptr); break;
+            case OptrichSubOp::PtrIsNull:
+                popExpect(ValType::Ptr); emit(Op::I64Eqz); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrEq:
+                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Eq); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrNe:
+                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Ne); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrToI64:
+                popExpect(ValType::Ptr); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrFromI64:
+                popExpect(ValType::I64); pushType(ValType::Ptr); break;
             case OptrichSubOp::PtrAdd:
-                popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrAdd); pushType(ValType::I64); break;
+                popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrAdd); pushType(ValType::Ptr); break;
             case OptrichSubOp::PtrAlloc:
-                popExpect(ValType::I32); emit(Op::PtrAlloc); pushType(ValType::I64); break;
+                popExpect(ValType::I32); emit(Op::PtrAlloc); pushType(ValType::Ptr); break;
             case OptrichSubOp::PtrFree:
-                popExpect(ValType::I64); emit(Op::PtrFree); break;
+                popExpect(ValType::Ptr); emit(Op::PtrFree); break;
             case OptrichSubOp::PtrFrameAlloc:
-                popExpect(ValType::I32); emit(Op::PtrFrameAlloc); pushType(ValType::I64); break;
+                popExpect(ValType::I32); emit(Op::PtrFrameAlloc); pushType(ValType::Ptr); break;
             case OptrichSubOp::PtrFrameFree:
-                popExpect(ValType::I64); emit(Op::PtrFrameFree); break;
+                popExpect(ValType::Ptr); emit(Op::PtrFrameFree); break;
             case OptrichSubOp::PtrRealloc:
-                popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrRealloc); pushType(ValType::I64); break;
+                popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrRealloc); pushType(ValType::Ptr); break;
             case OptrichSubOp::PtrLen:
-                popExpect(ValType::I64); emit(Op::PtrLen); pushType(ValType::I32); break;
+                popExpect(ValType::Ptr); emit(Op::PtrLen); pushType(ValType::I32); break;
             case OptrichSubOp::PtrData: {
                 uint32_t dIdx = r.u32();
                 if (dIdx >= mod_.dataSegments.size()) {
                     throw CompileError("wasm binary: ptr.data index out of range");
                 }
                 emit(Op::PtrData, 0, dIdx);
-                pushType(ValType::I64);
+                pushType(ValType::Ptr);
                 break;
             }
-            case OptrichSubOp::PtrReadU8:  popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadU8);  pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI8:  popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI8);  pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadU16: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadU16); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI16: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI16); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI32: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI32); pushType(ValType::I32); break;
-            case OptrichSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI64); pushType(ValType::I64); break;
-            case OptrichSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI32); pushType(ValType::F32); break;
-            case OptrichSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrReadI64); pushType(ValType::F64); break;
-            case OptrichSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteU8);  break;
-            case OptrichSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteU16); break;
-            case OptrichSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI32); break;
-            case OptrichSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI64); break;
-            case OptrichSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI32); break;
-            case OptrichSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::I64); emit(Op::PtrWriteI64); break;
+            case OptrichSubOp::PtrReadU8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU8);  pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI8:  popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI8);  pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadU16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadU16); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI16: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI16); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::I32); break;
+            case OptrichSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::I64); break;
+            case OptrichSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::F32); break;
+            case OptrichSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::F64); break;
+            case OptrichSubOp::PtrReadPtr: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::Ptr); break;
+            case OptrichSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU8);  break;
+            case OptrichSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU16); break;
+            case OptrichSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
+            case OptrichSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case OptrichSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
+            case OptrichSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case OptrichSubOp::PtrWritePtr: popExpect(ValType::Ptr); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
             case OptrichSubOp::PtrCopy:
-                popExpect(ValType::I32); popExpect(ValType::I64); popExpect(ValType::I64);
+                popExpect(ValType::I32); popExpect(ValType::Ptr); popExpect(ValType::Ptr);
                 emit(Op::PtrCopy);
                 break;
             case OptrichSubOp::PtrFill:
-                popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::I64);
+                popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr);
                 emit(Op::PtrFill);
                 break;
             case OptrichSubOp::PtrCmp:
-                popExpect(ValType::I32); popExpect(ValType::I64); popExpect(ValType::I64);
+                popExpect(ValType::I32); popExpect(ValType::Ptr); popExpect(ValType::Ptr);
                 emit(Op::PtrCmp);
                 pushType(ValType::I32);
                 break;
@@ -1637,7 +1664,10 @@ CompiledModule compileWasmBinary(const uint8_t* data, size_t size, CompileOption
                         g.initIndex = r.u32();
                     } else if (op == kOptrichPrefix) {
                         auto sub = static_cast<OptrichSubOp>(r.u8());
-                        if (sub == OptrichSubOp::PtrData) {
+                        if (sub == OptrichSubOp::PtrNull) {
+                            g.initKind = CompiledGlobal::InitKind::ConstSlot;
+                            g.initSlot = Slot::fromU64(0);
+                        } else if (sub == OptrichSubOp::PtrData) {
                             g.initKind = CompiledGlobal::InitKind::PtrData;
                             g.initIndex = r.u32();
                         } else {

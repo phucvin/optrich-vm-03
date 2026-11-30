@@ -3,7 +3,7 @@
 (module
   (data $records "alice:10,bob:25,carol:40,dave:15")
 
-  (func (export "get_records") (result i64 i32)
+  (func (export "get_records") (result ptr i32)
     (ptr.data $records)
     (ptr.len (ptr.data $records)))
 )

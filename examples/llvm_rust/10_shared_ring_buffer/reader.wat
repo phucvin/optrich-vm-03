@@ -1,7 +1,7 @@
 (module
-  (import "ringbuf" "pop~nXE" (func $fn_pop_nXE (param i64) (result i32 i32)))
+  (import "ringbuf" "pop~nXE" (func $fn_pop_nXE (param ptr) (result i32 i32)))
   (export "read~Fwe" (func $fn_read_Fwe))
-  (func $fn_read_Fwe (param $0 i64) (param $1 i64) (param $2 i64) (result i64)
+  (func $fn_read_Fwe (param $0 ptr) (param $1 ptr) (param $2 i64) (result i64)
     (local $3 i64)
     (local $4__t0 i32)
     (local $4__t1 i32)

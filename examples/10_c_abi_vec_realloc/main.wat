@@ -5,12 +5,12 @@
 ;;     --link vec=examples/10_c_abi_vec_realloc/vec.wat \
 ;;     examples/10_c_abi_vec_realloc/main.wat main
 (module
-  (import "host" "print_str" (func $print_str (param i64 i32)))
-  (import "vec" "vec_new"     (func $vec_new     (result i64)))
-  (import "vec" "vec_push"    (func $vec_push    (param i64 i32 i64 i32)))
-  (import "vec" "vec_get_ptr" (func $vec_get_ptr (param i64 i32) (result i64)))
-  (import "vec" "vec_len"     (func $vec_len     (param i64) (result i32)))
-  (import "vec" "vec_free"    (func $vec_free    (param i64)))
+  (import "host" "print_str" (func $print_str (param ptr i32)))
+  (import "vec" "vec_new"     (func $vec_new     (result ptr)))
+  (import "vec" "vec_push"    (func $vec_push    (param ptr i32 ptr i32)))
+  (import "vec" "vec_get_ptr" (func $vec_get_ptr (param ptr i32) (result ptr)))
+  (import "vec" "vec_len"     (func $vec_len     (param ptr) (result i32)))
+  (import "vec" "vec_free"    (func $vec_free    (param ptr)))
 
   (data $t1 "one")
   (data $t2 "two")
@@ -19,8 +19,8 @@
   (data $t5 "five")
 
   (func (export "main") (result i32)
-    (local $v i64)
-    (local $p i64)
+    (local $v ptr)
+    (local $p ptr)
     (local $i i32)
     (local $n i32)
     (local $sum i32)
@@ -36,7 +36,7 @@
     ;; Fetch packed i64 pointer to entry #3 ("four") and print its tag
     (local.set $p (call $vec_get_ptr (local.get $v) (i32.const 3)))
     (call $print_str
-      (ptr.read_i64 (local.get $p) (i32.const 4))
+      (ptr.read_ptr (local.get $p) (i32.const 4))
       (ptr.read_i32 (local.get $p) (i32.const 12)))
 
     ;; Sum all entry IDs via vec_get_ptr: 10+20+30+40+50 = 150

@@ -5,11 +5,11 @@
 ;; Run: ./build/optrich examples/02_flat_memory_and_realloc.wat main
 (module
   (import "host" "print_i32" (func $print_i32 (param i32)))
-  (import "host" "print_str" (func $print_str (param i64 i32)))
+  (import "host" "print_str" (func $print_str (param ptr i32)))
 
   (func (export "main") (result i32)
-    (local $buf i64)
-    (local $copy i64)
+    (local $buf ptr)
+    (local $copy ptr)
     (local $i i32)
 
     ;; Allocate 8-byte buffer and fill with "ABCDEFGH"

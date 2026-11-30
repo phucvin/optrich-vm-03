@@ -27,6 +27,7 @@ inline constexpr uint8_t kValTypeI64     = 0x7E;
 inline constexpr uint8_t kValTypeF32     = 0x7D;
 inline constexpr uint8_t kValTypeF64     = 0x7C;
 inline constexpr uint8_t kValTypeFuncRef = 0x70;
+inline constexpr uint8_t kValTypePtr     = 0x6E;
 
 inline constexpr uint8_t kOptrichPrefix = 0xF0;
 
@@ -44,6 +45,12 @@ enum class OptrichSubOp : uint8_t {
     PtrRealloc    = 0x55,
     PtrLen        = 0x56,
     PtrData       = 0x57, // immediate: u32 dataIdx
+    PtrNull       = 0x58,
+    PtrIsNull     = 0x59,
+    PtrEq         = 0x5A,
+    PtrNe         = 0x5B,
+    PtrToI64      = 0x5C,
+    PtrFromI64    = 0x5D,
 
     PtrReadU8     = 0x60,
     PtrReadI8     = 0x61,
@@ -53,6 +60,7 @@ enum class OptrichSubOp : uint8_t {
     PtrReadI64    = 0x65,
     PtrReadF32    = 0x66,
     PtrReadF64    = 0x67,
+    PtrReadPtr    = 0x68,
 
     PtrWriteU8    = 0x70,
     PtrWriteU16   = 0x71,
@@ -60,6 +68,7 @@ enum class OptrichSubOp : uint8_t {
     PtrWriteI64   = 0x73,
     PtrWriteF32   = 0x74,
     PtrWriteF64   = 0x75,
+    PtrWritePtr   = 0x76,
 
     PtrCopy       = 0x78,
     PtrFill       = 0x79,

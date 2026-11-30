@@ -1,9 +1,9 @@
 (module
-  (import "ringbuf" "push~Kn1" (func $fn_push_Kn1 (param i64 i32) (result i32)))
+  (import "ringbuf" "push~Kn1" (func $fn_push_Kn1 (param ptr i32) (result i32)))
   (export "writ~xVT" (func $fn_writ_xVT))
-  (func $fn_writ_xVT (param $0 i64) (param $1 i64) (param $2 i64) (result i64)
+  (func $fn_writ_xVT (param $0 ptr) (param $1 ptr) (param $2 i64) (result i64)
     (local $3 i64)
-    (local $4 i64)
+    (local $4 ptr)
     (local.set $4 (ptr.add (local.get $1) (i32.wrap_i64 (local.get $2))))
     (block $__blk_3
       (if (i64.eqz (local.get $2))
@@ -22,7 +22,7 @@
             (br $__blk_3)
           )
         )
-        (if (i64.ne (local.get $4) (local.tee $1 (ptr.add (local.get $1) (i32.const 1))))
+        (if (i32.eqz (ptr.eq (local.tee $1 (ptr.add (local.get $1) (i32.const 1))) (local.get $4)))
           (then
             (local.set $3 (i64.add (local.get $3) (i64.const 1)))
             (br $__loop_1)

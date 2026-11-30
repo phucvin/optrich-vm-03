@@ -214,34 +214,34 @@ void Runtime::registerHostFuncs(std::ostream& out) {
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "print_str",
-                     FuncType{{ValType::I64, ValType::I32}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          out << readPtrStr(mem, args[0].val.u64, args[1].val.u32) << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_i32",
-                     FuncType{{ValType::I64, ValType::I32, ValType::I32}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          out << label << ": " << args[2].val.i32 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_i64",
-                     FuncType{{ValType::I64, ValType::I32, ValType::I64}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32, ValType::I64}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          out << label << ": " << args[2].val.i64 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_f64",
-                     FuncType{{ValType::I64, ValType::I32, ValType::F64}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32, ValType::F64}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          out << label << ": " << args[2].val.f64 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_str",
-                     FuncType{{ValType::I64, ValType::I32, ValType::I64, ValType::I32}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32, ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          std::string val   = readPtrStr(mem, args[2].val.u64, args[3].val.u32);
@@ -249,7 +249,7 @@ void Runtime::registerHostFuncs(std::ostream& out) {
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_handle",
-                     FuncType{{ValType::I64, ValType::I32, ValType::I64}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32, ValType::Ptr}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          uint64_t p        = args[2].val.u64;
@@ -264,7 +264,7 @@ void Runtime::registerHostFuncs(std::ostream& out) {
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_mem_stats",
-                     FuncType{{ValType::I64, ValType::I32}, {}},
+                     FuncType{{ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
                          std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
                          MemoryStats st    = mem.stats();
@@ -829,6 +829,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         &&L_I64Const,
         &&L_F32Const,
         &&L_F64Const,
+        &&L_PtrNull,
         &&L_RefNullFunc,
         &&L_RefFunc,
         &&L_RefIsNull,
@@ -1112,6 +1113,7 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(I64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
     CASE(F32Const)    { (sp++)->u32 = ins.b; DISPATCH(); }
     CASE(F64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
+    CASE(PtrNull)     { (sp++)->u64 = 0; DISPATCH(); }
     CASE(RefNullFunc) { (sp++)->funcref = kNullFuncRef; DISPATCH(); }
     CASE(RefFunc)     { (sp++)->funcref = localRefs[ins.b]; DISPATCH(); }
     CASE(RefIsNull)   { sp[-1].i32 = (sp[-1].funcref == kNullFuncRef) ? 1 : 0; DISPATCH(); }

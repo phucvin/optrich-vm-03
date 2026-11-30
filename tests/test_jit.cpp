@@ -120,14 +120,14 @@ static void testJitArithmeticAndRecursion() {
 }
 
 static TypedValue packPtr(HandleId h, uint32_t off = 0) {
-    return TypedValue::i64(static_cast<int64_t>((static_cast<uint64_t>(h) << 32) | off));
+    return TypedValue::ptr(h, off);
 }
 
 static void testJitInlineMemoryAndSafetyTraps() {
     const char* wat = R"(
       (module
         (func (export "sum_arr") (param $n i32) (result i32)
-          (local $p i64)
+          (local $p ptr)
           (local $i i32)
           (local $off i32)
           (local $sum i32)
@@ -151,10 +151,10 @@ static void testJitInlineMemoryAndSafetyTraps() {
           (ptr.free (local.get $p))
           (local.get $sum))
 
-        (func (export "read_at") (param $p i64) (param $off i32) (result i32)
+        (func (export "read_at") (param $p ptr) (param $off i32) (result i32)
           (ptr.read_i32 (local.get $p) (local.get $off)))
 
-        (func (export "write_at") (param $p i64) (param $off i32) (param $v i32)
+        (func (export "write_at") (param $p ptr) (param $off i32) (param $v i32)
           (ptr.write_i32 (local.get $p) (local.get $off) (local.get $v)))
       )
     )";
@@ -232,19 +232,19 @@ static void testJitPackedPtrOpsAndTraps() {
 
       ;; Verify ptr.add wraps low 32 bits WITHOUT borrowing/carrying into high 32-bit handle
       (func (export "test_wrap_preserve_handle") (result i32)
-        (local $p i64)
-        (local $neg i64)
-        (local $back i64)
+        (local $p ptr)
+        (local $neg ptr)
+        (local $back ptr)
         (local.set $p (ptr.alloc (i32.const 16)))
         (ptr.write_i32 (local.get $p) (i32.const 4) (i32.const 123456))
         ;; Subtract 4 from offset 0 -> low32 = 0xFFFFFFFC, high32 must STILL equal original handle!
         (local.set $neg (ptr.add (local.get $p) (i32.const -4)))
         ;; High 32 bits must match
-        (if (i64.ne (i64.shr_u (local.get $neg) (i64.const 32))
-                    (i64.shr_u (local.get $p) (i64.const 32)))
+        (if (i64.ne (i64.shr_u (ptr.to_i64 (local.get $neg)) (i64.const 32))
+                    (i64.shr_u (ptr.to_i64 (local.get $p)) (i64.const 32)))
           (then (return (i32.const -1))))
         ;; Low 32 bits must be 0xFFFFFFFC
-        (if (i32.ne (i32.wrap_i64 (local.get $neg)) (i32.const -4))
+        (if (i32.ne (i32.wrap_i64 (ptr.to_i64 (local.get $neg))) (i32.const -4))
           (then (return (i32.const -2))))
         ;; Adding +8 wraps to offset 4 and reads 123456
         (local.set $back (ptr.add (local.get $neg) (i32.const 8)))
@@ -263,13 +263,13 @@ static void testJitPackedPtrOpsAndTraps() {
       )
 
       (func (export "trap_neg_oob") (result i32)
-        (local $p i64)
+        (local $p ptr)
         (local.set $p (ptr.alloc (i32.const 16)))
         (ptr.read_i32 (ptr.add (local.get $p) (i32.const -4)) (i32.const 0))
       )
 
       (func (export "trap_free_nonzero_off")
-        (local $p i64)
+        (local $p ptr)
         (local.set $p (ptr.alloc (i32.const 16)))
         (ptr.free (ptr.add (local.get $p) (i32.const 4)))
       )

@@ -33,6 +33,7 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
         case ValType::I64:     out << tv.val.i64; break;
         case ValType::F32:     out << tv.val.f32; break;
         case ValType::F64:     out << tv.val.f64; break;
+        case ValType::Ptr:     out << "ptr(" << (tv.val.u64 >> 32) << "+" << static_cast<uint32_t>(tv.val.u64) << ")"; break;
         case ValType::FuncRef: out << "funcref(" << tv.val.funcref << ")"; break;
     }
 }

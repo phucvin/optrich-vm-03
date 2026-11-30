@@ -34,6 +34,7 @@ enum class Op : uint16_t {
     I64Const,       // b = constPoolIdx
     F32Const,       // b = raw uint32_t bits
     F64Const,       // b = constPoolIdx
+    PtrNull,        // pushes 0u64
     RefNullFunc,    // pushes 0
     RefFunc,        // b = moduleFuncIdx (0-based; VM maps to 1-based FuncRef)
     RefIsNull,      // pops funcref, pushes i32 (f == 0)

@@ -4,7 +4,7 @@
 ;;
 ;; Run: ./build/optrich examples/04_data_segments_and_slices.wat main
 (module
-  (import "host" "print_str" (func $print_str (param i64 i32)))
+  (import "host" "print_str" (func $print_str (param ptr i32)))
 
   (data $csv "alpha,beta,gamma,delta")
   (data $target "gamma")
@@ -12,7 +12,7 @@
   ;; Split $csv on ',' without copying any bytes, printing each slice and
   ;; returning the 0-based index of the token matching $target ("gamma" -> 2).
   (func (export "main") (result i32)
-    (local $p i64)
+    (local $p ptr)
     (local $len i32)
     (local $i i32)
     (local $start i32)

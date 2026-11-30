@@ -1,7 +1,7 @@
 (module
   (data $g_main.lbl "c.import_attr.fma\00")
   (import "mathlib" "fma_i32" (func $fn_my_fma (param i32 i32 i32) (result i32)))
-  (import "host" "trac~GTg" (func $fn_trac_GTg (param i64 i32 i32)))
+  (import "host" "trac~GTg" (func $fn_trac_GTg (param ptr i32 i32)))
   (export "main" (func $fn_main))
   (export "main~WrH" (func $fn_main))
   (func $fn_main (result i32)

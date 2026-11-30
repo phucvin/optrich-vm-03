@@ -18,6 +18,7 @@ enum class ValType : uint8_t {
     I64,
     F32,
     F64,
+    Ptr,
     FuncRef,
 };
 
@@ -27,6 +28,7 @@ inline const char* valTypeName(ValType t) {
         case ValType::I64:     return "i64";
         case ValType::F32:     return "f32";
         case ValType::F64:     return "f64";
+        case ValType::Ptr:     return "ptr";
         case ValType::FuncRef: return "funcref";
     }
     return "unknown";
@@ -64,6 +66,10 @@ struct TypedValue {
     static TypedValue i64(int64_t v)      { return {ValType::I64, Slot::fromI64(v)}; }
     static TypedValue f32(float v)        { return {ValType::F32, Slot::fromF32(v)}; }
     static TypedValue f64(double v)       { return {ValType::F64, Slot::fromF64(v)}; }
+    static TypedValue ptr(uint64_t raw)   { return {ValType::Ptr, Slot::fromU64(raw)}; }
+    static TypedValue ptr(HandleId h, uint32_t off = 0) {
+        return {ValType::Ptr, Slot::fromU64((static_cast<uint64_t>(h) << 32) | off)};
+    }
     static TypedValue funcref(FuncRef f)  { return {ValType::FuncRef, Slot::fromFuncRef(f)}; }
 };
 

@@ -691,6 +691,7 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.pushX(X0);
                 break;
 
+            case Op::PtrNull:
             case Op::RefNullFunc:
                 e.pushX(XZR);
                 break;

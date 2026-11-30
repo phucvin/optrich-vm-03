@@ -14,15 +14,15 @@
     (i32.mul (local.get $a) (local.get $b)))
 
   ;; struct Task { int32_t x; int32_t y; int (*op)(int, int); } (12 bytes)
-  (func $run_task (param $t i64) (result i32)
+  (func $run_task (param $t ptr) (result i32)
     (call_ref (type $binop)
       (ptr.read_i32 (local.get $t) (i32.const 0))
       (ptr.read_i32 (local.get $t) (i32.const 4))
       (funcref.from_i32 (ptr.read_i32 (local.get $t) (i32.const 8)))))
 
   (func (export "main") (result i32)
-    (local $t1 i64)
-    (local $t2 i64)
+    (local $t1 ptr)
+    (local $t2 ptr)
     (local $r1 i32)
     (local $r2 i32)
 

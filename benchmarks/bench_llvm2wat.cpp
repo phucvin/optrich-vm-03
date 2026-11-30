@@ -1,4 +1,5 @@
 #include "optrich/runtime.hpp"
+#include "optrich/wasm_binary.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -21,8 +22,7 @@ static std::string readText(const fs::path& p) {
 }
 
 static double timeMs(int iters, auto&& fn) {
-    // Warmup
-    fn();
+    fn(); // warmup
     auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < iters; ++i) {
         fn();
@@ -36,53 +36,73 @@ static void benchSingle(const char* label,
                         const char* fnName,
                         const std::vector<TypedValue>& args,
                         int iters) {
-    std::ostringstream sink;
-    Runtime rtWat;
-    rtWat.registerHostFuncs(sink);
+    std::string wat = readText(watPath);
+    auto wasmBin = encodeWatToWasm(wat);
 
-    auto& iWat = rtWat.instantiateWat("__main__", readText(watPath));
+    auto run = [&](bool jit) -> double {
+        std::ostringstream sink;
+        Runtime rt;
+        rt.setJitEnabled(jit);
+        rt.registerHostFuncs(sink);
+        auto& inst = rt.instantiate("__main__", compileWasmBinary(wasmBin));
+        return timeMs(iters, [&]() {
+            sink.str("");
+            inst.invoke(fnName, args);
+        });
+    };
 
-    double msWat = timeMs(iters, [&]() {
-        sink.str("");
-        iWat.invoke(fnName, args);
-    });
-    std::cout << std::left << std::setw(34) << label
-              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms\n";
+    double msInterp = run(false);
+    double msJit    = run(true);
+    std::cout << std::left << std::setw(32) << label
+              << " interp=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msInterp << " ms"
+              << "   jit=" << std::setw(7) << msJit << " ms"
+              << "   wasm=" << std::setw(6) << wasmBin.size() << " B\n";
 }
 
 static void benchMulti(const char* label,
                        const fs::path& dir,
                        int iters) {
-    std::ostringstream sink;
-    Runtime rtWat;
-    rtWat.registerHostFuncs(sink);
+    std::unordered_map<std::string, std::vector<uint8_t>> bins;
+    size_t totalWasm = 0;
+    for (const auto& entry : fs::directory_iterator(dir)) {
+        if (entry.path().extension() == ".wat") {
+            auto bin = encodeWatToWasm(readText(entry.path()));
+            totalWasm += bin.size();
+            bins[entry.path().stem().string()] = std::move(bin);
+        }
+    }
 
-    auto resolveWat = [&](std::string_view modName) -> CompiledModule {
-        return compileWat(readText(dir / (std::string(modName) + ".wat")));
+    auto run = [&](bool jit) -> double {
+        std::ostringstream sink;
+        Runtime rt;
+        rt.setJitEnabled(jit);
+        rt.registerHostFuncs(sink);
+        auto resolve = [&](std::string_view modName) -> CompiledModule {
+            return compileWasmBinary(bins.at(std::string(modName)));
+        };
+        auto& inst = rt.instantiateWithResolver(
+            "__main__", compileWasmBinary(bins.at("main")), resolve);
+        return timeMs(iters, [&]() {
+            sink.str("");
+            inst.invoke("main");
+        });
     };
 
-    auto& iWat = rtWat.instantiateWithResolver(
-        "__main__", compileWat(readText(dir / "main.wat")), resolveWat);
-
-    double msWat = timeMs(iters, [&]() {
-        sink.str("");
-        iWat.invoke("main");
-    });
-    std::cout << std::left << std::setw(34) << label
-              << " llvm2wat=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msWat << " ms\n";
+    double msInterp = run(false);
+    double msJit    = run(true);
+    std::cout << std::left << std::setw(32) << label
+              << " interp=" << std::right << std::setw(7) << std::fixed << std::setprecision(2) << msInterp << " ms"
+              << "   jit=" << std::setw(7) << msJit << " ms"
+              << "   wasm=" << std::setw(6) << totalWasm << " B\n";
 }
 
 int main() {
-    std::cout << "=== Optrich VM 03: llvm2wat (.wat) Benchmarks ===\n";
+    std::cout << "=== Optrich VM 03: llvm2wat (.wasm) Benchmarks ===\n";
     fs::path root = "examples/llvm_rust";
 
     benchSingle("01 fib(40) x 50k",
                 root / "01_scalars_cfg_and_phi.wat",
                 "fib", {TypedValue::i32(40)}, 50000);
-
-    benchSingle("01 classify_op(3,100,7) x 200k",
-                root / "01_scalars_cfg_and_phi.wat",
-                "classify_op", {TypedValue::i32(3), TypedValue::i32(100), TypedValue::i32(7)}, 200000);
 
     benchSingle("02 stack_alloca main x 20k",
                 root / "02_stack_alloca_and_structs.wat",
@@ -100,6 +120,9 @@ int main() {
 
     benchMulti("14 graph BFS main x 5k",
                root / "14_cross_module_graph_bfs", 5000);
+
+    benchMulti("16 reactive signals x 5k",
+               root / "16_reactive_signals", 5000);
 
     return 0;
 }

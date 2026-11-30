@@ -2,9 +2,9 @@
 ;; Parses "name:score,..." directly from a caller-owned (ptr, len) slice
 ;; with zero heap allocations and zero copying.
 (module
-  (import "host" "print_str" (func $print_str (param i64 i32)))
+  (import "host" "print_str" (func $print_str (param ptr i32)))
 
-  (func $parse_u32 (param $p i64) (param $len i32) (result i32)
+  (func $parse_u32 (param $p ptr) (param $len i32) (result i32)
     (local $i i32)
     (local $acc i32)
     (loop $lp
@@ -19,7 +19,7 @@
           (br $lp))))
     (local.get $acc))
 
-  (func (export "sum_records") (param $p i64) (param $len i32) (result i32)
+  (func (export "sum_records") (param $p ptr) (param $len i32) (result i32)
     (local $i i32)
     (local $tok_start i32)
     (local $colon i32)

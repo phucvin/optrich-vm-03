@@ -833,72 +833,107 @@ private:
         }
 
         // ---- Packed i64 Pointer Ops ----
+        if (op == "ptr.null") {
+            emit(Op::PtrNull);
+            pushType(ValType::Ptr);
+            return;
+        }
+        if (op == "ptr.is_null") {
+            popExpect(ValType::Ptr, line);
+            emit(Op::I64Eqz);
+            pushType(ValType::I32);
+            return;
+        }
+        if (op == "ptr.eq") {
+            popExpect(ValType::Ptr, line);
+            popExpect(ValType::Ptr, line);
+            emit(Op::I64Eq);
+            pushType(ValType::I32);
+            return;
+        }
+        if (op == "ptr.ne") {
+            popExpect(ValType::Ptr, line);
+            popExpect(ValType::Ptr, line);
+            emit(Op::I64Ne);
+            pushType(ValType::I32);
+            return;
+        }
+        if (op == "ptr.to_i64") {
+            popExpect(ValType::Ptr, line);
+            pushType(ValType::I64);
+            return;
+        }
+        if (op == "ptr.from_i64") {
+            popExpect(ValType::I64, line);
+            pushType(ValType::Ptr);
+            return;
+        }
         if (op == "ptr.add") {
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrAdd);
-            pushType(ValType::I64);
+            pushType(ValType::Ptr);
             return;
         }
         if (op == "ptr.data") {
             uint32_t dIdx = parseIndexOrName(imms[0].text, mod_.dataNames, mod_.dataSegments.size(), "data segment", line);
             emit(Op::PtrData, 0, dIdx);
-            pushType(ValType::I64);
+            pushType(ValType::Ptr);
             return;
         }
         if (op == "ptr.alloc") {
             popExpect(ValType::I32, line);
             emit(Op::PtrAlloc);
-            pushType(ValType::I64);
+            pushType(ValType::Ptr);
             return;
         }
         if (op == "ptr.free") {
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrFree);
             return;
         }
         if (op == "ptr.frame_alloc") {
             popExpect(ValType::I32, line);
             emit(Op::PtrFrameAlloc);
-            pushType(ValType::I64);
+            pushType(ValType::Ptr);
             return;
         }
         if (op == "ptr.frame_free") {
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrFrameFree);
             return;
         }
         if (op == "ptr.realloc") {
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrRealloc);
-            pushType(ValType::I64);
+            pushType(ValType::Ptr);
             return;
         }
         if (op == "ptr.len") {
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrLen);
             pushType(ValType::I32);
             return;
         }
         if (op == "ptr.copy") {
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrCopy);
             return;
         }
         if (op == "ptr.fill") {
             popExpect(ValType::I32, line);
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrFill);
             return;
         }
         if (op == "ptr.cmp") {
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
+            popExpect(ValType::Ptr, line);
             emit(Op::PtrCmp);
             pushType(ValType::I32);
             return;
@@ -906,14 +941,14 @@ private:
 
         auto ptrRead = [&](Op pop, ValType res) {
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(pop);
             pushType(res);
         };
         auto ptrWrite = [&](Op pop, ValType valT) {
             popExpect(valT, line);
             popExpect(ValType::I32, line);
-            popExpect(ValType::I64, line);
+            popExpect(ValType::Ptr, line);
             emit(pop);
         };
 
@@ -925,6 +960,7 @@ private:
         if (op == "ptr.read_i64") { ptrRead(Op::PtrReadI64, ValType::I64); return; }
         if (op == "ptr.read_f32") { ptrRead(Op::PtrReadI32, ValType::F32); return; }
         if (op == "ptr.read_f64") { ptrRead(Op::PtrReadI64, ValType::F64); return; }
+        if (op == "ptr.read_ptr") { ptrRead(Op::PtrReadI64, ValType::Ptr); return; }
 
         if (op == "ptr.write_u8")  { ptrWrite(Op::PtrWriteU8,  ValType::I32); return; }
         if (op == "ptr.write_u16") { ptrWrite(Op::PtrWriteU16, ValType::I32); return; }
@@ -932,6 +968,7 @@ private:
         if (op == "ptr.write_i64") { ptrWrite(Op::PtrWriteI64, ValType::I64); return; }
         if (op == "ptr.write_f32") { ptrWrite(Op::PtrWriteI32, ValType::F32); return; }
         if (op == "ptr.write_f64") { ptrWrite(Op::PtrWriteI64, ValType::F64); return; }
+        if (op == "ptr.write_ptr") { ptrWrite(Op::PtrWriteI64, ValType::Ptr); return; }
 
         // ---- Numeric Ops Table ----
         struct OpSpec {
@@ -1169,8 +1206,12 @@ CompiledGlobal compileGlobal(const WatModule& mod, const WatGlobal& wg) {
         checkType(ValType::FuncRef);
         cg.initKind  = CompiledGlobal::InitKind::RefFunc;
         cg.initIndex = parseIndexOrName(imm, mod.funcNames, mod.totalFuncCount(), "function", line);
+    } else if (op == "ptr.null") {
+        checkType(ValType::Ptr);
+        cg.initKind = CompiledGlobal::InitKind::ConstSlot;
+        cg.initSlot = Slot::fromU64(0);
     } else if (op == "ptr.data") {
-        checkType(ValType::I64);
+        checkType(ValType::Ptr);
         cg.initKind  = CompiledGlobal::InitKind::PtrData;
         cg.initIndex = parseIndexOrName(imm, mod.dataNames, mod.dataSegments.size(), "data segment", line);
     } else {

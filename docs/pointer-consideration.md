@@ -104,7 +104,23 @@ Even when a pointer is stored internally as an 8-byte `uint64_t` `(handle << 32)
 * **Binaryen (`wasm-opt`) optimization loss (biggest practical cost):** Standard Wasm has no `ptr` value type. Lowering `ptr` → `i64` cannot be safely lifted back because Binaryen passes (`coalesce-locals`, `local-cse`) can merge `ptr` and `i64` locals; lowering `ptr` → `eqref` turns `ptr.to_i64`/`from_i64` and ordered pointer comparisons into opaque shim calls and blocks `i64` optimizations.
 * **Extra ISA surface & cast noise:** With `i64`, `i64.const 0`, `i64.eqz`, `i64.eq/ne/lt_u/...`, `ptrtoint`, and `inttoptr` are all standard Wasm ops (zero extra opcodes). With `ptr`, you need `ptr.null`, `ptr.is_null`, `ptr.eq`, `ptr.to_i64`, `ptr.from_i64`, and `ptr.read_ptr`/`ptr.write_ptr`.
 
-### Decision
-* **Keep `i64` for now** to preserve maximum Binaryen optimization, smallest `.wasm` size, and minimal ISA surface—matching standard **Wasm64 (`memory64`)**, which also uses `i64` for pointers, while `MemoryStore` enforces 100% host safety at runtime.
-* **Revisit a distinct `ptr` type** only if hand-written WAT / strict host-ABI typing becomes a priority or if Binaryen is replaced by an Optrich-native IR optimizer.
+### Implemented Results: `i64` vs. `ptr` (`ValType::Ptr`, `0x6E`, Binaryen `eqref`)
+
+`ValType::Ptr` has been implemented across the VM, binary codec (`0x6E`), AArch64 baseline JIT, Binaryen bridge (`ptr` ↔ `eqref`, `ptr.null` ↔ `ref.null eq`, `ptr.is_null` ↔ `ref.is_null`, `ptr.eq` ↔ `ref.eq`), `llvm2wat`, examples, and tests. `ptr.to_i64` / `ptr.from_i64` emit zero VM bytecode ops (compile-time type cast only), and `ptr.read_ptr`/`ptr.write_ptr` lower to `Op::PtrReadI64`/`Op::PtrWriteI64` so all `LocalPtr*` superinstructions still apply.
+
+#### Before (`i64`) vs. After (`ptr`) Benchmark (`./build/bench_llvm2wat`, AArch64)
+
+| Benchmark | Interp `i64` → `ptr` | JIT `i64` → `ptr` | `.wasm` Size (`i64` → `ptr`) |
+| :--- | :---: | :---: | :---: |
+| `01 fib(40) x 50k` | 293.1 → 284.7–294.1 ms (~1.00×) | 53.7 → 53.3–55.3 ms (~1.00×) | 497 → 497 B (0.0%) |
+| `02 stack_alloca main x 20k` | 362.8 → 357.4–362.4 ms (~1.01×) | 305.2 → 298.6–302.4 ms (~1.01×) | 550 → 550 B (0.0%) |
+| `03 heap_vec_and_box main x 10k` | 283.4 → 282.1–292.7 ms (~0.99×) | 215.7 → 209.5–240.2 ms (~0.96×) | 959 → 976 B (+1.8%) |
+| `07 DSU multi-mod main x 5k` | 334.6 → 328.4–330.5 ms (~1.02×) | 155.3 → 151.8–164.3 ms (~0.98×) | 1800 → 1840 B (+2.2%) |
+| `13 AST arena eval main x 10k` | 227.4 → 245.2–253.4 ms (~0.91×) | 183.6 → 182.7–190.0 ms (~0.98×) | 942 → 955 B (+1.4%) |
+| `14 graph BFS main x 5k` | 165.9 → 168.8–204.3 ms (~0.90×) | 106.8 → 109.7–122.3 ms (~0.92×) | 1422 → 1480 B (+4.1%) |
+| `16 reactive signals x 5k` | 2551.0 → 2422.8–2503.2 ms (~1.03×) | 1423.6 → 1235.6–1296.2 ms (**1.12×**) | 10650 → 10849 B (+1.9%) |
+
+**Takeaway:**
+* **`.wasm` size overhead is very small (+0% to +4.1%, +1.9% on the largest 10.8 KB benchmark)**, mostly because Binaryen's `coalesce-locals` cannot merge `ptr` and `i64` locals into a single local type run and `ptr.null`/`ptr.is_null`/`ptr.eq` use 2-byte `0xFE` prefixed opcodes instead of 1-byte `i64` opcodes.
+* **Runtime performance is essentially neutral** (within noise on most benchmarks, and ~12% faster on `16 reactive signals` JIT), while gaining full compile-time and link-time `ptr` type safety and self-documenting WAT.
 

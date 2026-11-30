@@ -6,11 +6,11 @@
   (func $__optrich_init
     (ptr.write_i64 (ptr.data $g_vtable.0) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_appl_JMz))))
   )
-  (func $fn_get_9PP (result i64 i64)
+  (func $fn_get_9PP (result ptr ptr)
     (ptr.data $g__RNvCslnsER4Pefn2_10plugin_add12ADD_INSTANCE)
     (ptr.data $g_vtable.0)
   )
-  (func $fn_appl_JMz (param $0 i64) (param $1 i32) (result i32)
+  (func $fn_appl_JMz (param $0 ptr) (param $1 i32) (result i32)
     (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (local.get $1))
   )
 )

@@ -5,7 +5,7 @@
 ;; Run: ./build/optrich examples/07_trap_oob_overflow.trap.wat main
 (module
   (func (export "main") (result i32)
-    (local $p i64)
+    (local $p ptr)
     (local.set $p (ptr.alloc (i32.const 16)))
     (ptr.read_i32 (local.get $p) (i32.const -4)))
 )

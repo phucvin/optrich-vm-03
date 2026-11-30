@@ -268,6 +268,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_I64Const,
         &&L_F32Const,
         &&L_F64Const,
+        &&L_PtrNull,
         &&L_RefNullFunc,
         &&L_RefFunc,
         &&L_RefIsNull,
@@ -521,6 +522,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
     CASE(I64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
     CASE(F32Const)    { (sp++)->u32 = ins.b; DISPATCH(); }
     CASE(F64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
+    CASE(PtrNull)     { (sp++)->u64 = 0; DISPATCH(); }
     CASE(RefNullFunc) { (sp++)->funcref = kNullFuncRef; DISPATCH(); }
     CASE(RefFunc)     { (sp++)->funcref = ins.b + 1; DISPATCH(); }
     CASE(RefIsNull)   { sp[-1].i32 = (sp[-1].funcref == kNullFuncRef) ? 1 : 0; DISPATCH(); }

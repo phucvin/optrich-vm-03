@@ -4,7 +4,7 @@
 ;; Run: ./build/optrich examples/06_trap_use_after_free.trap.wat main
 (module
   (func (export "main") (result i32)
-    (local $p i64)
+    (local $p ptr)
     (local.set $p (ptr.alloc (i32.const 16)))
     (ptr.write_i32 (local.get $p) (i32.const 0) (i32.const 42))
     (ptr.free (local.get $p))

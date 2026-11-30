@@ -53,6 +53,7 @@ static void printTypedValue(const TypedValue& tv) {
         case ValType::I64:     std::cout << tv.val.i64; break;
         case ValType::F32:     std::cout << tv.val.f32; break;
         case ValType::F64:     std::cout << tv.val.f64; break;
+        case ValType::Ptr:     std::cout << "ptr(" << (tv.val.u64 >> 32) << "+" << static_cast<uint32_t>(tv.val.u64) << ")"; break;
         case ValType::FuncRef: std::cout << "funcref(" << tv.val.funcref << ")"; break;
     }
 }
@@ -208,6 +209,9 @@ int main(int argc, char** argv) {
                     break;
                 case ValType::F64:
                     args.push_back(TypedValue::f64(std::strtod(raw, nullptr)));
+                    break;
+                case ValType::Ptr:
+                    args.push_back(TypedValue::ptr(static_cast<uint64_t>(std::strtoull(raw, nullptr, 0))));
                     break;
                 case ValType::FuncRef:
                     args.push_back(TypedValue::funcref(static_cast<FuncRef>(std::strtoul(raw, nullptr, 0))));

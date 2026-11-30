@@ -59,8 +59,8 @@ static void testZeroCopyCrossModulePipeline() {
     const char* producerWat = R"(
     (module
       ;; Allocates an array of n i32s: [10, 20, 30, ...] and returns (ptr, count)
-      (func (export "make_seq") (param $n i32) (result i64 i32)
-        (local $p i64)
+      (func (export "make_seq") (param $n i32) (result ptr i32)
+        (local $p ptr)
         (local $i i32)
         (local.set $p (ptr.alloc (i32.mul (local.get $n) (i32.const 4))))
         (loop $fill
@@ -78,7 +78,7 @@ static void testZeroCopyCrossModulePipeline() {
     const char* transformWat = R"(
     (module
       ;; Scales elements in-place on a caller-owned slice (zero-copy!)
-      (func (export "scale_in_place") (param $p i64) (param $count i32) (param $factor i32)
+      (func (export "scale_in_place") (param $p ptr) (param $count i32) (param $factor i32)
         (local $i i32)
         (local $pos i32)
         (loop $lp
@@ -94,11 +94,11 @@ static void testZeroCopyCrossModulePipeline() {
 
     const char* consumerWat = R"(
     (module
-      (import "producer" "make_seq" (func $make_seq (param i32) (result i64 i32)))
-      (import "transform" "scale_in_place" (func $scale (param i64 i32 i32)))
+      (import "producer" "make_seq" (func $make_seq (param i32) (result ptr i32)))
+      (import "transform" "scale_in_place" (func $scale (param ptr i32 i32)))
 
       (func (export "run") (param $n i32) (result i32)
-        (local $p i64)
+        (local $p ptr)
         (local $cnt i32)
         (local $i i32)
         (local $sum i32)
@@ -141,7 +141,7 @@ static void testCrossModuleCallRefAndModuleIsolation() {
     const char* modAWat = R"(
     (module
       (type $cb (func (param i32) (result i32)))
-      (import "runner" "apply_twice" (func $apply_twice (param i64 i32) (result i32)))
+      (import "runner" "apply_twice" (func $apply_twice (param ptr i32) (result i32)))
 
       (global $bias (mut i32) (i32.const 100))
       (data $tag "MODA")
@@ -154,7 +154,7 @@ static void testCrossModuleCallRefAndModuleIsolation() {
                    (ptr.read_u8 (ptr.data $tag) (i32.const 0))))) ;; 'M' = 77
 
       (func (export "run") (result i32)
-        (local $ctx i64)
+        (local $ctx ptr)
         (local $res i32)
         ;; Store funcref inside a shared flat block and pass to runner module
         (local.set $ctx (ptr.alloc (i32.const 4)))
@@ -173,7 +173,7 @@ static void testCrossModuleCallRefAndModuleIsolation() {
       (type $cb (func (param i32) (result i32)))
       (global $bias (mut i32) (i32.const 9999)) ;; Different module's global with same name
 
-      (func (export "apply_twice") (param $ctx i64) (param $x i32) (result i32)
+      (func (export "apply_twice") (param $ctx ptr) (param $x i32) (result i32)
         (local $fn funcref)
         (local.set $fn (funcref.from_i32 (ptr.read_i32 (local.get $ctx) (i32.const 0))))
         (call_ref (type $cb)
@@ -195,46 +195,46 @@ static void testCrossModuleCallRefAndModuleIsolation() {
 static void testCrossModuleReallocAndHostFuncRef() {
     const char* vecWat = R"(
     (module
-      ;; Dynamic i32 array: header block { data: i64 (0), len: i32 (8), cap: i32 (12) }
-      (func (export "vec_new") (result i64)
-        (local $v i64)
+      ;; Dynamic i32 array: header block { data: ptr (0), len: i32 (8), cap: i32 (12) }
+      (func (export "vec_new") (result ptr)
+        (local $v ptr)
         (local.set $v (ptr.alloc (i32.const 16)))
-        (ptr.write_i64 (local.get $v) (i32.const 0)  (ptr.alloc (i32.const 8))) ;; cap = 2
+        (ptr.write_ptr (local.get $v) (i32.const 0)  (ptr.alloc (i32.const 8))) ;; cap = 2
         (ptr.write_i32 (local.get $v) (i32.const 8)  (i32.const 0))
         (ptr.write_i32 (local.get $v) (i32.const 12) (i32.const 2))
         (local.get $v))
 
-      (func (export "vec_push") (param $v i64) (param $val i32)
-        (local $data i64)
+      (func (export "vec_push") (param $v ptr) (param $val i32)
+        (local $data ptr)
         (local $len i32)
         (local $cap i32)
-        (local.set $data (ptr.read_i64 (local.get $v) (i32.const 0)))
+        (local.set $data (ptr.read_ptr (local.get $v) (i32.const 0)))
         (local.set $len  (ptr.read_i32 (local.get $v) (i32.const 8)))
         (local.set $cap  (ptr.read_i32 (local.get $v) (i32.const 12)))
         (if (i32.eq (local.get $len) (local.get $cap))
           (then
             (local.set $cap (i32.mul (local.get $cap) (i32.const 2)))
             (local.set $data (ptr.realloc (local.get $data) (i32.mul (local.get $cap) (i32.const 4))))
-            (ptr.write_i64 (local.get $v) (i32.const 0)  (local.get $data))
+            (ptr.write_ptr (local.get $v) (i32.const 0)  (local.get $data))
             (ptr.write_i32 (local.get $v) (i32.const 12) (local.get $cap))))
         (ptr.write_i32 (local.get $data) (i32.mul (local.get $len) (i32.const 4)) (local.get $val))
         (ptr.write_i32 (local.get $v) (i32.const 8) (i32.add (local.get $len) (i32.const 1))))
 
-      (func (export "vec_free") (param $v i64)
-        (ptr.free (ptr.read_i64 (local.get $v) (i32.const 0)))
+      (func (export "vec_free") (param $v ptr)
+        (ptr.free (ptr.read_ptr (local.get $v) (i32.const 0)))
         (ptr.free (local.get $v)))
     )
     )";
 
     const char* appWat = R"(
     (module
-      (import "vec" "vec_new"  (func $vec_new  (result i64)))
-      (import "vec" "vec_push" (func $vec_push (param i64 i32)))
-      (import "vec" "vec_free" (func $vec_free (param i64)))
+      (import "vec" "vec_new"  (func $vec_new  (result ptr)))
+      (import "vec" "vec_push" (func $vec_push (param ptr i32)))
+      (import "vec" "vec_free" (func $vec_free (param ptr)))
 
       (func (export "main") (result i32)
-        (local $v i64)
-        (local $data i64)
+        (local $v ptr)
+        (local $data ptr)
         (local $i i32)
         (local $sum i32)
         (local.set $v (call $vec_new))
@@ -246,7 +246,7 @@ static void testCrossModuleReallocAndHostFuncRef() {
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $push))))
         ;; Read directly from vec's backing buffer in app module (zero-copy!)
-        (local.set $data (ptr.read_i64 (local.get $v) (i32.const 0)))
+        (local.set $data (ptr.read_ptr (local.get $v) (i32.const 0)))
         (local.set $i (i32.const 0))
         (loop $acc
           (if (i32.lt_s (local.get $i) (i32.const 10))
@@ -364,12 +364,12 @@ static void testUnifiedHostFuncsAndMemStats() {
     const char* wat = R"(
       (module
         (import "host" "print_i32"       (func $print_i32 (param i32)))
-        (import "host" "print_str"       (func $print_str (param i64 i32)))
-        (import "host" "trace_mem_stats" (func $trace_mem (param i64 i32)))
+        (import "host" "print_str"       (func $print_str (param ptr i32)))
+        (import "host" "trace_mem_stats" (func $trace_mem (param ptr i32)))
         (data $msg "hello")
         (data $lbl "after")
         (func (export "run")
-          (local $p i64)
+          (local $p ptr)
           (call $print_i32 (i32.const 7))
           (call $print_str (ptr.data $msg) (i32.const 5))
           (local.set $p (ptr.alloc (i32.const 64)))
@@ -542,20 +542,20 @@ static void testCollisionSafeMinification() {
 }
 
 static void testVmPrimitives() {
-    // 1. Packed i64 pointer low-bit tagging/untagging roundtrip
+    // 1. Packed ptr low-bit tagging/untagging roundtrip via ptr.to_i64 / ptr.from_i64
     {
         const char* wat = R"(
             (module
               (func (export "roundtrip") (result i32)
-                (local $p i64)
+                (local $p ptr)
                 (local $tagged i64)
-                (local $untagged i64)
+                (local $untagged ptr)
                 (local $val i32)
                 (local.set $p (ptr.alloc (i32.const 16)))
                 (ptr.write_i32 (local.get $p) (i32.const 8) (i32.const 12345))
                 ;; low-bit tag & untag (bits 0..1) on packed (handle << 32) | 8
-                (local.set $tagged (i64.or (ptr.add (local.get $p) (i32.const 8)) (i64.const 1)))
-                (local.set $untagged (i64.and (local.get $tagged) (i64.const -4)))
+                (local.set $tagged (i64.or (ptr.to_i64 (ptr.add (local.get $p) (i32.const 8))) (i64.const 1)))
+                (local.set $untagged (ptr.from_i64 (i64.and (local.get $tagged) (i64.const -4))))
                 (local.set $val (ptr.read_i32 (local.get $untagged) (i32.const 0)))
                 (ptr.free (local.get $p))
                 (local.get $val)
@@ -570,14 +570,14 @@ static void testVmPrimitives() {
         EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
     }
 
-    // 2. Host safety: forged packed i64 pointer traps on read and free
+    // 2. Host safety: forged ptr via ptr.from_i64 traps on read and free
     {
         const char* wat = R"(
             (module
               (func (export "bad_read") (result i32)
-                (ptr.read_i32 (i64.shl (i64.const 999) (i64.const 32)) (i32.const 0)))
+                (ptr.read_i32 (ptr.from_i64 (i64.shl (i64.const 999) (i64.const 32))) (i32.const 0)))
               (func (export "bad_free")
-                (ptr.free (i64.shl (i64.const 999) (i64.const 32))))
+                (ptr.free (ptr.from_i64 (i64.shl (i64.const 999) (i64.const 32)))))
             )
         )";
         Runtime rt;

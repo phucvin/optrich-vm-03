@@ -40,7 +40,7 @@ int main() {
         const char* wat = R"(
         (module
           (func (export "sum_arr") (param $n i32) (result i32)
-            (local $buf i64)
+            (local $buf ptr)
             (local $i i32)
             (local $off i32)
             (local $sum i32)
@@ -100,15 +100,15 @@ int main() {
     {
         const char* libWat = R"(
         (module
-          (func (export "read_at") (param $p i64) (param $off i32) (result i32)
+          (func (export "read_at") (param $p ptr) (param $off i32) (result i32)
             (ptr.read_i32 (local.get $p) (local.get $off)))
         )
         )";
         const char* appWat = R"(
         (module
-          (import "lib" "read_at" (func $read_at (param i64 i32) (result i32)))
+          (import "lib" "read_at" (func $read_at (param ptr i32) (result i32)))
           (func (export "run") (param $iters i32) (result i32)
-            (local $p i64)
+            (local $p ptr)
             (local $i i32)
             (local $sum i32)
             (local.set $p (ptr.alloc (i32.const 16)))

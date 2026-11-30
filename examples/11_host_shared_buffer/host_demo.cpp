@@ -18,7 +18,7 @@ static std::string readFile(const char* path) {
 }
 
 static TypedValue packPtr(HandleId h, uint32_t off = 0) {
-    return TypedValue::i64(static_cast<int64_t>((static_cast<uint64_t>(h) << 32) | off));
+    return TypedValue::ptr(h, off);
 }
 
 int main() {

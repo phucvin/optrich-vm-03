@@ -112,9 +112,8 @@ bool isCheapAtomExpr(std::string_view expr) {
            expr.starts_with("(i64.const ") ||
            expr.starts_with("(f32.const ") ||
            expr.starts_with("(f64.const ") ||
-           expr.starts_with("(mem.data ") ||
            expr.starts_with("(ptr.data ") ||
-           expr == "(handle.null)";
+           expr == "(ptr.null)";
 }
 
 bool splitPtrAdd(std::string_view expr, std::string& baseOut, std::string& offOut) {
@@ -414,7 +413,7 @@ public:
                     if (r.addend != 0) {
                         tgt = "(ptr.add " + tgt + " (i32.const " + std::to_string(r.addend) + "))";
                     }
-                    out << "    (ptr.write_i64 (ptr.data " << watDataId(r.globalName)
+                    out << "    (ptr.write_ptr (ptr.data " << watDataId(r.globalName)
                         << ") (i32.const " << r.byteOffset << ") " << tgt << ")\n";
                 }
             }
@@ -460,7 +459,7 @@ private:
             case LlvmType::Kind::Double:
                 return {"f64"};
             case LlvmType::Kind::Ptr:
-                return {"i64"};
+                return {"ptr"};
             case LlvmType::Kind::Array: {
                 auto elemSlots = flattenType(*t.elem);
                 std::vector<std::string> out;
@@ -781,7 +780,7 @@ private:
                 else if (s == "i64") out.push_back("(i64.const 0)");
                 else if (s == "f32") out.push_back("(f32.const 0.0)");
                 else if (s == "f64") out.push_back("(f64.const 0.0)");
-                else if (s == "handle") out.push_back("(handle.null)");
+                else if (s == "ptr") out.push_back("(ptr.null)");
                 else out.push_back("(i32.const 0)");
             }
             return out;
@@ -809,7 +808,7 @@ private:
             if (resolveConstPtrTarget(*c, target, isFunc, addend)) {
                 if (isFunc) {
                     markFuncReferenced(target);
-                    return {"(i64.extend_i32_u (funcref.to_i32 (ref.func " + watFuncId(target) + ")))"};
+                    return {"(ptr.from_i64 (i64.extend_i32_u (funcref.to_i32 (ref.func " + watFuncId(target) + "))))"};
                 } else {
                     referencedGlobals_.insert(target);
                     std::string base = "(ptr.data " + watDataId(target) + ")";
@@ -818,14 +817,14 @@ private:
                 }
             }
             if (c->kind == LlvmConst::Kind::ConstIntToPtr) {
-                return {"(i64.const " + std::to_string(c->inner->intVal) + ")"};
+                return {"(ptr.from_i64 (i64.const " + std::to_string(c->inner->intVal) + "))"};
             }
-            return {"(i64.const 0)"};
+            return {"(ptr.null)"};
         }
 
         if (c->kind == LlvmConst::Kind::ConstPtrToInt) {
             auto p = evalConst(*LlvmType::makePtr(), c->inner.get());
-            std::string packed = p[0];
+            std::string packed = "(ptr.to_i64 " + p[0] + ")";
             if (t.kind == LlvmType::Kind::Int && t.intBits <= 32) {
                 return {"(i32.wrap_i64 " + packed + ")"};
             }
@@ -915,7 +914,7 @@ private:
                      << hExpr << " " << addr(byteDelta) << "))\n";
                 return;
             case LlvmType::Kind::Ptr:
-                body << ind << "(local.set " << dstLocals[slotIdx++] << " (ptr.read_i64 "
+                body << ind << "(local.set " << dstLocals[slotIdx++] << " (ptr.read_ptr "
                      << hExpr << " " << addr(byteDelta) << "))\n";
                 return;
             case LlvmType::Kind::Array: {
@@ -973,7 +972,7 @@ private:
                      << valExprs[slotIdx++] << ")\n";
                 return;
             case LlvmType::Kind::Ptr:
-                body << ind << "(ptr.write_i64 " << hExpr << " " << addr(byteDelta) << " "
+                body << ind << "(ptr.write_ptr " << hExpr << " " << addr(byteDelta) << " "
                      << valExprs[slotIdx++] << ")\n";
                 return;
             case LlvmType::Kind::Array: {
@@ -1198,7 +1197,7 @@ private:
         if (isDirect && directName == "posix_memalign") {
             auto memptr = evalValue(ctx, inst.callArgs[0]);
             auto sz = evalValue(ctx, inst.callArgs[2])[0];
-            body << ind << "(ptr.write_i64 " << memptr[0] << " (i32.const 0) (ptr.alloc "
+            body << ind << "(ptr.write_ptr " << memptr[0] << " (i32.const 0) (ptr.alloc "
                  << foldWrapI64(sz) << "))\n";
             if (!inst.result.empty()) {
                 auto dst = ctx.valLocals.at(inst.result);
@@ -1221,7 +1220,7 @@ private:
             size_t newSzIdx = (inst.callArgs.size() >= 4) ? 3 : 1;
             auto newSz = foldWrapI64(evalValue(ctx, inst.callArgs[newSzIdx])[0]);
             auto dst = ctx.valLocals.at(inst.result);
-            body << ind << "(if (i64.eqz " << p[0] << ")\n";
+            body << ind << "(if (ptr.is_null " << p[0] << ")\n";
             body << ind << "  (then (local.set " << dst[0] << " (ptr.alloc " << newSz << ")))\n";
             body << ind << "  (else (local.set " << dst[0] << " (ptr.realloc " << p[0]
                  << " " << newSz << "))))\n";
@@ -1235,7 +1234,7 @@ private:
             if (directName == "optrich_free") {
                 body << ind << "(ptr.free " << p[0] << ")\n";
             } else {
-                body << ind << "(if (i64.ne " << p[0] << " (i64.const 0)) (then (ptr.free " << p[0] << ")))\n";
+                body << ind << "(if (i32.eqz (ptr.is_null " << p[0] << ")) (then (ptr.free " << p[0] << ")))\n";
             }
             return;
         }
@@ -1322,7 +1321,7 @@ private:
             auto fnPtr = evalValue(ctx, inst.callee);
             callExpr << "(call_ref (type $__sig_" << sigId << ")";
             for (const auto& fa : flatArgs) callExpr << " " << fa;
-            callExpr << " (funcref.from_i32 " << foldWrapI64(fnPtr[0]) << "))";
+            callExpr << " (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 " << fnPtr[0] << "))))";
         }
 
         if (retTypes.empty() || inst.result.empty()) {
@@ -1514,7 +1513,7 @@ private:
                     poffExpr = "(i32.const 0)";
                 }
                 if (multiSlot && !isCheapAtomExpr(phExpr)) {
-                    std::string ph = ctx.allocTemp("i64");
+                    std::string ph = ctx.allocTemp("ptr");
                     body << ind << "(local.set " << ph << " " << phExpr << ")\n";
                     phExpr = "(local.get " + ph + ")";
                 }
@@ -1540,7 +1539,7 @@ private:
                     poffExpr = "(i32.const 0)";
                 }
                 if (multiSlot && !isCheapAtomExpr(phExpr)) {
-                    std::string ph = ctx.allocTemp("i64");
+                    std::string ph = ctx.allocTemp("ptr");
                     body << ind << "(local.set " << ph << " " << phExpr << ")\n";
                     phExpr = "(local.get " + ph + ")";
                 }
@@ -1569,7 +1568,7 @@ private:
                     poffExpr = "(i32.const 0)";
                 }
                 if (!isCheapAtomExpr(phExpr)) {
-                    std::string ph = ctx.allocTemp("i64");
+                    std::string ph = ctx.allocTemp("ptr");
                     body << ind << "(local.set " << ph << " " << phExpr << ")\n";
                     phExpr = "(local.get " + ph + ")";
                 }
@@ -1636,7 +1635,7 @@ private:
                     poffExpr = "(i32.const 0)";
                 }
                 if (!isCheapAtomExpr(phExpr)) {
-                    std::string ph = ctx.allocTemp("i64");
+                    std::string ph = ctx.allocTemp("ptr");
                     body << ind << "(local.set " << ph << " " << phExpr << ")\n";
                     phExpr = "(local.get " + ph + ")";
                 }
@@ -1648,9 +1647,10 @@ private:
                 const LlvmType& t = mod_.resolveType(*inst.auxType);
                 auto dst = inst.result.empty() ? std::vector<std::string>{} : ctx.valLocals.at(inst.result);
                 {
-                    bool is64 = (t.kind == LlvmType::Kind::Ptr) || (t.kind == LlvmType::Kind::Int && t.intBits > 32);
-                    std::string pfx = is64 ? "i64." : "i32.";
-                    std::string oldLoc = dst.empty() ? ctx.allocTemp(is64 ? "i64" : "i32") : dst[0];
+                    bool isPtr = (t.kind == LlvmType::Kind::Ptr);
+                    bool is64 = !isPtr && (t.kind == LlvmType::Kind::Int && t.intBits > 32);
+                    std::string pfx = isPtr ? "ptr." : (is64 ? "i64." : "i32.");
+                    std::string oldLoc = dst.empty() ? ctx.allocTemp(isPtr ? "ptr" : (is64 ? "i64" : "i32")) : dst[0];
                     std::string okLoc = dst.empty() ? ctx.allocTemp("i32") : dst[1];
                     std::vector<std::string> oldLocs = {oldLoc};
                     size_t loadSlot = 0;
@@ -1812,19 +1812,23 @@ private:
                     auto a = evalValue(ctx, inst.operands[0]);
                     auto b = evalValue(ctx, inst.operands[1]);
                     std::string expr;
-                    if (inst.pred == "eq" && b[0] == "(i64.const 0)") {
-                        expr = "(i64.eqz " + a[0] + ")";
+                    if (inst.pred == "eq" && b[0] == "(ptr.null)") {
+                        expr = "(ptr.is_null " + a[0] + ")";
+                    } else if (inst.pred == "ne" && b[0] == "(ptr.null)") {
+                        expr = "(i32.eqz (ptr.is_null " + a[0] + "))";
+                    } else if (inst.pred == "eq") {
+                        expr = "(ptr.eq " + a[0] + " " + b[0] + ")";
+                    } else if (inst.pred == "ne") {
+                        expr = "(ptr.ne " + a[0] + " " + b[0] + ")";
                     } else {
-                        std::string op = (inst.pred == "eq")  ? "i64.eq" :
-                                         (inst.pred == "ne")  ? "i64.ne" :
-                                         (inst.pred == "ult") ? "i64.lt_u" :
+                        std::string op = (inst.pred == "ult") ? "i64.lt_u" :
                                          (inst.pred == "ule") ? "i64.le_u" :
                                          (inst.pred == "ugt") ? "i64.gt_u" :
                                          (inst.pred == "uge") ? "i64.ge_u" :
                                          (inst.pred == "slt") ? "i64.lt_s" :
                                          (inst.pred == "sle") ? "i64.le_s" :
                                          (inst.pred == "sgt") ? "i64.gt_s" : "i64.ge_s";
-                        expr = "(" + op + " " + a[0] + " " + b[0] + ")";
+                        expr = "(" + op + " (ptr.to_i64 " + a[0] + ") (ptr.to_i64 " + b[0] + "))";
                     }
                     ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
                     return;
@@ -1953,7 +1957,7 @@ private:
             }
 
             case LlvmOp::PtrToInt: {
-                std::string packed = evalValue(ctx, inst.operands[0])[0];
+                std::string packed = "(ptr.to_i64 " + evalValue(ctx, inst.operands[0])[0] + ")";
                 if (inst.resultType->intBits <= 32) {
                     packed = foldWrapI64(packed);
                 }
@@ -1964,8 +1968,8 @@ private:
             case LlvmOp::IntToPtr: {
                 auto v = evalValue(ctx, inst.operands[0])[0];
                 std::string expr = (inst.operands[0].type->intBits <= 32)
-                    ? "(i64.extend_i32_u " + v + ")"
-                    : v;
+                    ? "(ptr.from_i64 (i64.extend_i32_u " + v + "))"
+                    : "(ptr.from_i64 " + v + ")";
                 ctx.emitPureScalar(inst.result, expr, ctx.blockIndex.at(bb.label), body, ind);
                 return;
             }
@@ -2628,7 +2632,7 @@ private:
         }
 
         if (ctx.frameSize > 0) {
-            ctx.localDecls.emplace_back("$__frame", "i64");
+            ctx.localDecls.emplace_back("$__frame", "ptr");
         }
         bool needsDispatch = fn.blocks.size() > 1;
         if (needsDispatch) {
