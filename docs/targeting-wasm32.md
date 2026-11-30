@@ -21,13 +21,15 @@ Keep the existing `LLVM IR → llvm2wat → SegMem` pipeline, change `LlvmModule
   * **Stable Rust out of the box:** Works with `rustc --target wasm32-unknown-unknown` (Tier 2, prebuilt `core`/`alloc`) and `clang --target=wasm32-unknown-unknown`.
   * **Preserves zero-copy cross-module `&[T]` / `&mut T`:** Native pointers still carry segment identity, so idiomatic Rust/C references compose transparently across modules without wrappers or copying.
   * **Smaller memory footprint & cleaner codegen:** `Vec<T>` shrinks from 24 B → 12 B, `&[T]` from 16 B → 8 B, and `usize` becomes `i32` (removing `i32.wrap_i64` noise on indices and lengths).
-  * **Keeps O(1) `blocks[id]` lookup** in both the interpreter and JIT.
+  * **Keeps O(1) `blocks[id]` lookup** in both the interpreter and JIT, with a much smaller, cache-friendly `blocks_` table (e.g., max 4K entries = 64 KiB for `12+20`, fitting in L1/L2 cache).
+  * **Unlimited lifetime allocations via ID reuse:** `MemoryStore` already recycles freed segment IDs via `freeList_` (`src/memory_store.cpp`), so short-lived heap allocations and `ptr.frame_alloc` stack frames are continuously reused.
 * **Negative impacts:**
-  * **Severe hard limits on segment count vs. max allocation size:**
-    * `16 + 16` bits → max **65,535 segments**, max **64 KiB** per allocation.
-    * `12 + 20` bits → max **4,095 segments**, max **1 MiB** per allocation.
-    * `10 + 22` bits → max **1,023 segments**, max **4 MiB** per allocation.
-  * **Weaker use-after-free (UAF) trapping:** With a small `segment_id` space, IDs must be recycled via a free-list, so dangling pointers can silently alias newly allocated segments (host memory safety still holds, but guest UAF detection degrades).
+  * **Hard limits on *concurrently live* segments vs. max single allocation size:** Because IDs are recycled, the segment-ID cap is on **simultaneously live segments** (live heap allocations + static `(data ...)` segments + active `ptr.frame_alloc` call-stack frames), while the offset cap is a hard ceiling on any single allocation:
+    * `16 + 16` bits → max **65,535 live segments**, max **64 KiB** per allocation.
+    * `12 + 20` bits → max **4,095 live segments**, max **1 MiB** per allocation.
+    * `10 + 22` bits → max **1,023 live segments**, max **4 MiB** per allocation.
+    * Object-heavy workloads (trees, ASTs, reactive graphs, `Vec<String>`) can exhaust 1K–4K live IDs unless backed by arenas.
+  * **Smaller quarantine window for delayed UAF trapping:** Because `MemoryStore` already uses LIFO `freeList_` reuse in 64-bit mode, immediate `free` → `alloc` reuse behaves the same way today (host memory safety always holds). However, if FIFO/quarantine reuse is ever added to catch delayed UAFs, a smaller ID space wraps around much sooner.
   * **VM/ISA churn:** `ptr.to_i64`/`ptr.from_i64` become `i32`, `ptr.read_ptr`/`ptr.write_ptr` become 4-byte loads/stores, and `MemoryStore`, `vm.cpp`, `jit.cpp`, `llvm_parser.cpp`, `llvm2wat.cpp`, and `binaryen_opt.cpp` all need 32-bit packing updates.
 
 ---
@@ -96,8 +98,8 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 | :--- | :--- | :--- | :--- | :--- |
 | **Rust toolchain** | Nightly + `-Z build-std` | **Stable `wasm32`** | **Stable `wasm32`** | **Stable `wasm32`** (any lang) |
 | **Zero-copy `&[T]` across modules** | Yes | Yes | Yes | No (needs wrappers/copying) |
-| **Per-alloc bounds & UAF traps** | Strong (4B IDs) | Weakened (small ID space) | Moderate (addr reuse) | No (whole-memory bounds only) |
-| **Max alloc / segment count** | 4 GiB / 4B segments | Tight (e.g., 64 KiB / 65K) | Up to 4 GiB total | 4 GiB per module |
+| **Per-alloc bounds & UAF traps** | Strong (LIFO reuse; 4B quarantine cap) | Same LIFO reuse; smaller quarantine cap | Moderate (addr reuse) | No (whole-memory bounds only) |
+| **Max alloc / live segments** | 4 GiB / 4B live | Tight (e.g., 64 KiB / 65K live) | Up to 4 GiB total | 4 GiB per module |
 | **Memory access speed** | Fast (`blocks[p >> 32]`) | Fast (`blocks[p >> k]`) | Slower (radix/TLB lookup) | Fast (single `$mem` base) |
 | **Struct / `usize` footprint** | 8 B ptr & `usize` | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** |
 
