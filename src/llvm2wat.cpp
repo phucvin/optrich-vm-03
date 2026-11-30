@@ -78,7 +78,185 @@ std::string sanitizeId(std::string_view s) {
     return out;
 }
 
-std::string watDataId(std::string_view name) { return "$g_" + sanitizeId(name); }
+bool isAnonymousGlobalName(std::string_view name) {
+    if (name.starts_with("alloc_")) {
+        std::string_view rest = name.substr(6);
+        if (rest.size() >= 8) {
+            bool allHex = true;
+            for (char c : rest) {
+                if (!std::isxdigit(static_cast<unsigned char>(c))) {
+                    allHex = false;
+                    break;
+                }
+            }
+            if (allHex) return true;
+        }
+    }
+    if (name == ".str" || name.starts_with(".str.") ||
+        name.starts_with("str.") ||
+        name.starts_with("anon.") || name.starts_with("anon_") ||
+        name.starts_with("__const.")) {
+        return true;
+    }
+    return false;
+}
+
+// Extract a readable suffix from a length-prefixed mangled identifier (Rust v0 / Itanium C++).
+bool parseLenPrefixedTail(std::string_view s, std::string& out) {
+    // Strip optional trailing ".<digits>" LLVM uniquifier
+    size_t end = s.size();
+    size_t dot = s.rfind('.');
+    if (dot != std::string_view::npos && dot + 1 < s.size()) {
+        bool allDig = true;
+        for (size_t i = dot + 1; i < s.size(); ++i) {
+            if (!std::isdigit(static_cast<unsigned char>(s[i]))) {
+                allDig = false;
+                break;
+            }
+        }
+        if (allDig) end = dot;
+    }
+    s = s.substr(0, end);
+
+    // Try matching <len>[_]<ident> ending exactly at `s.size()`
+    for (size_t i = s.size(); i > 0; --i) {
+        if (!std::isdigit(static_cast<unsigned char>(s[i - 1]))) continue;
+        // Find start of digit run
+        size_t dStart = i - 1;
+        while (dStart > 0 && std::isdigit(static_cast<unsigned char>(s[dStart - 1]))) {
+            --dStart;
+        }
+        if (s[dStart] == '0') {
+            i = dStart + 1;
+            continue;
+        }
+        size_t len = 0;
+        bool overflow = false;
+        for (size_t k = dStart; k < i; ++k) {
+            len = len * 10 + static_cast<size_t>(s[k] - '0');
+            if (len > s.size()) {
+                overflow = true;
+                break;
+            }
+        }
+        if (!overflow && len > 0) {
+            size_t identStart = i;
+            // Rust v0 inserts '_' before identifiers starting with digit or '_'
+            if (identStart < s.size() && s[identStart] == '_' && identStart + 1 + len == s.size()) {
+                ++identStart;
+            }
+            if (identStart + len == s.size()) {
+                std::string_view ident = s.substr(identStart, len);
+                bool valid = true;
+                for (char c : ident) {
+                    unsigned char uc = static_cast<unsigned char>(c);
+                    if (!std::isalnum(uc) && c != '_') {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid) {
+                    out = std::string(ident);
+                    return true;
+                }
+            }
+        }
+        i = dStart + 1;
+    }
+    return false;
+}
+
+std::string trySlugFromBytes(const std::vector<uint8_t>& bytes) {
+    if (bytes.empty()) return {};
+    size_t len = bytes.size();
+    // Strip a single trailing NUL terminator (C strings)
+    if (bytes[len - 1] == 0) {
+        --len;
+    }
+    if (len == 0) return {};
+
+    // Require all bytes to be printable ASCII or common whitespace
+    for (size_t i = 0; i < len; ++i) {
+        uint8_t b = bytes[i];
+        if (!((b >= 0x20 && b <= 0x7e) || b == '\t' || b == '\n' || b == '\r')) {
+            return {};
+        }
+    }
+
+    constexpr size_t kMaxSlugLen = 24;
+    std::string slug;
+    slug.reserve(std::min(len, kMaxSlugLen));
+    bool lastUnderscore = false;
+    for (size_t i = 0; i < len && slug.size() < kMaxSlugLen; ++i) {
+        unsigned char b = bytes[i];
+        if (std::isalnum(b)) {
+            slug.push_back(static_cast<char>(b));
+            lastUnderscore = false;
+        } else if (!slug.empty() && !lastUnderscore) {
+            slug.push_back('_');
+            lastUnderscore = true;
+        }
+    }
+    while (!slug.empty() && slug.back() == '_') {
+        slug.pop_back();
+    }
+    return slug;
+}
+
+std::string makeSemanticDataBaseName(std::string_view llvmName,
+                                     const std::vector<uint8_t>& bytes,
+                                     uint32_t& anonCounter) {
+    // 1. C++ Itanium vtable: _ZTV<len><TypeName>
+    if (llvmName.starts_with("_ZTV")) {
+        std::string cls;
+        if (parseLenPrefixedTail(llvmName.substr(4), cls)) {
+            return "$vtable_" + cls;
+        }
+    }
+
+    // 2. Rust vtable: vtable.<N>
+    if (llvmName.starts_with("vtable.")) {
+        return "$vtable_" + sanitizeId(llvmName.substr(7));
+    }
+
+    // 3. Anonymous constants (rustc alloc_<hash>, clang .str*, anon.*, __const.*)
+    if (isAnonymousGlobalName(llvmName)) {
+        std::string slug = trySlugFromBytes(bytes);
+        if (!slug.empty()) {
+            return "$str_" + slug;
+        }
+        return "$data_" + std::to_string(anonCounter++);
+    }
+
+    // 4. Rust v0 mangled statics (_R...) or C++ function-local statics (_ZZ...E...)
+    if (llvmName.starts_with("_R")) {
+        std::string ident;
+        if (parseLenPrefixedTail(llvmName, ident)) {
+            return "$g_" + ident;
+        }
+    }
+    if (llvmName.starts_with("_ZZ")) {
+        size_t ePos = llvmName.rfind('E');
+        if (ePos != std::string_view::npos && ePos + 1 < llvmName.size()) {
+            std::string ident;
+            if (parseLenPrefixedTail(llvmName.substr(ePos + 1), ident)) {
+                return "$g_" + ident;
+            }
+        }
+    }
+
+    // 5. Already-clean user/LLVM global name
+    return "$g_" + sanitizeId(llvmName);
+}
+
+void replaceAllInPlace(std::string& text, std::string_view from, std::string_view to) {
+    if (from.empty() || from == to) return;
+    size_t pos = 0;
+    while ((pos = text.find(from, pos)) != std::string::npos) {
+        text.replace(pos, from.size(), to);
+        pos += to.size();
+    }
+}
 
 bool parseI32Const(std::string_view expr, int32_t& out) {
     if (!expr.starts_with("(i32.const ") || !expr.ends_with(")")) return false;
@@ -341,6 +519,20 @@ public:
         for (const auto& g : mod_.globals) {
             if (!g.isExternDecl && liveGlobals.count(g.name)) {
                 serializeGlobal(g);
+            }
+        }
+
+        // Assign clean semantic WAT names to all live data segments in deterministic
+        // declaration order, then rewrite placeholders emitted in function bodies.
+        uint32_t anonDataCounter = 0;
+        for (const auto& d : dataSegments_) {
+            assignDataWatName(d.first, d.second, anonDataCounter);
+        }
+        if (!rawDataPlaceholders_.empty()) {
+            for (auto& fb : funcBodies) {
+                for (const auto& [llvmName, placeholder] : rawDataPlaceholders_) {
+                    replaceAllInPlace(fb, placeholder, watDataId(llvmName));
+                }
             }
         }
 
@@ -811,7 +1003,7 @@ private:
                     return {"(ptr.from_i64 (i64.extend_i32_u (funcref.to_i32 (ref.func " + watFuncId(target) + "))))"};
                 } else {
                     referencedGlobals_.insert(target);
-                    std::string base = "(ptr.data " + watDataId(target) + ")";
+                    std::string base = "(ptr.data " + rawDataPlaceholder(target) + ")";
                     if (addend == 0) return {base};
                     return {"(ptr.add " + base + " (i32.const " + std::to_string(addend) + "))"};
                 }
@@ -2724,6 +2916,32 @@ private:
         return exp;
     }
 
+    std::string rawDataPlaceholder(const std::string& llvmName) {
+        auto it = rawDataPlaceholders_.find(llvmName);
+        if (it != rawDataPlaceholders_.end()) return it->second;
+        std::string ph = "$__segmem_data_" + std::to_string(rawDataPlaceholders_.size()) + "__";
+        rawDataPlaceholders_.emplace(llvmName, ph);
+        return ph;
+    }
+
+    void assignDataWatName(const std::string& llvmName,
+                           const std::vector<uint8_t>& bytes,
+                           uint32_t& anonCounter) {
+        std::string base = makeSemanticDataBaseName(llvmName, bytes, anonCounter);
+        std::string cand = base;
+        uint32_t suffix = 2;
+        while (!usedDataNames_.insert(cand).second) {
+            cand = base + "_" + std::to_string(suffix++);
+        }
+        dataWatNames_[llvmName] = std::move(cand);
+    }
+
+    std::string watDataId(const std::string& llvmName) const {
+        auto it = dataWatNames_.find(llvmName);
+        if (it != dataWatNames_.end()) return it->second;
+        return "$g_" + sanitizeId(llvmName);
+    }
+
     const LlvmModule& mod_;
     const Llvm2WatOptions& opts_;
     std::unordered_map<std::string, std::string> emittedExports_;
@@ -2733,6 +2951,9 @@ private:
     std::unordered_map<std::string, const LlvmFunction*> funcMap_;
 
     std::vector<std::pair<std::string, std::vector<uint8_t>>> dataSegments_;
+    std::unordered_map<std::string, std::string> rawDataPlaceholders_;
+    std::unordered_map<std::string, std::string> dataWatNames_;
+    std::unordered_set<std::string> usedDataNames_;
     std::vector<GlobalReloc> relocs_;
     std::vector<WatSig> callRefTypes_;
     std::unordered_set<std::string> referencedDecls_;
