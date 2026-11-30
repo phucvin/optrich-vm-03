@@ -2,6 +2,8 @@
 
 A clean-slate, **no-GC** WebAssembly prototype virtual machine and LLVM IR backend implementing the **WebAssembly Segmented Memory** (`segmented-memory`) proposal—designed so **normal C and other static-typed languages (Rust, C++, Zig, Go)** can compile to its WAT/Wasm bytecode and **share memory with zero copying across Wasm modules/instances** (runtime composition).
 
+> **Interactive Project Overview:** https://segmem-vm-01.puter.site (source: [`site/index.html`](site/index.html))
+
 > **Lineage:** `segmem-vm-01` (formerly `optrich-vm-03`) is a clean-slate rewrite building on lessons from [`optrich-vm-02`](https://github.com/phucvin/optrich-vm-02), dropping tracing GC, Split Blocks, and adversarial handle unforgeability in favor of a minimal, fast, segmented memory model tailored for systems languages and runtime composition.
 
 ## Why WebAssembly Segmented Memory?

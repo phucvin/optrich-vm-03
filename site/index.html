@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SegMem VM 01 — WebAssembly Segmented Memory VM &amp; LLVM IR Backend</title>
+  <meta name="description" content="A clean-slate, no-GC WebAssembly prototype VM and LLVM IR backend implementing the WebAssembly Segmented Memory proposal for zero-copy multi-module composition." />
+  <style>
+    /* =====================================================================
+       Design Tokens & Theme
+       ===================================================================== */
+    :root {
+      --bg: #080b12;
+      --bg-elev: #0e1420;
+      --bg-card: rgba(16, 23, 36, 0.78);
+      --bg-card-solid: #101724;
+      --bg-code: #0a0f19;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #eef2ff;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.15);
+
+      --shadow-lg: 0 24px 60px -20px rgba(0, 0, 0, 0.65);
+      --shadow-glow-cyan: 0 0 40px -10px rgba(34, 211, 238, 0.35);
+      --radius: 16px;
+      --radius-sm: 10px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --nav-h: 68px;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f6f8fc;
+      --bg-elev: #ffffff;
+      --bg-card: rgba(255, 255, 255, 0.88);
+      --bg-card-solid: #ffffff;
+      --bg-code: #0f172a;
+      --border: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(15, 23, 42, 0.22);
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+
+      --cyan: #0891b2;
+      --cyan-soft: rgba(8, 145, 178, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --emerald: #059669;
+      --emerald-soft: rgba(5, 150, 105, 0.12);
+      --violet: #7c3aed;
+      --violet-soft: rgba(124, 58, 237, 0.12);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.12);
+      --shadow-lg: 0 20px 50px -22px rgba(15, 23, 42, 0.18);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: calc(var(--nav-h) + 20px);
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+      transition: background-color 0.35s var(--ease-out), color 0.35s var(--ease-out);
+    }
+
+    /* Ambient grid + radial spotlights */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, var(--border) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 10%, black 20%, transparent 85%);
+      opacity: 0.55;
+    }
+    .bg-orb {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(90px);
+      opacity: 0.22;
+      animation: orbFloat 18s ease-in-out infinite alternate;
+    }
+    .bg-orb-1 {
+      width: 520px; height: 520px;
+      top: -140px; left: -120px;
+      background: radial-gradient(circle, var(--cyan), transparent 70%);
+    }
+    .bg-orb-2 {
+      width: 480px; height: 480px;
+      top: 12%; right: -140px;
+      background: radial-gradient(circle, var(--violet), transparent 70%);
+      animation-delay: -6s;
+    }
+    .bg-orb-3 {
+      width: 460px; height: 460px;
+      bottom: 8%; left: 25%;
+      background: radial-gradient(circle, var(--emerald), transparent 70%);
+      opacity: 0.14;
+      animation-delay: -11s;
+    }
+
+    @keyframes orbFloat {
+      0%   { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(40px, 30px, 0) scale(1.08); }
+    }
+
+    /* =====================================================================
+       Scroll Progress & Sticky Navbar
+       ===================================================================== */
+    .scroll-progress {
+      position: fixed;
+      top: 0; left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--violet), var(--emerald));
+      z-index: 100;
+      transition: width 0.08s linear;
+    }
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      height: var(--nav-h);
+      z-index: 90;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg) 78%, transparent);
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.3s ease, border-color 0.3s ease;
+    }
+    .nav-inner {
+      max-width: 1200px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 1.02rem;
+    }
+    .brand-mark {
+      width: 30px; height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--cyan), var(--violet));
+      display: grid;
+      place-items: center;
+      color: #061018;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.78rem;
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.35);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 8px;
+      transition: color 0.2s ease, background-color 0.2s ease;
+    }
+    .nav-links a:hover,
+    .nav-links a.active {
+      color: var(--text);
+      background: var(--cyan-soft);
+    }
+    .nav-links a.active {
+      color: var(--cyan);
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .theme-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text);
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.2s var(--ease-out), border-color 0.2s ease;
+    }
+    .theme-btn:hover {
+      border-color: var(--cyan);
+      transform: translateY(-1px);
+    }
+
+    /* =====================================================================
+       Layout & Typography Helpers
+       ===================================================================== */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+    section {
+      padding: 96px 0;
+      position: relative;
+    }
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border: 1px solid color-mix(in srgb, var(--cyan) 28%, transparent);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      margin: 0 0 14px;
+      font-size: clamp(1.85rem, 3.5vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+    .section-lead {
+      margin: 0 0 42px;
+      max-width: 720px;
+      color: var(--text-muted);
+      font-size: 1.06rem;
+    }
+    code, .mono {
+      font-family: var(--font-mono);
+    }
+    p code, li code, td code {
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--cyan) 12%, transparent);
+      color: var(--cyan);
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: var(--shadow-lg);
+      transition: transform 0.35s var(--ease-out), border-color 0.3s ease, box-shadow 0.35s ease;
+    }
+    .card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--cyan), #38bdf8);
+      color: #041019;
+      box-shadow: 0 10px 30px -10px rgba(34, 211, 238, 0.55);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px -10px rgba(34, 211, 238, 0.72);
+    }
+    .btn-ghost {
+      background: var(--bg-card);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-ghost:hover {
+      transform: translateY(-2px);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    /* Scroll Reveal Animations */
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.75s var(--ease-out), transform 0.75s var(--ease-out);
+      will-change: opacity, transform;
+    }
+    .reveal.in-view {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .reveal-delay-1 { transition-delay: 0.08s; }
+    .reveal-delay-2 { transition-delay: 0.16s; }
+    .reveal-delay-3 { transition-delay: 0.24s; }
+    .reveal-delay-4 { transition-delay: 0.32s; }
+
+    /* =====================================================================
+       Hero Section
+       ===================================================================== */
+    .hero {
+      padding: 72px 0 88px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      border: 1px solid color-mix(in srgb, var(--emerald) 35%, transparent);
+      color: var(--emerald);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+      animation: pulseRing 2s infinite;
+    }
+    @keyframes pulseRing {
+      0%   { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7); }
+      70%  { box-shadow: 0 0 0 10px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .hero h1 {
+      margin: 0 0 18px;
+      font-size: clamp(2.4rem, 5vw, 3.85rem);
+      font-weight: 850;
+      letter-spacing: -0.04em;
+      line-height: 1.07;
+    }
+    .gradient-text {
+      background: linear-gradient(120deg, var(--cyan) 0%, #818cf8 50%, var(--emerald) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-desc {
+      font-size: 1.12rem;
+      color: var(--text-muted);
+      margin: 0 0 28px;
+      max-width: 580px;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 34px;
+    }
+    .hero-metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .metric-chip {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: var(--text);
+      display: block;
+    }
+    .metric-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    /* Hero SVG Visual Card */
+    .hero-visual {
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-visual::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 80% 10%, rgba(34, 211, 238, 0.14), transparent 55%);
+      pointer-events: none;
+    }
+    .hero-visual-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .tag-chip {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-weight: 600;
+    }
+    .tag-cyan { background: var(--cyan-soft); color: var(--cyan); }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); }
+    .tag-emerald { background: var(--emerald-soft); color: var(--emerald); }
+    .tag-violet { background: var(--violet-soft); color: var(--violet); }
+    .tag-rose { background: var(--rose-soft); color: var(--rose); }
+
+    .svg-flow-dash {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.4s linear infinite;
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+
+    /* =====================================================================
+       Section 2: Comparison Matrix
+       ===================================================================== */
+    .compare-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .compare-card {
+      padding: 26px;
+      position: relative;
+      overflow: hidden;
+    }
+    .compare-card.featured {
+      border-color: color-mix(in srgb, var(--cyan) 50%, transparent);
+      box-shadow: var(--shadow-glow-cyan), var(--shadow-lg);
+    }
+    .compare-card.featured::after {
+      content: "THIS PROPOSAL";
+      position: absolute;
+      top: 16px; right: 16px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--cyan-soft);
+      color: var(--cyan);
+    }
+    .compare-card:hover {
+      transform: translateY(-4px);
+    }
+    .compare-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+    }
+    .compare-card .sub {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      margin-bottom: 18px;
+    }
+    .compare-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+      font-size: 0.9rem;
+    }
+    .compare-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+    .compare-list strong { color: var(--text); }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 14px 18px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: color-mix(in srgb, var(--bg-elev) 70%, transparent);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.highlight-row td {
+      background: color-mix(in srgb, var(--cyan) 7%, transparent);
+    }
+
+    /* =====================================================================
+       Section 3: Interactive 64-bit ptr & Host-Safety Simulator
+       ===================================================================== */
+    .sim-shell {
+      padding: 28px;
+    }
+    .bitfield-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      margin-bottom: 24px;
+    }
+    .bit-half {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: background-color 0.3s ease;
+    }
+    .bit-hi {
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.05));
+      border-right: 1px dashed var(--border-strong);
+    }
+    .bit-lo {
+      background: linear-gradient(90deg, rgba(251, 191, 36, 0.16), rgba(251, 191, 36, 0.05));
+    }
+    .bit-range {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+    .bit-name {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .bit-val {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .sim-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--text-muted);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s var(--ease-out);
+    }
+    .sim-btn:hover {
+      border-color: var(--cyan);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+    .sim-btn.active {
+      background: var(--cyan-soft);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .sim-btn.active.trap-btn {
+      background: var(--rose-soft);
+      border-color: var(--rose);
+      color: var(--rose);
+    }
+
+    .sim-stage {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .sim-panel {
+      background: var(--bg-code);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .sim-panel.state-ok {
+      border-color: color-mix(in srgb, var(--emerald) 55%, transparent);
+      box-shadow: 0 0 32px -12px rgba(52, 211, 153, 0.35);
+    }
+    .sim-panel.state-trap {
+      border-color: color-mix(in srgb, var(--rose) 65%, transparent);
+      box-shadow: 0 0 36px -12px rgba(251, 113, 133, 0.45);
+      animation: trapShake 0.42s cubic-bezier(.36,.07,.19,.97) both;
+    }
+    @keyframes trapShake {
+      10%, 90% { transform: translateX(-2px); }
+      20%, 80% { transform: translateX(3px); }
+      30%, 50%, 70% { transform: translateX(-4px); }
+      40%, 60% { transform: translateX(4px); }
+    }
+    .sim-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .sim-badge.ok { background: rgba(52, 211, 153, 0.18); color: #34d399; }
+    .sim-badge.trap { background: rgba(251, 113, 133, 0.2); color: #fb7185; }
+
+    .byte-strip {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 6px;
+      margin-top: 14px;
+    }
+    .byte-cell {
+      padding: 10px 4px;
+      text-align: center;
+      border-radius: 8px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 0.74rem;
+      transition: all 0.3s var(--ease-out);
+    }
+    .byte-cell .off { display: block; font-size: 0.65rem; color: #94a3b8; }
+    .byte-cell.hit {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: #34d399;
+      color: #ecfdf5;
+      transform: translateY(-3px);
+    }
+    .byte-cell.freed {
+      background: rgba(251, 113, 133, 0.1);
+      border-color: rgba(251, 113, 133, 0.35);
+      color: #fda4af;
+      text-decoration: line-through;
+      opacity: 0.65;
+    }
+    .byte-cell.oob {
+      background: rgba(251, 113, 133, 0.24);
+      border-color: #fb7185;
+      color: #ffe4e6;
+    }
+
+    /* =====================================================================
+       Section 4: Compilation Pipeline & Code Tabs
+       ===================================================================== */
+    .pipeline-track {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+      position: relative;
+    }
+    .pipe-node {
+      padding: 16px 14px;
+      border-radius: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.28s var(--ease-out), border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .pipe-node:hover {
+      transform: translateY(-3px);
+      border-color: var(--cyan);
+    }
+    .pipe-node.active {
+      border-color: var(--cyan);
+      background: color-mix(in srgb, var(--cyan) 10%, var(--bg-card-solid));
+      box-shadow: 0 0 28px -10px rgba(34, 211, 238, 0.45);
+    }
+    .pipe-step {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+    .pipe-node h4 {
+      margin: 0 0 4px;
+      font-size: 0.92rem;
+    }
+    .pipe-node p {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .pipe-detail {
+      padding: 18px 22px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    /* Code Tabs */
+    .code-card {
+      overflow: hidden;
+    }
+    .code-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: color-mix(in srgb, var(--bg-code) 94%, #1e293b);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .tab-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .tab-btn:hover { color: #e2e8f0; }
+    .tab-btn.active {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: rgba(34, 211, 238, 0.4);
+      color: #22d3ee;
+    }
+    .code-pre {
+      margin: 0;
+      padding: 22px;
+      background: var(--bg-code);
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      animation: fadeSwap 0.32s var(--ease-out);
+    }
+    @keyframes fadeSwap {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .tok-kw { color: #c084fc; }
+    .tok-fn { color: #38bdf8; }
+    .tok-ty { color: #34d399; }
+    .tok-op { color: #22d3ee; font-weight: 600; }
+    .tok-num { color: #fbbf24; }
+    .tok-str { color: #86efac; }
+    .tok-cm { color: #64748b; font-style: italic; }
+
+    /* =====================================================================
+       Section 5: Multi-Module Zero-Copy Composition
+       ===================================================================== */
+    .runtime-card {
+      padding: 26px;
+    }
+    .runtime-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .runtime-svg-wrap {
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      overflow-x: auto;
+    }
+
+    /* =====================================================================
+       Section 6: Opcode Explorer & Engine Highlights
+       ===================================================================== */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 22px;
+    }
+    .filter-pill {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.22s var(--ease-out);
+    }
+    .filter-pill:hover {
+      border-color: var(--cyan);
+      color: var(--text);
+    }
+    .filter-pill.active {
+      background: var(--cyan-soft);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .opcode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+      margin-bottom: 48px;
+    }
+    .opcode-item {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      transition: transform 0.25s var(--ease-out), border-color 0.25s ease;
+      animation: fadeSwap 0.28s var(--ease-out);
+    }
+    .opcode-item:hover {
+      transform: translateY(-2px);
+      border-color: var(--cyan);
+    }
+    .opcode-name {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 4px;
+    }
+    .opcode-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .engine-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .engine-card {
+      padding: 22px;
+    }
+    .engine-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--cyan);
+    }
+    .engine-icon {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.85rem;
+      margin-bottom: 14px;
+    }
+    .engine-card h4 {
+      margin: 0 0 6px;
+      font-size: 1.02rem;
+    }
+    .engine-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    /* =====================================================================
+       Section 7: Roadmap & Quick Start
+       ===================================================================== */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: start;
+    }
+    .timeline {
+      position: relative;
+      padding-left: 28px;
+      display: grid;
+      gap: 18px;
+    }
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 9px; top: 10px; bottom: 10px;
+      width: 2px;
+      background: linear-gradient(180deg, var(--emerald), var(--cyan), var(--violet));
+      opacity: 0.55;
+    }
+    .phase-card {
+      padding: 18px 20px;
+      position: relative;
+    }
+    .phase-dot {
+      position: absolute;
+      left: -25px; top: 22px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--emerald);
+      border: 3px solid var(--bg);
+      box-shadow: 0 0 0 2px var(--emerald);
+    }
+    .phase-dot.next {
+      background: var(--violet);
+      box-shadow: 0 0 0 2px var(--violet);
+    }
+    .phase-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .phase-head h4 { margin: 0; font-size: 1rem; }
+    .phase-card p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .terminal-card {
+      overflow: hidden;
+    }
+    .term-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #0f172a;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .term-body {
+      background: var(--bg-code);
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .cmd-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(148, 163, 184, 0.07);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #e2e8f0;
+    }
+    .cmd-row .cmd-comment {
+      display: block;
+      font-size: 0.72rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .copy-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+    .copy-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .copy-btn.copied {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .doc-links {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .doc-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 500;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .doc-link:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      transform: translateY(-1px);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 54px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    /* =====================================================================
+       Responsive
+       ===================================================================== */
+    @media (max-width: 1024px) {
+      .hero-grid,
+      .sim-stage,
+      .roadmap-grid {
+        grid-template-columns: 1fr;
+      }
+      .compare-cards,
+      .engine-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .pipeline-track {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .hero-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .compare-cards,
+      .engine-grid,
+      .pipeline-track,
+      .doc-links {
+        grid-template-columns: 1fr;
+      }
+      .bitfield-bar { grid-template-columns: 1fr; }
+      .bit-hi { border-right: none; border-bottom: 1px dashed var(--border-strong); }
+      section { padding: 68px 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+    <div class="bg-orb bg-orb-3"></div>
+  </div>
+
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <!-- Sticky Navigation -->
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">0x6E</span>
+        <span>SegMem VM 01</span>
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#why">Why SegMem</a></li>
+        <li><a href="#pointer">ptr &amp; Safety</a></li>
+        <li><a href="#pipeline">LLVM Pipeline</a></li>
+        <li><a href="#runtime">Zero-Copy Runtime</a></li>
+        <li><a href="#opcodes">0xF0 Opcodes</a></li>
+        <li><a href="#roadmap">Roadmap</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button class="theme-btn" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle Dark / Light Theme">
+          <span id="themeIcon">☀</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ===================================================================
+         1. HERO
+         =================================================================== -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="status-pill reveal">
+            <span class="pulse-dot"></span>
+            Phases 1–4 Complete · No-GC Prototype VM
+          </div>
+          <h1 class="reveal reveal-delay-1">
+            WebAssembly <span class="gradient-text">Segmented Memory</span> for Systems Languages
+          </h1>
+          <p class="hero-desc reveal reveal-delay-2">
+            <strong>SegMem VM 01</strong> (<code>segmem-vm-01</code>) is a clean-slate, no-GC WebAssembly VM and LLVM IR backend where unmodified <strong>C, C++, Rust, and Zig</strong> compile to native 64-bit <code>ptr</code> segments and share memory across modules with <strong>zero copying</strong>.
+          </p>
+          <div class="hero-cta reveal reveal-delay-3">
+            <a class="btn btn-primary" href="#pointer">Explore 64-bit ptr Model →</a>
+            <a class="btn btn-ghost" href="#pipeline">Inspect LLVM Pipeline</a>
+          </div>
+          <div class="hero-metrics reveal reveal-delay-4">
+            <div class="metric-chip">
+              <span class="metric-val" style="color: var(--cyan);">0x6E</span>
+              <span class="metric-label">64-bit <code>ptr</code> type</span>
+            </div>
+            <div class="metric-chip">
+              <span class="metric-val" style="color: var(--violet);">0xF0</span>
+              <span class="metric-label">Opcode extension</span>
+            </div>
+            <div class="metric-chip">
+              <span class="metric-val" style="color: var(--emerald);">0 B</span>
+              <span class="metric-label">Cross-module copy</span>
+            </div>
+            <div class="metric-chip">
+              <span class="metric-val" style="color: var(--amber);">16+</span>
+              <span class="metric-label">Rust &amp; C/C++ suites</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Animated Hero Architecture SVG -->
+        <div class="card hero-visual reveal reveal-delay-2">
+          <div class="hero-visual-header">
+            <span>LIVE ADDRESS RESOLUTION</span>
+            <span class="tag-chip tag-cyan">8-byte VM stack slot</span>
+          </div>
+          <svg viewBox="0 0 500 350" width="100%" height="auto" role="img" aria-label="64-bit segmented pointer resolving to flat MemoryStore block">
+            <defs>
+              <linearGradient id="gCyan" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.06"/>
+              </linearGradient>
+              <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.06"/>
+              </linearGradient>
+              <linearGradient id="gEmerald" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#34d399" stop-opacity="0.24"/>
+                <stop offset="100%" stop-color="#34d399" stop-opacity="0.05"/>
+              </linearGradient>
+            </defs>
+
+            <!-- 64-bit ptr register -->
+            <text x="20" y="24" fill="#94a3b8" font-family="monospace" font-size="11">WASM VALUE TYPE: ptr (0x6E)</text>
+            <rect x="20" y="34" width="230" height="58" rx="10" fill="url(#gCyan)" stroke="#22d3ee" stroke-width="1.5"/>
+            <text x="34" y="56" fill="#22d3ee" font-family="monospace" font-size="11" font-weight="700">bits 63..32 · segment_id: u32</text>
+            <text x="34" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x0000_0007</text>
+
+            <rect x="250" y="34" width="230" height="58" rx="10" fill="url(#gAmber)" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="264" y="56" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="700">bits 31..0 · offset: u32</text>
+            <text x="264" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x0000_0008</text>
+
+            <!-- Animated trace lines -->
+            <path d="M 135 92 L 135 148" fill="none" stroke="#22d3ee" stroke-width="2" class="svg-flow-dash"/>
+            <path d="M 365 92 L 365 236 L 312 236" fill="none" stroke="#fbbf24" stroke-width="2" class="svg-flow-dash"/>
+
+            <!-- MemoryStore table -->
+            <rect x="20" y="148" width="290" height="72" rx="12" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+            <text x="34" y="169" fill="#94a3b8" font-family="monospace" font-size="11">MemoryStore::blocks_[7]</text>
+            <text x="34" y="191" fill="#eef2ff" font-family="monospace" font-size="12.5">data: <tspan fill="#22d3ee">0x7f9a4001c0</tspan></text>
+            <text x="34" y="209" fill="#eef2ff" font-family="monospace" font-size="12.5">size: <tspan fill="#34d399">52 bytes</tspan>  (live)</text>
+
+            <!-- Bounds check badge -->
+            <rect x="330" y="156" width="150" height="54" rx="10" fill="url(#gEmerald)" stroke="#34d399" stroke-width="1.5"/>
+            <text x="344" y="178" fill="#34d399" font-family="monospace" font-size="11" font-weight="700">HOST SAFETY CHECK</text>
+            <text x="344" y="198" fill="#ecfdf5" font-family="monospace" font-size="11.5">8 + 4 &lt;= 52 ✓</text>
+
+            <!-- Arrow to flat byte segment -->
+            <path d="M 165 220 L 165 256" fill="none" stroke="#34d399" stroke-width="2" class="svg-flow-dash"/>
+
+            <!-- Flat byte segment -->
+            <rect x="20" y="256" width="460" height="76" rx="12" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+            <text x="34" y="276" fill="#94a3b8" font-family="monospace" font-size="11">FLAT BYTE SEGMENT #7 (struct Rect — native C layout)</text>
+            <g font-family="monospace" font-size="11">
+              <rect x="34" y="286" width="94" height="32" rx="6" fill="#162033" stroke="#334155"/>
+              <text x="44" y="306" fill="#94a3b8">+0: x=15</text>
+
+              <rect x="136" y="286" width="94" height="32" rx="6" fill="#162033" stroke="#334155"/>
+              <text x="146" y="306" fill="#94a3b8">+4: y=17</text>
+
+              <rect x="238" y="286" width="110" height="32" rx="6" fill="url(#gEmerald)" stroke="#34d399" stroke-width="1.8"/>
+              <text x="248" y="306" fill="#ecfdf5" font-weight="700">+8: width=7</text>
+
+              <rect x="356" y="286" width="110" height="32" rx="6" fill="#162033" stroke="#334155"/>
+              <text x="364" y="306" fill="#94a3b8">+12: height=6</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         2. WHY SEGMENTED MEMORY?
+         =================================================================== -->
+    <section id="why">
+      <div class="container">
+        <span class="section-eyebrow reveal">01 · Motivation</span>
+        <h2 class="section-title reveal">Bridging the Gap Between Linear Memory and Wasm GC</h2>
+        <p class="section-lead reveal">
+          Linear memory forces copying across module boundaries, while Wasm GC imposes tracing garbage collection and rigid typed layouts. Segmented Memory gives systems languages fine-grained flat byte allocations with manual lifetime and zero-copy sharing.
+        </p>
+
+        <div class="compare-cards">
+          <article class="card compare-card reveal">
+            <h3>Linear Memory</h3>
+            <p class="sub">MVP / Multi-Memory</p>
+            <ul class="compare-list">
+              <li><span>•</span><span><strong>Granularity:</strong> Monolithic byte array per module</span></li>
+              <li><span>•</span><span><strong>Lifetime:</strong> Module-scoped; guest allocator inside array</span></li>
+              <li><span>•</span><span><strong>Cross-Module:</strong> Requires canonical ABI copying or shared monolithic heap</span></li>
+            </ul>
+          </article>
+
+          <article class="card compare-card reveal reveal-delay-1">
+            <h3>Wasm GC</h3>
+            <p class="sub">Managed Objects Proposal</p>
+            <ul class="compare-list">
+              <li><span>•</span><span><strong>Granularity:</strong> Fine-grained typed structs &amp; arrays</span></li>
+              <li><span>•</span><span><strong>Lifetime:</strong> Tracing garbage collector in the VM</span></li>
+              <li><span>•</span><span><strong>Systems Fit:</strong> Incompatible with C unions, <code>offsetof</code>, raw slices, interior pointers</span></li>
+            </ul>
+          </article>
+
+          <article class="card compare-card featured reveal reveal-delay-2">
+            <h3>Segmented Memory</h3>
+            <p class="sub">SegMem VM 01 (<code>0x6E</code> / <code>0xF0</code>)</p>
+            <ul class="compare-list">
+              <li><span style="color: var(--emerald);">✓</span><span><strong>Granularity:</strong> Independent flat byte segments per allocation</span></li>
+              <li><span style="color: var(--emerald);">✓</span><span><strong>Lifetime:</strong> Manual <code>ptr.alloc</code>/<code>free</code> &amp; LIFO frame arena</span></li>
+              <li><span style="color: var(--emerald);">✓</span><span><strong>Systems Fit:</strong> Unmodified C/C++/Rust/Zig + zero-copy multi-module sharing</span></li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="table-wrap reveal">
+          <table>
+            <thead>
+              <tr>
+                <th>Memory Model</th>
+                <th>Granularity</th>
+                <th>Lifetime</th>
+                <th>C / Rust Layouts</th>
+                <th>Zero-Copy Multi-Module</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Linear Memory</strong></td>
+                <td>Monolithic array</td>
+                <td>Module-scoped</td>
+                <td>Yes (single module)</td>
+                <td>No (copy / canonical ABI)</td>
+              </tr>
+              <tr>
+                <td><strong>Wasm GC</strong></td>
+                <td>Typed structs/arrays</td>
+                <td>Garbage collected</td>
+                <td>No (no raw bytes/unions)</td>
+                <td>Yes (GC-managed refs)</td>
+              </tr>
+              <tr class="highlight-row">
+                <td><strong style="color: var(--cyan);">Segmented Memory</strong></td>
+                <td>Fine-grained flat bytes</td>
+                <td>Manual (<code>alloc</code>/<code>free</code>)</td>
+                <td><strong style="color: var(--emerald);">Yes (native 64-bit ptr)</strong></td>
+                <td><strong style="color: var(--emerald);">Yes (shared MemoryStore)</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         3. INTERACTIVE 64-BIT PTR & HOST-SAFETY SIMULATOR
+         =================================================================== -->
+    <section id="pointer">
+      <div class="container">
+        <span class="section-eyebrow reveal">02 · Memory Model &amp; Safety</span>
+        <h2 class="section-title reveal">Unified 64-bit <code>ptr</code> &amp; Deterministic Host Safety</h2>
+        <p class="section-lead reveal">
+          Every pointer is a packed 64-bit <code>(segment_id: u32, offset: u32)</code> value—matching native 64-bit <code>sizeof(void*)</code> and fitting in a single 8-byte untagged VM stack slot. Test how the VM bounds-checks every access below:
+        </p>
+
+        <div class="card sim-shell reveal">
+          <div class="bitfield-bar">
+            <div class="bit-half bit-hi">
+              <span class="bit-range">BITS 63 .. 32 (UPPER 32 BITS)</span>
+              <span class="bit-name" style="color: var(--cyan);">segment_id: u32</span>
+              <span class="bit-val" id="simSegVal">0x0000_0007 (block #7, size = 52 B)</span>
+            </div>
+            <div class="bit-half bit-lo">
+              <span class="bit-range">BITS 31 .. 0 (LOWER 32 BITS)</span>
+              <span class="bit-name" style="color: var(--amber);">offset: u32</span>
+              <span class="bit-val" id="simOffVal">0x0000_0008 (+8 bytes, width = 4 B)</span>
+            </div>
+          </div>
+
+          <div class="sim-controls" role="tablist" aria-label="Memory safety scenarios">
+            <button class="sim-btn active" data-sim="valid" type="button">1. Valid Read (i32)</button>
+            <button class="sim-btn" data-sim="slice" type="button">2. Zero-Copy Slice Pass</button>
+            <button class="sim-btn" data-sim="uaf" type="button">3. Use-After-Free Trap</button>
+            <button class="sim-btn" data-sim="overflow" type="button">4. 32-bit Overflow OOB Trap</button>
+          </div>
+
+          <div class="sim-stage">
+            <div class="sim-panel state-ok" id="simTracePanel">
+              <span class="sim-badge ok" id="simStatusBadge">SAFE · HOST MEMORY GUARANTEED</span>
+              <div id="simOpLine" style="color: #38bdf8; margin-bottom: 10px;"></div>
+              <div id="simCheckLine" style="color: #cbd5e1; margin-bottom: 10px;"></div>
+              <div id="simResultLine" style="color: #34d399;"></div>
+            </div>
+
+            <div class="sim-panel" id="simMemPanel">
+              <div style="display:flex; justify-content:space-between; color:#94a3b8; font-size:0.76rem;">
+                <span id="simMemTitle">MemoryStore::blocks_[7]</span>
+                <span id="simMemSize">size = 52 B</span>
+              </div>
+              <div class="byte-strip" id="simByteStrip"></div>
+              <p id="simMemNote" style="margin:14px 0 0; font-size:0.78rem; color:#94a3b8; font-family:var(--font-sans);"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         4. MULTI-LANGUAGE COMPILATION PIPELINE
+         =================================================================== -->
+    <section id="pipeline">
+      <div class="container">
+        <span class="section-eyebrow reveal">03 · LLVM IR Backend</span>
+        <h2 class="section-title reveal">Unmodified C, C++, and Rust → SegMem Wasm</h2>
+        <p class="section-lead reveal">
+          Rather than maintaining a custom frontend per language, <code>llvm2wat</code> consumes standard <code>wasm64-unknown-unknown</code> LLVM IR, lowers native pointers directly to <code>ptr</code> values, structurizes CFGs with a loop-aware RPO Stackifier, and optimizes through stock Binaryen <code>wasm-opt -O3</code>.
+        </p>
+
+        <div class="pipeline-track reveal" id="pipelineTrack">
+          <div class="pipe-node active" data-stage="0">
+            <div class="pipe-step">STAGE 01</div>
+            <h4>C / C++ / Rust</h4>
+            <p>Unmodified structs, slices, &amp;mut T, vtables</p>
+          </div>
+          <div class="pipe-node" data-stage="1">
+            <div class="pipe-step">STAGE 02</div>
+            <h4>wasm64 LLVM IR</h4>
+            <p>Opaque 64-bit <code>ptr</code> preserved in IR</p>
+          </div>
+          <div class="pipe-node" data-stage="2">
+            <div class="pipe-step">STAGE 03</div>
+            <h4>llvm2wat</h4>
+            <p>Stackifier CFG &amp; static relocations</p>
+          </div>
+          <div class="pipe-node" data-stage="3">
+            <div class="pipe-step">STAGE 04</div>
+            <h4>Binaryen -O3</h4>
+            <p>Lower → <code>wasm-opt</code> → Lift bridge</p>
+          </div>
+          <div class="pipe-node" data-stage="4">
+            <div class="pipe-step">STAGE 05</div>
+            <h4>SegMem .wasm</h4>
+            <p>Standard <code>\0asm</code> + <code>0x6E</code> / <code>0xF0</code></p>
+          </div>
+          <div class="pipe-node" data-stage="5">
+            <div class="pipe-step">STAGE 06</div>
+            <h4>VM / JIT</h4>
+            <p>Computed-goto + AArch64 baseline JIT</p>
+          </div>
+        </div>
+
+        <div class="card pipe-detail reveal" id="pipeDetailCard">
+          <div>
+            <span class="tag-chip tag-cyan" id="pipeDetailTag">STAGE 01 · FRONTEND</span>
+            <h4 id="pipeDetailTitle" style="margin:8px 0 4px;">Standard Systems Toolchains</h4>
+            <p id="pipeDetailDesc" style="margin:0; color:var(--text-muted); font-size:0.92rem;">
+              Compile real Rust (<code>rustc --emit=llvm-ir --target=wasm64-unknown-unknown</code>) and C/C++ (<code>clang -S -emit-llvm</code>) without wrapper pointer types or custom allocators.
+            </p>
+          </div>
+          <span class="mono" id="pipeDetailMeta" style="font-size:0.8rem; color:var(--emerald);">Zero source changes</span>
+        </div>
+
+        <!-- Real Repo Code Lowering Tabs -->
+        <div class="card code-card reveal">
+          <div class="code-tabs">
+            <div class="tab-group" id="codeTabGroup">
+              <button class="tab-btn active" data-tab="rust" type="button">02_stack_alloca_and_structs.rs</button>
+              <button class="tab-btn" data-tab="wat" type="button">02_stack_alloca_and_structs.wat (Lowered + wasm-opt)</button>
+              <button class="tab-btn" data-tab="multi" type="button">08_multimodule_pipeline/main.wat</button>
+            </div>
+            <span class="tag-chip tag-violet">Real repo output</span>
+          </div>
+          <pre class="code-pre" id="codeDisplay"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         5. ZERO-COPY MULTI-MODULE RUNTIME COMPOSITION
+         =================================================================== -->
+    <section id="runtime">
+      <div class="container">
+        <span class="section-eyebrow reveal">04 · Runtime Composition</span>
+        <h2 class="section-title reveal">Multi-Module Instances Over One Shared <code>MemoryStore</code></h2>
+        <p class="section-lead reveal">
+          A unified <code>Runtime</code> and <code>Linker</code> host multiple module instances with direct cross-module calls (zero host boxing), shared <code>ptr</code> segments, and a flat runtime <code>funcref</code> registry for cross-module <code>call_ref</code> callbacks and vtables.
+        </p>
+
+        <div class="card runtime-card reveal">
+          <div class="runtime-toolbar">
+            <div class="tab-group" id="runtimeModeTabs">
+              <button class="tab-btn active" data-rmode="pipeline" type="button">Zero-Copy Pipeline (Example 08)</button>
+              <button class="tab-btn" data-rmode="callbacks" type="button">Cross-Module call_ref (Example 09)</button>
+            </div>
+            <span class="tag-chip tag-emerald" id="runtimeModeBadge">0 bytes copied across 3 modules</span>
+          </div>
+
+          <div class="runtime-svg-wrap">
+            <svg id="runtimeSvg" viewBox="0 0 920 310" width="100%" height="auto" role="img" aria-label="Multi-module Runtime sharing one MemoryStore"></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         6. 0xF0 INSTRUCTION SET & VM ENGINE HIGHLIGHTS
+         =================================================================== -->
+    <section id="opcodes">
+      <div class="container">
+        <span class="section-eyebrow reveal">05 · ISA &amp; Engine Architecture</span>
+        <h2 class="section-title reveal">The <code>0xF0</code> Opcode Family &amp; Fast VM Internals</h2>
+        <p class="section-lead reveal">
+          Regular stack signatures let SegMem modules lower cleanly to stock <code>wasm-opt</code> shims, while the VM executes compact 8-byte untagged stack slots with peephole superinstructions and a baseline JIT.
+        </p>
+
+        <div class="filter-bar reveal" id="opcodeFilters">
+          <button class="filter-pill active" data-cat="all" type="button">All Opcodes</button>
+          <button class="filter-pill" data-cat="lifecycle" type="button">Lifecycle &amp; Arena</button>
+          <button class="filter-pill" data-cat="arith" type="button">Pointer Arithmetic</button>
+          <button class="filter-pill" data-cat="loads" type="button">Typed Loads</button>
+          <button class="filter-pill" data-cat="stores" type="button">Typed Stores</button>
+          <button class="filter-pill" data-cat="bulk" type="button">Bulk &amp; Funcref</button>
+        </div>
+
+        <div class="opcode-grid reveal" id="opcodeGrid"></div>
+
+        <div class="engine-grid">
+          <article class="card engine-card reveal">
+            <div class="engine-icon tag-cyan">⚡</div>
+            <h4>Computed-Goto &amp; Peephole</h4>
+            <p>Static compile-time validation enables 8-byte untagged stack slots, flat call frames, and fused peephole superinstructions.</p>
+          </article>
+          <article class="card engine-card reveal reveal-delay-1">
+            <div class="engine-icon tag-emerald">LIFO</div>
+            <h4>Stack-Frame Arena</h4>
+            <p><code>ptr.frame_alloc</code> / <code>ptr.frame_free</code> allocate stack-scoped <code>alloca</code> frames in O(1) without heap churn.</p>
+          </article>
+          <article class="card engine-card reveal reveal-delay-2">
+            <div class="engine-icon tag-amber">JIT</div>
+            <h4>AArch64 Baseline JIT</h4>
+            <p>Native codegen backend tested alongside the interpreter via <code>make bench</code> and dedicated JIT correctness tests.</p>
+          </article>
+          <article class="card engine-card reveal">
+            <div class="engine-icon tag-violet">OPT</div>
+            <h4>Binaryen Bridge</h4>
+            <p>Lossless Lower → <code>wasm-opt -O3</code> → Lift pipeline for local coalescing, <code>local.tee</code>, and dead-code elimination.</p>
+          </article>
+          <article class="card engine-card reveal reveal-delay-1">
+            <div class="engine-icon tag-cyan">POOL</div>
+            <h4>Small-Block Pool</h4>
+            <p>Flat <code>MemoryStore</code> table with free-list handle recycling and fast small-block pooling for high-frequency allocations.</p>
+          </article>
+          <article class="card engine-card reveal reveal-delay-2">
+            <div class="engine-icon tag-emerald">~H</div>
+            <h4>Symbol Shortening</h4>
+            <p>Stateless <code>&lt;leaf&gt;~&lt;hash&gt;</code> shortening for dynamic composition with transparent <code>Runtime</code> fallback and <code>--minify-dir</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         7. ROADMAP & QUICK START
+         =================================================================== -->
+    <section id="roadmap">
+      <div class="container">
+        <span class="section-eyebrow reveal">06 · Status &amp; Getting Started</span>
+        <h2 class="section-title reveal">Phases 1–4 Complete. Build &amp; Run in Seconds.</h2>
+        <p class="section-lead reveal">
+          Every phase is backed by unit tests, golden outputs, trap demos, and a 4-module Rust + C zero-copy log analytics stress test.
+        </p>
+
+        <div class="roadmap-grid">
+          <div class="timeline reveal">
+            <div class="card phase-card">
+              <span class="phase-dot"></span>
+              <div class="phase-head">
+                <h4>Phase 1 — Flat MemoryStore &amp; Host Safety</h4>
+                <span class="tag-chip tag-emerald">DONE</span>
+              </div>
+              <p>32-bit <code>HandleId</code> table, free-list recycling, <code>alloc</code>/<code>free</code>/<code>realloc</code>, bulk ops, and deterministic UAF / overflow trap tests.</p>
+            </div>
+            <div class="card phase-card">
+              <span class="phase-dot"></span>
+              <div class="phase-head">
+                <h4>Phase 2 — WAT Parser, Compiler &amp; Fast Interpreter</h4>
+                <span class="tag-chip tag-emerald">DONE</span>
+              </div>
+              <p>S-expression parser, static validator, 8-byte untagged operand stack, computed-goto dispatch, and peephole superinstructions.</p>
+            </div>
+            <div class="card phase-card">
+              <span class="phase-dot"></span>
+              <div class="phase-head">
+                <h4>Phase 3 — Multi-Module Runtime &amp; Linker</h4>
+                <span class="tag-chip tag-emerald">DONE</span>
+              </div>
+              <p>Shared <code>MemoryStore</code>, direct cross-module calls, flat <code>funcref</code> registry, and zero-copy C-ABI multi-module examples.</p>
+            </div>
+            <div class="card phase-card">
+              <span class="phase-dot"></span>
+              <div class="phase-head">
+                <h4>Phase 4 — LLVM IR → SegMem WAT / .wasm Backend</h4>
+                <span class="tag-chip tag-emerald">DONE</span>
+              </div>
+              <p>Self-contained C++20 <code>llvm2wat</code>, Stackifier CFG, <code>0xF0</code> binary format, Binaryen bridge, AArch64 JIT, and 16 Rust + C/C++ suites.</p>
+            </div>
+            <div class="card phase-card">
+              <span class="phase-dot next"></span>
+              <div class="phase-head">
+                <h4>Next / Deferred</h4>
+                <span class="tag-chip tag-violet">PLANNED</span>
+              </div>
+              <p>Full <code>i128</code> ops, SIMD scalarization, Zig / TinyGo validation, x86_64 baseline JIT, and ASan/fuzzing hardening.</p>
+            </div>
+          </div>
+
+          <div class="reveal reveal-delay-1">
+            <div class="card terminal-card">
+              <div class="term-bar">
+                <span class="term-dot" style="background:#fb7185;"></span>
+                <span class="term-dot" style="background:#fbbf24;"></span>
+                <span class="term-dot" style="background:#34d399;"></span>
+                <span class="mono" style="margin-left:8px; font-size:0.76rem; color:#94a3b8;">segmem-vm-01 — Quick Start</span>
+              </div>
+              <div class="term-body">
+                <div class="cmd-row">
+                  <div>
+                    <code>make all</code>
+                    <span class="cmd-comment">Builds ./build/segmem and ./build/llvm2wat</span>
+                  </div>
+                  <button class="copy-btn" data-copy="make all" type="button">Copy</button>
+                </div>
+                <div class="cmd-row">
+                  <div>
+                    <code>make test</code>
+                    <span class="cmd-comment">Runs Phase 1–4 tests, JIT, Rust + C/C++ suites</span>
+                  </div>
+                  <button class="copy-btn" data-copy="make test" type="button">Copy</button>
+                </div>
+                <div class="cmd-row">
+                  <div>
+                    <code>make examples</code>
+                    <span class="cmd-comment">Verifies single &amp; multi-module .wat examples</span>
+                  </div>
+                  <button class="copy-btn" data-copy="make examples" type="button">Copy</button>
+                </div>
+                <div class="cmd-row">
+                  <div>
+                    <code>make bench</code>
+                    <span class="cmd-comment">Interpreter vs. baseline JIT micro-benchmarks</span>
+                  </div>
+                  <button class="copy-btn" data-copy="make bench" type="button">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="doc-links">
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/segmented-memory-proposal.md" target="_blank" rel="noopener"><span>Proposal Draft</span><span>↗</span></a>
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/architecture.md" target="_blank" rel="noopener"><span>Architecture</span><span>↗</span></a>
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/llvm-ir-backend.md" target="_blank" rel="noopener"><span>LLVM IR Backend</span><span>↗</span></a>
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/binaryen-optimization.md" target="_blank" rel="noopener"><span>Binaryen Bridge</span><span>↗</span></a>
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/memory-access-performance.md" target="_blank" rel="noopener"><span>Hot-Path Perf</span><span>↗</span></a>
+              <a class="doc-link" href="https://github.com/phucvin/segmem-vm-01/blob/main/docs/faq.md" target="_blank" rel="noopener"><span>Project FAQ</span><span>↗</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text);">SegMem VM 01</strong> — Clean-slate WebAssembly Segmented Memory Prototype
+      </div>
+      <div class="mono" style="font-size:0.78rem;">
+        ptr (0x6E) · opcodes (0xF0) · no-GC · zero-copy composition
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /* =====================================================================
+       1. Theme Toggle
+       ===================================================================== */
+    const htmlEl = document.documentElement;
+    const themeToggle = document.getElementById('themeToggle');
+    const themeIcon = document.getElementById('themeIcon');
+
+    function setTheme(theme) {
+      htmlEl.setAttribute('data-theme', theme);
+      themeIcon.textContent = theme === 'dark' ? '☀' : '☾';
+      try { localStorage.setItem('segmem-theme', theme); } catch (_) {}
+    }
+    const savedTheme = (() => { try { return localStorage.getItem('segmem-theme'); } catch (_) { return null; } })();
+    if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
+
+    themeToggle.addEventListener('click', () => {
+      setTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    /* =====================================================================
+       2. Scroll Progress Bar, Reveal Observer & Nav Scroll-Spy
+       ===================================================================== */
+    const progressEl = document.getElementById('scrollProgress');
+    const navLinks = Array.from(document.querySelectorAll('#navLinks a'));
+    const sections = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+    function onScroll() {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      const pct = max > 0 ? (window.scrollY / max) * 100 : 0;
+      progressEl.style.width = pct.toFixed(2) + '%';
+
+      let currentId = '';
+      for (const sec of sections) {
+        if (window.scrollY >= sec.offsetTop - 160) currentId = sec.id;
+      }
+      navLinks.forEach(a => {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + currentId);
+      });
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in-view');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+
+    document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+    /* =====================================================================
+       3. Interactive 64-bit ptr & Host-Safety Simulator
+       ===================================================================== */
+    const simData = {
+      valid: {
+        isTrap: false,
+        segVal: '0x0000_0007 (block #7, size = 52 B)',
+        offVal: '0x0000_0008 (+8 bytes, width = 4 B)',
+        badge: 'SAFE · HOST MEMORY GUARANTEED',
+        op: 'op: ptr.read_i32 (ptr(7, 8), imm=0)',
+        check: 'check: seg_id(7) < len && (u64)8 + 4 <= 52  →  TRUE',
+        result: 'result: i32(7) loaded directly from blocks_[7].data + 8',
+        memTitle: 'MemoryStore::blocks_[7]',
+        memSize: 'size = 52 B (live)',
+        note: 'Normal C/Rust struct fields resolve in a single bounds-checked flat load—no GC write barriers or split blocks.',
+        cells: [
+          { off: '+0', val: '0F', cls: '' }, { off: '+4', val: '11', cls: '' },
+          { off: '+8', val: '07', cls: 'hit' }, { off: '+9', val: '00', cls: 'hit' },
+          { off: '+10', val: '00', cls: 'hit' }, { off: '+11', val: '00', cls: 'hit' },
+          { off: '+12', val: '06', cls: '' }, { off: '+16', val: '00', cls: '' }
+        ]
+      },
+      slice: {
+        isTrap: false,
+        segVal: '0x0000_0007 (shared block #7, size = 52 B)',
+        offVal: '0x0000_000C (interior slice offset +12)',
+        badge: 'ZERO-COPY · CROSS-MODULE SLICE',
+        op: 'op: call $parser::sum_records (ptr.add(p, 12), i32.const 16)',
+        check: 'check: interior ptr(7, 12) stays in same segment #7  →  0 B copied',
+        result: 'result: parser reads producer’s buffer directly via shared MemoryStore',
+        memTitle: 'Shared MemoryStore::blocks_[7]',
+        memSize: 'size = 52 B (borrowed)',
+        note: 'Interior pointers work identically to native Rust &[T] or C pointers: ptr.add updates only the low 32-bit offset.',
+        cells: [
+          { off: '+0', val: 'HDR', cls: '' }, { off: '+4', val: 'HDR', cls: '' },
+          { off: '+8', val: 'HDR', cls: '' }, { off: '+12', val: 'R0', cls: 'hit' },
+          { off: '+16', val: 'R1', cls: 'hit' }, { off: '+20', val: 'R2', cls: 'hit' },
+          { off: '+24', val: 'R3', cls: 'hit' }, { off: '+28', val: 'END', cls: '' }
+        ]
+      },
+      uaf: {
+        isTrap: true,
+        segVal: '0x0000_0007 (FREED · size == 0)',
+        offVal: '0x0000_0000 (+0 bytes, width = 4 B)',
+        badge: 'TRAP · USE-AFTER-FREE CAUGHT',
+        op: 'op: ptr.free(ptr(7, 0)) → ptr.read_i32(ptr(7, 0), 0)',
+        check: 'check: blocks_[7].size == 0  →  0 + 4 <= 0  →  FALSE',
+        result: 'trap: Deterministic VM trap ("out-of-bounds / freed segment") — host untouched',
+        memTitle: 'MemoryStore::blocks_[7]',
+        memSize: 'size = 0 B (FREED)',
+        note: 'Freeing a segment zeroes its size and returns the slot to freeList_. Any dangling read, write, or double-free traps cleanly.',
+        cells: [
+          { off: '+0', val: '--', cls: 'freed' }, { off: '+1', val: '--', cls: 'freed' },
+          { off: '+2', val: '--', cls: 'freed' }, { off: '+3', val: '--', cls: 'freed' },
+          { off: '+4', val: '--', cls: 'freed' }, { off: '+5', val: '--', cls: 'freed' },
+          { off: '+6', val: '--', cls: 'freed' }, { off: '+7', val: '--', cls: 'freed' }
+        ]
+      },
+      overflow: {
+        isTrap: true,
+        segVal: '0x0000_0007 (block #7, size = 52 B)',
+        offVal: '0xFFFF_FFFC (+4294967292, width = 4 B)',
+        badge: 'TRAP · 32-BIT OVERFLOW CAUGHT',
+        op: 'op: ptr.read_i32 (ptr(7, 0xFFFFFFFC), imm=0)',
+        check: 'check: (u64)0xFFFFFFFC + 4 = 0x1_0000_0000 <= 52  →  FALSE',
+        result: 'trap: 64-bit widened bounds check prevents 32-bit wraparound exploits',
+        memTitle: 'MemoryStore::blocks_[7]',
+        memSize: 'size = 52 B (guarded)',
+        note: 'Even crafted 32-bit wraparound offsets like 0xFFFFFFFC + 4 cannot wrap to 0 because bounds checks use 64-bit arithmetic.',
+        cells: [
+          { off: '+0', val: '0F', cls: '' }, { off: '+4', val: '11', cls: '' },
+          { off: '+8', val: '07', cls: '' }, { off: '+12', val: '06', cls: '' },
+          { off: '...', val: '..', cls: '' }, { off: '0xFC', val: 'OOB', cls: 'oob' },
+          { off: '0xFD', val: 'OOB', cls: 'oob' }, { off: '0xFF', val: 'OOB', cls: 'oob' }
+        ]
+      }
+    };
+
+    const simBtns = document.querySelectorAll('.sim-btn');
+    const simTracePanel = document.getElementById('simTracePanel');
+    const simStatusBadge = document.getElementById('simStatusBadge');
+    const simOpLine = document.getElementById('simOpLine');
+    const simCheckLine = document.getElementById('simCheckLine');
+    const simResultLine = document.getElementById('simResultLine');
+    const simSegVal = document.getElementById('simSegVal');
+    const simOffVal = document.getElementById('simOffVal');
+    const simMemTitle = document.getElementById('simMemTitle');
+    const simMemSize = document.getElementById('simMemSize');
+    const simByteStrip = document.getElementById('simByteStrip');
+    const simMemNote = document.getElementById('simMemNote');
+
+    function renderSim(key) {
+      const d = simData[key];
+      simSegVal.textContent = d.segVal;
+      simOffVal.textContent = d.offVal;
+      simOpLine.textContent = d.op;
+      simCheckLine.textContent = d.check;
+      simResultLine.textContent = d.result;
+      simResultLine.style.color = d.isTrap ? '#fb7185' : '#34d399';
+      simStatusBadge.textContent = d.badge;
+      simStatusBadge.className = 'sim-badge ' + (d.isTrap ? 'trap' : 'ok');
+
+      simTracePanel.classList.remove('state-ok', 'state-trap');
+      void simTracePanel.offsetWidth; // restart trap shake animation
+      simTracePanel.classList.add(d.isTrap ? 'state-trap' : 'state-ok');
+
+      simMemTitle.textContent = d.memTitle;
+      simMemSize.textContent = d.memSize;
+      simMemNote.textContent = d.note;
+
+      simByteStrip.innerHTML = d.cells.map(c =>
+        `<div class="byte-cell ${c.cls}"><span class="off">${c.off}</span><strong>${c.val}</strong></div>`
+      ).join('');
+
+      simBtns.forEach(b => {
+        const active = b.dataset.sim === key;
+        b.classList.toggle('active', active);
+        b.classList.toggle('trap-btn', active && d.isTrap);
+      });
+    }
+    simBtns.forEach(btn => btn.addEventListener('click', () => renderSim(btn.dataset.sim)));
+    renderSim('valid');
+
+    /* =====================================================================
+       4. Compilation Pipeline Interactive Stages & Real Code Tabs
+       ===================================================================== */
+    const pipeStages = [
+      {
+        tag: 'STAGE 01 · FRONTEND',
+        title: 'Standard Systems Toolchains (C, C++, Rust, Zig)',
+        desc: 'Compile normal, unmodified Rust (rustc --emit=llvm-ir --target=wasm64-unknown-unknown) and C/C++ (clang -S -emit-llvm) with native structs, slices, and vtables.',
+        meta: 'Zero source changes'
+      },
+      {
+        tag: 'STAGE 02 · LLVM IR',
+        title: 'wasm64-unknown-unknown Opaque Pointers',
+        desc: 'Unlike wasm32 (which erases pointers into i32 linear-memory offsets), wasm64 LLVM IR preserves opaque ptr values and 64-bit pointer widths end-to-end.',
+        meta: 'sizeof(void*) == 8'
+      },
+      {
+        tag: 'STAGE 03 · LLVM2WAT',
+        title: 'Self-Contained C++20 Lowering & Stackifier',
+        desc: 'Lowers alloca to ptr.frame_alloc/ptr.frame_free, GEP to ptr.add, static relocations to ptr.data, and reducible CFGs via a loop-aware RPO Stackifier (0 dispatch loops).',
+        meta: 'src/llvm2wat.cpp'
+      },
+      {
+        tag: 'STAGE 04 · BINARYEN BRIDGE',
+        title: 'Lower → wasm-opt -O3 → Lift Optimization',
+        desc: 'Maps ptr ops to typed shim imports (__segmem), runs stock Binaryen wasm-opt -O3 for local coalescing and local.tee stack passing, then lifts back losslessly.',
+        meta: 'src/binaryen_opt.cpp'
+      },
+      {
+        tag: 'STAGE 05 · BINARY FORMAT',
+        title: 'SegMem .wasm Binary Encoding',
+        desc: 'Emits standard \\0asm binaries with 0x6E (ptr) value type and 0xF0 extension opcodes so modules load directly into CompiledModule without WAT text round-tripping.',
+        meta: 'src/wasm_binary.cpp'
+      },
+      {
+        tag: 'STAGE 06 · EXECUTION',
+        title: 'Computed-Goto Interpreter & Baseline JIT',
+        desc: 'Pre-resolved bytecode executes over compact 8-byte untagged stack slots with peephole superinstructions and an AArch64 baseline JIT.',
+        meta: 'src/vm.cpp · src/jit.cpp'
+      }
+    ];
+
+    const pipeNodes = document.querySelectorAll('.pipe-node');
+    const pipeDetailTag = document.getElementById('pipeDetailTag');
+    const pipeDetailTitle = document.getElementById('pipeDetailTitle');
+    const pipeDetailDesc = document.getElementById('pipeDetailDesc');
+    const pipeDetailMeta = document.getElementById('pipeDetailMeta');
+
+    function selectPipeStage(idx) {
+      const s = pipeStages[idx];
+      pipeDetailTag.textContent = s.tag;
+      pipeDetailTitle.textContent = s.title;
+      pipeDetailDesc.textContent = s.desc;
+      pipeDetailMeta.textContent = s.meta;
+      pipeNodes.forEach((n, i) => n.classList.toggle('active', i === idx));
+    }
+    pipeNodes.forEach(n => n.addEventListener('click', () => selectPipeStage(Number(n.dataset.stage))));
+
+    const codeSnippets = {
+      rust: `<span class="tok-cm">// examples/llvm_rust/02_stack_alloca_and_structs.rs</span>
+<span class="tok-kw">#[repr(C)]</span>
+<span class="tok-kw">pub struct</span> <span class="tok-ty">Point</span> { <span class="tok-kw">pub</span> x: <span class="tok-ty">i32</span>, <span class="tok-kw">pub</span> y: <span class="tok-ty">i32</span> }
+
+<span class="tok-kw">#[repr(C)]</span>
+<span class="tok-kw">pub struct</span> <span class="tok-ty">Rect</span> { <span class="tok-kw">pub</span> origin: <span class="tok-ty">Point</span>, <span class="tok-kw">pub</span> width: <span class="tok-ty">i32</span>, <span class="tok-kw">pub</span> height: <span class="tok-ty">i32</span> }
+
+<span class="tok-kw">#[inline(never)]</span>
+<span class="tok-kw">pub fn</span> <span class="tok-fn">translate_point</span>(p: &amp;<span class="tok-kw">mut</span> <span class="tok-ty">Point</span>, dx: <span class="tok-ty">i32</span>, dy: <span class="tok-ty">i32</span>) {
+    p.x += dx;
+    p.y += dy;
+}
+
+<span class="tok-kw">#[inline(never)]</span>
+<span class="tok-kw">pub fn</span> <span class="tok-fn">rect_area</span>(r: &amp;<span class="tok-ty">Rect</span>) -&gt; <span class="tok-ty">i32</span> {
+    r.width * r.height
+}`,
+      wat: `<span class="tok-cm">;; Lowered by llvm2wat + optimized via Binaryen wasm-opt -O3</span>
+(<span class="tok-kw">func</span> <span class="tok-fn">$translate_point</span> (<span class="tok-kw">param</span> $0 <span class="tok-ty">ptr</span>) (<span class="tok-kw">param</span> $1 <span class="tok-ty">i32</span>) (<span class="tok-kw">param</span> $2 <span class="tok-ty">i32</span>)
+  (<span class="tok-op">ptr.write_i32</span> (local.get $0) (i32.const <span class="tok-num">0</span>)
+    (i32.add (<span class="tok-op">ptr.read_i32</span> (local.get $0) (i32.const <span class="tok-num">0</span>)) (local.get $1)))
+  (<span class="tok-op">ptr.write_i32</span> (local.tee $0 (<span class="tok-op">ptr.add</span> (local.get $0) (i32.const <span class="tok-num">4</span>))) (i32.const <span class="tok-num">0</span>)
+    (i32.add (<span class="tok-op">ptr.read_i32</span> (local.get $0) (i32.const <span class="tok-num">0</span>)) (local.get $2)))
+)
+
+(<span class="tok-kw">func</span> <span class="tok-fn">$rect_area</span> (<span class="tok-kw">param</span> $0 <span class="tok-ty">ptr</span>) (<span class="tok-kw">result</span> <span class="tok-ty">i32</span>)
+  (i32.mul
+    (<span class="tok-op">ptr.read_i32</span> (local.get $0) (i32.const <span class="tok-num">8</span>))
+    (<span class="tok-op">ptr.read_i32</span> (local.get $0) (i32.const <span class="tok-num">12</span>)))
+)
+
+<span class="tok-cm">;; Stack frame allocation in main() via O(1) LIFO arena</span>
+(local.tee $0 (<span class="tok-op">ptr.frame_alloc</span> (i32.const <span class="tok-num">52</span>)))
+...
+(<span class="tok-op">ptr.frame_free</span> (local.get $0))`,
+      multi: `<span class="tok-cm">;; examples/08_multimodule_pipeline/main.wat</span>
+<span class="tok-cm">;; Wires producer -&gt; parser over a shared MemoryStore with zero copying.</span>
+(<span class="tok-kw">module</span>
+  (<span class="tok-kw">import</span> <span class="tok-str">"producer"</span> <span class="tok-str">"get_records"</span> (<span class="tok-kw">func</span> <span class="tok-fn">$get_records</span> (<span class="tok-kw">result</span> <span class="tok-ty">ptr</span> <span class="tok-ty">i32</span>)))
+  (<span class="tok-kw">import</span> <span class="tok-str">"parser"</span>   <span class="tok-str">"sum_records"</span> (<span class="tok-kw">func</span> <span class="tok-fn">$sum_records</span> (<span class="tok-kw">param</span> <span class="tok-ty">ptr</span> <span class="tok-ty">i32</span>) (<span class="tok-kw">result</span> <span class="tok-ty">i32</span>)))
+
+  (<span class="tok-kw">func</span> (<span class="tok-kw">export</span> <span class="tok-str">"main"</span>) (<span class="tok-kw">result</span> <span class="tok-ty">i32</span>)
+    (<span class="tok-kw">local</span> $p <span class="tok-ty">ptr</span>)
+    (<span class="tok-kw">local</span> $len <span class="tok-ty">i32</span>)
+    (call <span class="tok-fn">$get_records</span>)
+    (local.set $len) (local.set $p)
+    (call <span class="tok-fn">$sum_records</span> (local.get $p) (local.get $len)))
+)`
+    };
+
+    const codeDisplay = document.getElementById('codeDisplay');
+    const codeTabs = document.querySelectorAll('#codeTabGroup .tab-btn');
+    function showCodeTab(tab) {
+      codeDisplay.innerHTML = codeSnippets[tab];
+      codeDisplay.style.animation = 'none';
+      void codeDisplay.offsetWidth;
+      codeDisplay.style.animation = '';
+      codeTabs.forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    }
+    codeTabs.forEach(b => b.addEventListener('click', () => showCodeTab(b.dataset.tab)));
+    showCodeTab('rust');
+
+    /* =====================================================================
+       5. Zero-Copy Multi-Module Runtime SVG
+       ===================================================================== */
+    const runtimeSvg = document.getElementById('runtimeSvg');
+    const runtimeModeBadge = document.getElementById('runtimeModeBadge');
+    const runtimeTabs = document.querySelectorAll('#runtimeModeTabs .tab-btn');
+
+    const runtimeDiagrams = {
+      pipeline: {
+        badge: '0 bytes copied across 3 modules',
+        svg: `
+          <rect x="20" y="18" width="880" height="274" rx="16" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+          <text x="38" y="42" fill="#94a3b8" font-family="monospace" font-size="12">UNIFIED RUNTIME &amp; LINKER (Single Process · Zero Host Boxing)</text>
+
+          <!-- Modules -->
+          <rect x="44" y="62" width="230" height="92" rx="12" fill="#131e32" stroke="#22d3ee" stroke-width="1.5"/>
+          <text x="60" y="86" fill="#22d3ee" font-family="monospace" font-size="13" font-weight="700">producer.wat</text>
+          <text x="60" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">p = ptr.alloc(64)</text>
+          <text x="60" y="128" fill="#94a3b8" font-family="monospace" font-size="11">returns (ptr(4,0), 64)</text>
+
+          <rect x="344" y="62" width="230" height="92" rx="12" fill="#131e32" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="360" y="86" fill="#a78bfa" font-family="monospace" font-size="13" font-weight="700">main.wat</text>
+          <text x="360" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">call $get_records</text>
+          <text x="360" y="128" fill="#cbd5e1" font-family="monospace" font-size="11">call $sum_records(p, len)</text>
+
+          <rect x="644" y="62" width="230" height="92" rx="12" fill="#131e32" stroke="#34d399" stroke-width="1.5"/>
+          <text x="660" y="86" fill="#34d399" font-family="monospace" font-size="13" font-weight="700">parser.wat</text>
+          <text x="660" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">ptr.read_i32(p, off)</text>
+          <text x="660" y="128" fill="#34d399" font-family="monospace" font-size="11">returns sum = 90</text>
+
+          <!-- Cross-module arrows -->
+          <path d="M 274 108 L 344 108" stroke="#22d3ee" stroke-width="2.2" class="svg-flow-dash"/>
+          <text x="282" y="98" fill="#22d3ee" font-family="monospace" font-size="10">(ptr,len)</text>
+          <path d="M 574 108 L 644 108" stroke="#34d399" stroke-width="2.2" class="svg-flow-dash"/>
+          <text x="582" y="98" fill="#34d399" font-family="monospace" font-size="10">(ptr,len)</text>
+
+          <!-- Shared MemoryStore -->
+          <rect x="44" y="196" width="830" height="74" rx="12" fill="#0f1b2d" stroke="#34d399" stroke-width="1.5"/>
+          <text x="62" y="220" fill="#34d399" font-family="monospace" font-size="12" font-weight="700">SHARED MemoryStore</text>
+          <text x="240" y="220" fill="#94a3b8" font-family="monospace" font-size="11">Segment #4 [64 bytes] — written by producer, read directly by parser</text>
+          <rect x="62" y="232" width="794" height="24" rx="6" fill="rgba(52,211,153,0.14)" stroke="rgba(52,211,153,0.45)"/>
+          <text x="74" y="248" fill="#ecfdf5" font-family="monospace" font-size="11">ptr(seg=4, off=0) → [ rec0: 10 | rec1: 20 | rec2: 25 | rec3: 35 ]  (0 copies)</text>
+
+          <!-- Vertical links to MemoryStore -->
+          <path d="M 159 154 L 159 196" stroke="#22d3ee" stroke-width="2" class="svg-flow-dash"/>
+          <path d="M 759 154 L 759 196" stroke="#34d399" stroke-width="2" class="svg-flow-dash"/>
+        `
+      },
+      callbacks: {
+        badge: 'Direct funcref / call_ref across modules',
+        svg: `
+          <rect x="20" y="18" width="880" height="274" rx="16" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>
+          <text x="38" y="42" fill="#94a3b8" font-family="monospace" font-size="12">CROSS-MODULE VTABLE &amp; FUNCREF REGISTRY (Example 09)</text>
+
+          <rect x="44" y="62" width="250" height="92" rx="12" fill="#131e32" stroke="#fbbf24" stroke-width="1.5"/>
+          <text x="60" y="86" fill="#fbbf24" font-family="monospace" font-size="13" font-weight="700">math_ops.wat</text>
+          <text x="60" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">ref.func $mul_add</text>
+          <text x="60" y="128" fill="#94a3b8" font-family="monospace" font-size="11">stores funcref in flat struct</text>
+
+          <rect x="344" y="62" width="220" height="92" rx="12" fill="#131e32" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="360" y="86" fill="#a78bfa" font-family="monospace" font-size="13" font-weight="700">main.wat</text>
+          <text x="360" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">passes vtable ptr</text>
+          <text x="360" y="128" fill="#94a3b8" font-family="monospace" font-size="11">to decoupled runner</text>
+
+          <rect x="614" y="62" width="260" height="92" rx="12" fill="#131e32" stroke="#22d3ee" stroke-width="1.5"/>
+          <text x="630" y="86" fill="#22d3ee" font-family="monospace" font-size="13" font-weight="700">runner.wat</text>
+          <text x="630" y="108" fill="#cbd5e1" font-family="monospace" font-size="11">fn = ptr.read_i32 + from_i32</text>
+          <text x="630" y="128" fill="#34d399" font-family="monospace" font-size="11">call_ref $sig → 92</text>
+
+          <path d="M 294 108 L 344 108" stroke="#fbbf24" stroke-width="2.2" class="svg-flow-dash"/>
+          <path d="M 564 108 L 614 108" stroke="#22d3ee" stroke-width="2.2" class="svg-flow-dash"/>
+
+          <rect x="44" y="196" width="830" height="74" rx="12" fill="#0f1b2d" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="62" y="220" fill="#a78bfa" font-family="monospace" font-size="12" font-weight="700">SHARED MemoryStore + FLAT Runtime funcref Registry</text>
+          <text x="62" y="246" fill="#e2e8f0" font-family="monospace" font-size="11">Supports C function pointers, C++ vtables, and Rust dyn Trait dispatch across module boundaries</text>
+
+          <path d="M 169 154 L 169 196" stroke="#fbbf24" stroke-width="2" class="svg-flow-dash"/>
+          <path d="M 744 154 L 744 196" stroke="#a78bfa" stroke-width="2" class="svg-flow-dash"/>
+        `
+      }
+    };
+
+    function setRuntimeMode(mode) {
+      const d = runtimeDiagrams[mode];
+      runtimeModeBadge.textContent = d.badge;
+      runtimeSvg.innerHTML = d.svg;
+      runtimeTabs.forEach(b => b.classList.toggle('active', b.dataset.rmode === mode));
+    }
+    runtimeTabs.forEach(b => b.addEventListener('click', () => setRuntimeMode(b.dataset.rmode)));
+    setRuntimeMode('pipeline');
+
+    /* =====================================================================
+       6. 0xF0 Opcode Explorer
+       ===================================================================== */
+    const opcodes = [
+      { name: 'ptr.alloc', cat: 'lifecycle', desc: 'Allocate a new flat byte segment and return ptr(seg_id, 0).' },
+      { name: 'ptr.free', cat: 'lifecycle', desc: 'Free segment (sets size = 0; traps on double-free / UAF).' },
+      { name: 'ptr.realloc', cat: 'lifecycle', desc: 'Resize a live segment while preserving existing bytes.' },
+      { name: 'ptr.frame_alloc', cat: 'lifecycle', desc: 'O(1) LIFO stack-frame arena allocation for LLVM alloca.' },
+      { name: 'ptr.frame_free', cat: 'lifecycle', desc: 'O(1) LIFO stack-frame arena release on function exit.' },
+      { name: 'ptr.len', cat: 'lifecycle', desc: 'Return total byte length of the segment referenced by ptr.' },
+      { name: 'ptr.data <idx>', cat: 'lifecycle', desc: 'Materialize a ptr to a static (data ...) segment.' },
+
+      { name: 'ptr.add', cat: 'arith', desc: 'Advance low 32-bit offset within the same segment.' },
+      { name: 'ptr.null / is_null', cat: 'arith', desc: 'Produce or test the canonical null pointer (seg_id = 0).' },
+      { name: 'ptr.eq / ptr.ne', cat: 'arith', desc: 'Compare two 64-bit ptr values for equality.' },
+      { name: 'ptr.to_i64 / from_i64', cat: 'arith', desc: 'Lossless bitcast between ptr (0x6E) and i64 for niches/ptrtoint.' },
+
+      { name: 'ptr.read_u8 / i8', cat: 'loads', desc: 'Bounds-checked 8-bit unsigned/signed load.' },
+      { name: 'ptr.read_u16 / i16', cat: 'loads', desc: 'Bounds-checked 16-bit unsigned/signed load.' },
+      { name: 'ptr.read_i32 / i64', cat: 'loads', desc: 'Bounds-checked 32-bit / 64-bit integer load.' },
+      { name: 'ptr.read_f32 / f64', cat: 'loads', desc: 'Bounds-checked IEEE-754 floating-point load.' },
+      { name: 'ptr.read_ptr', cat: 'loads', desc: 'Bounds-checked 64-bit segmented pointer load.' },
+
+      { name: 'ptr.write_u8 / u16', cat: 'stores', desc: 'Bounds-checked 8-bit / 16-bit store.' },
+      { name: 'ptr.write_i32 / i64', cat: 'stores', desc: 'Bounds-checked 32-bit / 64-bit integer store.' },
+      { name: 'ptr.write_f32 / f64', cat: 'stores', desc: 'Bounds-checked IEEE-754 floating-point store.' },
+      { name: 'ptr.write_ptr', cat: 'stores', desc: 'Bounds-checked 64-bit segmented pointer store.' },
+
+      { name: 'ptr.copy', cat: 'bulk', desc: 'Overlap-safe memmove between bounds-checked segments.' },
+      { name: 'ptr.fill', cat: 'bulk', desc: 'Bounds-checked memset across a byte range.' },
+      { name: 'ptr.cmp', cat: 'bulk', desc: 'Bounds-checked memcmp returning -1 / 0 / +1.' },
+      { name: 'funcref.to_i32 / from_i32', cat: 'bulk', desc: 'Convert funcref indices for vtables and dyn Trait structs.' }
+    ];
+
+    const opcodeGrid = document.getElementById('opcodeGrid');
+    const filterPills = document.querySelectorAll('#opcodeFilters .filter-pill');
+
+    function renderOpcodes(cat) {
+      const list = cat === 'all' ? opcodes : opcodes.filter(o => o.cat === cat);
+      opcodeGrid.innerHTML = list.map(o => `
+        <div class="opcode-item">
+          <div class="opcode-name">${o.name}</div>
+          <p class="opcode-desc">${o.desc}</p>
+        </div>
+      `).join('');
+      filterPills.forEach(p => p.classList.toggle('active', p.dataset.cat === cat));
+    }
+    filterPills.forEach(p => p.addEventListener('click', () => renderOpcodes(p.dataset.cat)));
+    renderOpcodes('all');
+
+    /* =====================================================================
+       7. Copy-to-Clipboard Quick Start Buttons
+       ===================================================================== */
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copy;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        const orig = btn.textContent;
+        btn.textContent = 'Copied ✓';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('copied');
+        }, 1600);
+      });
+    });
+  </script>
+</body>
+</html>
