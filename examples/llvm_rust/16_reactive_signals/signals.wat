@@ -106,7 +106,7 @@
     (local $2 i64)
     (local $3 ptr)
     (local.set $1 (ptr.add (local.tee $0 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0))) (i32.const 96)))
-    (if (i64.eq (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 112))) (i32.const 0))) (ptr.read_i64 (local.get $1) (i32.const 0)))
+    (if (i64.eq (ptr.read_i64 (local.get $1) (i32.const 0)) (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 112))) (i32.const 0))))
       (then
         (call $fn_grow_SY3 (local.get $1))
       )
@@ -135,16 +135,12 @@
       (then
         (block $__blk_51
           (br_if $__blk_51 (i64.eq (ptr.read_i64 (local.tee $5 (ptr.add (local.tee $1 (ptr.read_ptr (local.get $2) (i32.const 8))) (i32.mul (i32.wrap_i64 (local.get $3)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
-          (br_if $__blk_51 (i32.eqz (local.tee $6 (i32.and (ptr.read_u8 (local.get $5) (i32.const 89)) (i32.const 255)))))
+          (br_if $__blk_51 (i32.eqz (local.tee $6 (ptr.read_u8 (local.get $5) (i32.const 89)))))
           (block $__blk_50
             (block $__blk_49
               (block $__blk_48
                 (block $__blk_22
-                  (if (i32.ne (local.get $6) (i32.const 1))
-                    (then
-                      (br $__blk_22)
-                    )
-                  )
+                  (br_if $__blk_22 (i32.ne (local.get $6) (i32.const 1)))
                   (block $__blk_19
                     (br_if $__blk_19 (i64.eqz (local.tee $10 (ptr.read_i64 (local.get $5) (i32.const 16)))))
                     (block $__blk_18
@@ -162,17 +158,13 @@
                                 (br_if $__blk_16 (i64.ge_u (local.tee $12 (i64.extend_i32_u (local.get $6))) (local.tee $4 (ptr.read_i64 (local.tee $2 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0))) (i32.const 16)))))
                                 (br_if $__blk_11 (i64.eq (ptr.read_i64 (local.tee $5 (ptr.add (local.tee $1 (ptr.read_ptr (local.get $2) (i32.const 8))) (i32.mul (i32.wrap_i64 (local.get $12)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
                                 (br_if $__blk_11 (i32.ne (ptr.read_i32 (local.get $5) (i32.const 80)) (local.get $11)))
-                                (br_if $__blk_19 (i64.eq (local.tee $9 (i64.add (local.get $9) (i64.const 1))) (local.get $10)))
-                                (br $__loop_4)
+                                (br_if $__loop_4 (i64.ne (local.tee $9 (i64.add (local.get $9) (i64.const 1))) (local.get $10)))
+                                (br $__blk_19)
                               )
                             )
                             (if (i64.lt_u (local.get $3) (local.get $4))
                               (then
-                                (if (i64.eq (ptr.read_i64 (local.tee $1 (ptr.add (local.get $1) (i32.mul (i32.wrap_i64 (local.get $3)) (i32.const 104)))) (i32.const 0)) (i64.const -1))
-                                  (then
-                                    (br $__blk_22)
-                                  )
-                                )
+                                (br_if $__blk_22 (i64.eq (ptr.read_i64 (local.tee $1 (ptr.add (local.get $1) (i32.mul (i32.wrap_i64 (local.get $3)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
                                 (ptr.write_u8 (local.get $1) (i32.const 89) (i32.const 2))
                                 (local.set $4 (ptr.read_i64 (ptr.add (local.get $2) (i32.const 16)) (i32.const 0)))
                                 (br $__blk_22)
@@ -199,7 +191,7 @@
                 (local.set $1 (local.get $2))
                 (br_if $__blk_50 (i64.ge_u (local.get $3) (local.get $4)))
                 (br_if $__blk_49 (i64.eq (ptr.read_i64 (local.tee $2 (ptr.add (ptr.read_ptr (local.get $1) (i32.const 8)) (i32.mul (i32.wrap_i64 (local.get $3)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
-                (if (i32.eqz (i32.and (local.tee $6 (ptr.read_u8 (local.get $2) (i32.const 88))) (i32.const 255)))
+                (if (i32.eqz (local.tee $6 (ptr.read_u8 (local.get $2) (i32.const 88))))
                   (then
                     (local.set $1 (local.get $2))
                     (br $__blk_48)
@@ -211,7 +203,7 @@
                 (block $__blk_45
                   (br_if $__blk_45 (ptr.is_null (local.get $5)))
                   (ptr.write_i64 (local.get $2) (i32.const 16) (i64.const 0))
-                  (if (i64.eq (local.tee $4 (ptr.read_i64 (local.tee $2 (ptr.add (local.get $1) (i32.const 64))) (i32.const 0))) (ptr.read_i64 (local.tee $7 (ptr.add (local.get $1) (i32.const 48))) (i32.const 0)))
+                  (if (i64.eq (ptr.read_i64 (local.tee $7 (ptr.add (local.get $1) (i32.const 48))) (i32.const 0)) (local.tee $4 (ptr.read_i64 (local.tee $2 (ptr.add (local.get $1) (i32.const 64))) (i32.const 0))))
                     (then
                       (call $fn_grow_ALk (local.get $7))
                     )
@@ -247,8 +239,8 @@
                           (ptr.write_ptr (local.get $13) (i32.const 0) (local.get $5))
                           (ptr.write_ptr (local.get $1) (i32.const 72) (local.get $8))
                           (ptr.write_i32 (local.tee $2 (ptr.add (local.get $1) (i32.const 84))) (i32.const 0) (i32.add (ptr.read_i32 (local.get $2) (i32.const 0)) (i32.const 1)))
-                          (br_if $__blk_45 (i32.ne (i32.and (local.get $6) (i32.const 255)) (i32.const 1)))
-                          (br_if $__blk_45 (i32.eqz (i32.and (i32.or (local.get $0) (i32.eqz (local.tee $6 (ptr.read_i32 (local.tee $1 (ptr.add (local.get $1) (i32.const 80))) (i32.const 0))))) (i32.const 1))))
+                          (br_if $__blk_45 (i32.ne (local.get $6) (i32.const 1)))
+                          (br_if $__blk_45 (i32.eqz (i32.and (i32.or (i32.eqz (local.tee $6 (ptr.read_i32 (local.tee $1 (ptr.add (local.get $1) (i32.const 80))) (i32.const 0)))) (local.get $0)) (i32.const 1))))
                           (ptr.write_i32 (local.get $1) (i32.const 0) (i32.add (local.get $6) (i32.const 1)))
                           (br $__blk_45)
                         )
@@ -296,9 +288,9 @@
     (local $4 i32)
     (local $5 i64)
     (local $6 ptr)
+    (local $8 i32)
     (local $7__t0 i32)
     (local $7__t1 i32)
-    (local $8 i32)
     (local.set $2 (ptr.frame_alloc (i32.const 96)))
     (local.set $3 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0)))
     (if (i32.eqz (ptr.is_null (local.tee $6 (ptr.alloc (i32.const 32)))))
@@ -322,7 +314,7 @@
           (local.get $7__t0)
         ))
         (local.set $8 (local.get $7__t1))
-        (if (i64.eq (local.tee $5 (ptr.read_i64 (local.tee $0 (ptr.add (local.get $3) (i32.const 88))) (i32.const 0))) (ptr.read_i64 (local.tee $1 (ptr.add (local.get $3) (i32.const 72))) (i32.const 0)))
+        (if (i64.eq (ptr.read_i64 (local.tee $1 (ptr.add (local.get $3) (i32.const 72))) (i32.const 0)) (local.tee $5 (ptr.read_i64 (local.tee $0 (ptr.add (local.get $3) (i32.const 88))) (i32.const 0))))
           (then
             (call $fn_grow_ALk (local.get $1))
           )
@@ -340,9 +332,9 @@
     (local $2 ptr)
     (local $3 ptr)
     (local $4 ptr)
+    (local $6 i64)
     (local $5__t0 i32)
     (local $5__t1 i32)
-    (local $6 i64)
     (local.set $2 (ptr.frame_alloc (i32.const 96)))
     (local.set $3 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0)))
     (if (i32.eqz (ptr.is_null (local.tee $4 (ptr.alloc (i32.const 16)))))
@@ -404,7 +396,7 @@
           (local.set $0 (i64.const 0))
           (loop $__loop_2
             (call $fn_Node_EhV (ptr.add (local.get $2) (i32.mul (i32.wrap_i64 (local.get $0)) (i32.const 104))))
-            (br_if $__loop_2 (i64.ne (local.tee $0 (i64.add (local.get $0) (i64.const 1))) (local.get $3)))
+            (br_if $__loop_2 (i64.ne (local.get $3) (local.tee $0 (i64.add (local.get $0) (i64.const 1)))))
           )
         )
       )
@@ -592,14 +584,14 @@
                     (loop $__loop_4
                       (if (i64.gt_u (ptr.read_i64 (local.get $2) (i32.const 88)) (local.get $3))
                         (then
-                          (br_if $__blk_11 (i64.ge_u (local.tee $6 (i64.extend_i32_u (local.tee $0 (ptr.read_i32 (ptr.read_ptr (local.get $2) (i32.const 80)) (i32.shl (i32.wrap_i64 (local.get $3)) (i32.const 2)))))) (ptr.read_i64 (local.get $2) (i32.const 16))))
+                          (br_if $__blk_11 (i64.le_u (ptr.read_i64 (local.get $2) (i32.const 16)) (local.tee $6 (i64.extend_i32_u (local.tee $0 (ptr.read_i32 (ptr.read_ptr (local.get $2) (i32.const 80)) (i32.shl (i32.wrap_i64 (local.get $3)) (i32.const 2))))))))
                           (block $__blk_9
                             (br_if $__blk_9 (i64.eq (ptr.read_i64 (local.tee $4 (ptr.add (ptr.read_ptr (local.get $2) (i32.const 8)) (i32.mul (i32.wrap_i64 (local.get $6)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
-                            (br_if $__blk_9 (i32.eqz (i32.and (ptr.read_u8 (local.get $4) (i32.const 89)) (i32.const 255))))
+                            (br_if $__blk_9 (i32.eqz (ptr.read_u8 (local.get $4) (i32.const 89))))
                             (call $fn_upda_RGE (local.get $0))
                             (local.set $2 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0)))
                           )
-                          (br_if $__loop_4 (i64.ne (local.get $5) (local.tee $3 (i64.add (local.get $3) (i64.const 1)))))
+                          (br_if $__loop_4 (i64.ne (local.tee $3 (i64.add (local.get $3) (i64.const 1))) (local.get $5)))
                           (br $__blk_12)
                         )
                       )
@@ -654,9 +646,9 @@
     (local $1 ptr)
     (local $2 ptr)
     (local $3 ptr)
+    (local $5 i64)
     (local $4__t0 i32)
     (local $4__t1 i32)
-    (local $5 i64)
     (local.set $0 (ptr.frame_alloc (i32.const 96)))
     (local.set $1 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0)))
     (if (i32.eqz (ptr.is_null (local.tee $2 (ptr.alloc (i32.const 32)))))
@@ -727,15 +719,13 @@
   (func $fn_memo_Pd7 (param $0 i32) (param $1 i32) (result ptr)
     (local $2 ptr)
     (local $3 i64)
-    (local $4 ptr)
     (if (i64.gt_u (ptr.read_i64 (local.tee $2 (ptr.read_ptr (ptr.data $g__RNvCslDGlTS6C25n_7signals9ACTIVE_RT.0) (i32.const 0))) (i32.const 16)) (local.tee $3 (i64.extend_i32_u (local.get $0))))
       (then
         (if (i32.eq (ptr.read_i32 (local.tee $2 (ptr.add (ptr.read_ptr (local.get $2) (i32.const 8)) (i32.mul (i32.wrap_i64 (local.get $3)) (i32.const 104)))) (i32.const 96)) (local.get $1))
           (then
             (if (i64.ne (ptr.read_i64 (local.get $2) (i32.const 0)) (i64.const -1))
               (then
-                (local.set $4 (ptr.read_ptr (local.get $2) (i32.const 48)))
-                (return (select (ptr.null) (ptr.read_ptr (local.get $2) (i32.const 56)) (ptr.is_null (local.get $4))))
+                (return (select (ptr.null) (ptr.read_ptr (local.get $2) (i32.const 56)) (ptr.is_null (ptr.read_ptr (local.get $2) (i32.const 48)))))
               )
             )
             (unreachable)
@@ -843,7 +833,7 @@
         (then
           (ptr.write_i64 (local.get $3) (i32.const 0) (local.tee $2 (i64.sub (local.get $2) (i64.const 1))))
           (drop (ptr.read_i64 (local.get $0) (i32.const 24)))
-          (if (i64.lt_u (local.tee $2 (i64.extend_i32_u (local.tee $4 (ptr.read_i32 (ptr.read_ptr (local.get $0) (i32.const 32)) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 2)))))) (ptr.read_i64 (local.get $0) (i32.const 16)))
+          (if (i64.gt_u (ptr.read_i64 (local.get $0) (i32.const 16)) (local.tee $2 (i64.extend_i32_u (local.tee $4 (ptr.read_i32 (ptr.read_ptr (local.get $0) (i32.const 32)) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 2)))))))
             (then
               (call $fn_Node_EhV (local.tee $3 (ptr.add (ptr.read_ptr (local.get $0) (i32.const 8)) (i32.mul (i32.wrap_i64 (local.get $2)) (i32.const 104)))))
               (ptr.copy (local.get $3) (local.get $1) (i32.const 96))
@@ -867,7 +857,7 @@
     (if (i64.ne (local.tee $2 (ptr.read_i64 (local.get $0) (i32.const 112))) (i64.const 0))
       (then
         (local.set $1 (ptr.add (local.tee $0 (ptr.add (ptr.read_ptr (local.get $0) (i32.const 104)) (i32.mul (i32.wrap_i64 (local.get $2)) (i32.const 24)))) (i32.const -24)))
-        (if (i64.eq (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const -8))) (i32.const 0))) (ptr.read_i64 (local.get $1) (i32.const 0)))
+        (if (i64.eq (ptr.read_i64 (local.get $1) (i32.const 0)) (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const -8))) (i32.const 0))))
           (then
             (call $fn_grow_ALk (local.get $1))
           )
@@ -918,7 +908,7 @@
               (br_if $__blk_15 (i64.eqz (local.get $14)))
               (block $__blk_14
                 (loop $__loop_4
-                  (if (i64.gt_u (local.get $17) (local.tee $2 (i64.extend_i32_u (ptr.read_i32 (local.get $9) (i32.shl (i32.wrap_i64 (local.get $5)) (i32.const 3))))))
+                  (if (i64.lt_u (local.tee $2 (i64.extend_i32_u (ptr.read_i32 (local.get $9) (i32.shl (i32.wrap_i64 (local.get $5)) (i32.const 3))))) (local.get $17))
                     (then
                       (block $__blk_12
                         (br_if $__blk_12 (i64.eq (ptr.read_i64 (local.tee $4 (ptr.add (local.get $8) (i32.mul (i32.wrap_i64 (local.get $2)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
@@ -928,7 +918,7 @@
                         (loop $__loop_8
                           (if (i32.ne (ptr.read_i32 (local.tee $20 (ptr.add (local.get $4) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 2)))) (i32.const 0)) (local.get $1))
                             (then
-                              (br_if $__loop_8 (i64.ne (local.get $12) (local.tee $2 (i64.add (local.get $2) (i64.const 1)))))
+                              (br_if $__loop_8 (i64.ne (local.tee $2 (i64.add (local.get $2) (i64.const 1))) (local.get $12)))
                               (br $__blk_12)
                             )
                           )
@@ -937,7 +927,7 @@
                         (ptr.write_i32 (local.get $20) (i32.const 0) (ptr.read_i32 (local.get $4) (i32.shl (i32.wrap_i64 (local.tee $2 (i64.sub (local.get $12) (i64.const 1)))) (i32.const 2))))
                         (ptr.write_i64 (local.get $11) (i32.const 0) (local.get $2))
                       )
-                      (br_if $__loop_4 (i64.ne (local.get $14) (local.tee $5 (i64.add (local.get $5) (i64.const 1)))))
+                      (br_if $__loop_4 (i64.ne (local.tee $5 (i64.add (local.get $5) (i64.const 1))) (local.get $14)))
                       (br $__blk_15)
                     )
                   )
@@ -947,14 +937,14 @@
               (unreachable)
             )
             (block $__blk_23
-              (br_if $__blk_23 (i32.ne (i32.and (local.get $19) (i32.const 255)) (i32.const 2)))
+              (br_if $__blk_23 (i32.ne (local.get $19) (i32.const 2)))
               (br_if $__blk_23 (i64.eqz (local.tee $5 (ptr.read_i64 (local.tee $8 (ptr.add (local.get $0) (i32.const 88))) (i32.const 0)))))
               (local.set $4 (ptr.read_ptr (local.get $0) (i32.const 80)))
               (local.set $2 (i64.const 0))
               (loop $__loop_18
                 (if (i32.ne (ptr.read_i32 (local.tee $11 (ptr.add (local.get $4) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 2)))) (i32.const 0)) (local.get $1))
                   (then
-                    (br_if $__loop_18 (i64.ne (local.get $5) (local.tee $2 (i64.add (local.get $2) (i64.const 1)))))
+                    (br_if $__loop_18 (i64.ne (local.tee $2 (i64.add (local.get $2) (i64.const 1))) (local.get $5)))
                     (br $__blk_23)
                   )
                 )
@@ -999,7 +989,7 @@
               )
             )
             (ptr.write_i32 (local.tee $3 (ptr.add (local.get $3) (i32.const 96))) (i32.const 0) (i32.add (ptr.read_i32 (local.get $3) (i32.const 0)) (i32.const 1)))
-            (if (i64.eq (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 40))) (i32.const 0))) (ptr.read_i64 (local.tee $6 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0)))
+            (if (i64.eq (ptr.read_i64 (local.tee $6 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0)) (local.tee $2 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 40))) (i32.const 0))))
               (then
                 (call $fn_grow_ALk (local.get $6))
               )
@@ -1040,10 +1030,10 @@
                   (if (i64.ne (ptr.read_i64 (local.get $5) (i32.const 0)) (i64.const -1))
                     (then
                       (br_if $__blk_15 (i64.le_u (ptr.read_i64 (local.get $9) (i32.const 0)) (local.get $3)))
-                      (br_if $__blk_14 (i64.ge_u (local.tee $13 (i64.extend_i32_u (local.tee $12 (ptr.read_i32 (ptr.read_ptr (local.get $11) (i32.const 0)) (i32.shl (i32.wrap_i64 (local.get $3)) (i32.const 2)))))) (local.get $7)))
+                      (br_if $__blk_14 (i64.le_u (local.get $7) (local.tee $13 (i64.extend_i32_u (local.tee $12 (ptr.read_i32 (ptr.read_ptr (local.get $11) (i32.const 0)) (i32.shl (i32.wrap_i64 (local.get $3)) (i32.const 2))))))))
                       (block $__blk_11
                         (br_if $__blk_11 (i64.eq (ptr.read_i64 (local.tee $6 (ptr.add (local.get $8) (i32.mul (i32.wrap_i64 (local.get $13)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
-                        (local.set $4 (if (result i32) (local.tee $4 (i32.and (ptr.read_u8 (local.tee $6 (ptr.add (local.get $6) (i32.const 89))) (i32.const 0)) (i32.const 255)))
+                        (local.set $4 (if (result i32) (local.tee $4 (ptr.read_u8 (local.tee $6 (ptr.add (local.get $6) (i32.const 89))) (i32.const 0)))
                           (then
                             (if (i32.ne (local.get $4) (i32.const 1))
                               (then
@@ -1061,7 +1051,7 @@
                         (ptr.write_u8 (local.get $6) (i32.const 0) (local.get $4))
                         (call $fn_prop_OqG (local.get $0) (local.get $12) (i32.const 0))
                       )
-                      (br_if $__loop_4 (i64.ne (local.get $10) (local.tee $3 (i64.add (local.get $3) (i64.const 1)))))
+                      (br_if $__loop_4 (i64.ne (local.tee $3 (i64.add (local.get $3) (i64.const 1))) (local.get $10)))
                       (br $__blk_16)
                     )
                   )
@@ -1097,7 +1087,7 @@
         (then
           (br_if $__blk_23 (i64.eq (ptr.read_i64 (local.tee $0 (ptr.add (local.get $3) (i32.mul (i32.wrap_i64 (local.get $2)) (i32.const 104)))) (i32.const 0)) (i64.const -1)))
           (local.set $7 (ptr.read_i32 (local.get $0) (i32.const 80)))
-          (if (i64.gt_u (local.get $4) (local.tee $2 (i64.extend_i32_u (local.get $6))))
+          (if (i64.lt_u (local.tee $2 (i64.extend_i32_u (local.get $6))) (local.get $4))
             (then
               (block $__blk_13
                 (br_if $__blk_13 (i64.eq (local.tee $8 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $3) (i32.mul (i32.wrap_i64 (local.get $2)) (i32.const 104)))) (i32.const 0))) (i64.const -1)))
@@ -1108,7 +1098,7 @@
                   (loop $__loop_7
                     (if (i32.ne (ptr.read_i32 (local.tee $10 (ptr.add (local.get $9) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 3)))) (i32.const 0)) (local.get $1))
                       (then
-                        (br_if $__loop_7 (i64.ne (local.get $4) (local.tee $2 (i64.add (local.get $2) (i64.const 1)))))
+                        (br_if $__loop_7 (i64.ne (local.tee $2 (i64.add (local.get $2) (i64.const 1))) (local.get $4)))
                         (br $__blk_10)
                       )
                     )
@@ -1132,7 +1122,7 @@
                   (local.set $2 (i64.const 0))
                   (loop $__loop_16
                     (br_if $__blk_23 (i32.eq (ptr.read_i32 (local.get $5) (i32.shl (i32.wrap_i64 (local.get $2)) (i32.const 2))) (local.get $6)))
-                    (br_if $__loop_16 (i64.ne (local.tee $2 (i64.add (local.get $2) (i64.const 1))) (local.get $4)))
+                    (br_if $__loop_16 (i64.ne (local.get $4) (local.tee $2 (i64.add (local.get $2) (i64.const 1)))))
                   )
                 )
               )
@@ -1159,13 +1149,9 @@
     (call $fn_disp_nqo (local.get $0) (local.get $1))
   )
   (func $fn_grow_SY3 (param $0 ptr)
-    (local $__ltmp_0_0 i64)
-    (local $__ltmp_0_1 i64)
     (if (i64.eq (block (result i64)
       (call $fn_grow_Jno (local.get $0) (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 8) (i64.const 24))
-      (local.set $__ltmp_0_1)
-      (local.set $__ltmp_0_0)
-      (local.get $__ltmp_0_0)
+      (drop)
     ) (i64.const -1))
       (then
         (return)
@@ -1174,13 +1160,9 @@
     (unreachable)
   )
   (func $fn_grow_1z9 (param $0 ptr)
-    (local $__ltmp_0_0 i64)
-    (local $__ltmp_0_1 i64)
     (if (i64.eq (block (result i64)
       (call $fn_grow_Jno (local.get $0) (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 8) (i64.const 104))
-      (local.set $__ltmp_0_1)
-      (local.set $__ltmp_0_0)
-      (local.get $__ltmp_0_0)
+      (drop)
     ) (i64.const -1))
       (then
         (return)
@@ -1189,13 +1171,9 @@
     (unreachable)
   )
   (func $fn_grow_cWE (param $0 ptr)
-    (local $__ltmp_0_0 i64)
-    (local $__ltmp_0_1 i64)
     (if (i64.eq (block (result i64)
       (call $fn_grow_Jno (local.get $0) (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 4) (i64.const 8))
-      (local.set $__ltmp_0_1)
-      (local.set $__ltmp_0_0)
-      (local.get $__ltmp_0_0)
+      (drop)
     ) (i64.const -1))
       (then
         (return)
@@ -1204,13 +1182,9 @@
     (unreachable)
   )
   (func $fn_grow_ALk (param $0 ptr)
-    (local $__ltmp_0_0 i64)
-    (local $__ltmp_0_1 i64)
     (if (i64.eq (block (result i64)
       (call $fn_grow_Jno (local.get $0) (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 4) (i64.const 4))
-      (local.set $__ltmp_0_1)
-      (local.set $__ltmp_0_0)
-      (local.get $__ltmp_0_0)
+      (drop)
     ) (i64.const -1))
       (then
         (return)
@@ -1222,17 +1196,17 @@
     (local $4 ptr)
     (local $5 i64)
     (local $6 ptr)
-    (local.set $2 (block $__blk_3 (result i64)
+    (local.set $1 (block $__blk_3 (result i64)
       (ptr.write_i64 (local.tee $4 (ptr.frame_alloc (i32.const 24))) (i32.wrap_i64 (block $__blk_9 (result i64)
-        (local.set $1 (i64.mul (local.tee $5 (select (i64.const 4) (local.tee $1 (select (local.tee $5 (i64.shl (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 1))) (local.tee $1 (i64.add (local.get $1) (i64.const 1))) (i64.lt_u (local.get $1) (local.get $5)))) (i64.le_u (local.get $1) (i64.const 4)))) (local.get $3)))
+        (local.set $1 (i64.mul (local.get $3) (local.tee $5 (select (i64.const 4) (local.tee $1 (select (local.tee $5 (i64.shl (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 1))) (local.tee $1 (i64.add (local.get $1) (i64.const 1))) (i64.lt_u (local.get $1) (local.get $5)))) (i64.le_u (local.get $1) (i64.const 4))))))
         (if (i32.or (if (result i32) (i64.eqz (local.get $3))
           (then
             (i32.const 0)
           )
           (else
-            (i64.ne (i64.div_u (local.get $1) (local.get $3)) (local.get $5))
+            (i64.ne (local.get $5) (i64.div_u (local.get $1) (local.get $3)))
           )
-        ) (i64.gt_u (local.get $1) (i64.sub (i64.const -9223372036854775808) (local.get $2))))
+        ) (i64.lt_u (i64.sub (i64.const -9223372036854775808) (local.get $2)) (local.get $1)))
           (then
             (local.set $1 (i64.const 0))
             (local.set $2 (i64.const 1))
@@ -1272,16 +1246,16 @@
         (then
           (ptr.write_ptr (local.get $0) (i32.const 8) (ptr.read_ptr (local.get $4) (i32.const 8)))
           (ptr.write_i64 (local.get $0) (i32.const 0) (local.get $5))
-          (local.set $1 (i64.const -1))
+          (local.set $2 (i64.const -1))
           (br $__blk_3 (i64.const 0))
         )
       )
-      (local.set $1 (ptr.read_i64 (local.get $4) (i32.const 8)))
+      (local.set $2 (ptr.read_i64 (local.get $4) (i32.const 8)))
       (ptr.read_i64 (local.get $4) (i32.const 16))
     ))
     (ptr.frame_free (local.get $4))
-    (local.get $1)
     (local.get $2)
+    (local.get $1)
   )
   (func $fn_drop_WIM (param $0 ptr)
     (local $1 ptr)

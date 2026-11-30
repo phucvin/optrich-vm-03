@@ -52,7 +52,7 @@
     (local.set $4 (call_ref (type $__sig_0) (local.tee $0 (ptr.read_ptr (local.get $1) (i32.const 0))) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.read_ptr (ptr.read_ptr (local.get $0) (i32.const 0)) (i32.const 0)))))))
     (local.set $5 (call_ref (type $__sig_0) (local.tee $0 (ptr.read_ptr (local.get $1) (i32.const 0))) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.read_ptr (ptr.read_ptr (local.get $0) (i32.const 0)) (i32.const 8)))))))
     (local.set $7 (call_ref (type $__sig_0) (local.tee $6 (ptr.read_ptr (local.tee $0 (ptr.add (local.get $1) (i32.const 8))) (i32.const 0))) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.read_ptr (ptr.read_ptr (local.get $6) (i32.const 0)) (i32.const 0)))))))
-    (call $fn_trac_GTg (ptr.data $g__ZZ4mainE7l_total) (i32.const 15) (local.tee $4 (i32.add (call_ref (type $__sig_0) (local.tee $0 (ptr.read_ptr (local.get $0) (i32.const 0))) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.read_ptr (ptr.read_ptr (local.get $0) (i32.const 0)) (i32.const 8)))))) (i32.add (local.get $7) (i32.add (local.get $4) (local.get $5))))))
+    (call $fn_trac_GTg (ptr.data $g__ZZ4mainE7l_total) (i32.const 15) (local.tee $4 (i32.add (call_ref (type $__sig_0) (local.tee $0 (ptr.read_ptr (local.get $0) (i32.const 0))) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.read_ptr (ptr.read_ptr (local.get $0) (i32.const 0)) (i32.const 8)))))) (i32.add (i32.add (local.get $4) (local.get $5)) (local.get $7)))))
     (if (i32.eqz (ptr.is_null (local.get $3)))
       (then
         (ptr.free (local.get $3))

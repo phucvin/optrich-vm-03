@@ -150,7 +150,7 @@
     (block $__blk_5
       (return (block $__blk_4 (result i32)
         (local.set $1 (ptr.read_i64 (call $fn_sign_e2z (ptr.read_i32 (local.get $0) (i32.const 0)) (ptr.read_i32 (local.get $0) (i32.const 4))) (i32.const 0)))
-        (local.set $1 (i64.mul (local.get $1) (i64.extend_i32_s (ptr.read_i32 (call $fn_memo_JGm (ptr.read_i32 (local.get $0) (i32.const 8)) (ptr.read_i32 (local.get $0) (i32.const 12))) (i32.const 0)))))
+        (local.set $1 (i64.mul (i64.extend_i32_s (ptr.read_i32 (call $fn_memo_JGm (ptr.read_i32 (local.get $0) (i32.const 8)) (ptr.read_i32 (local.get $0) (i32.const 12))) (i32.const 0))) (local.get $1)))
         (if (i32.eqz (ptr.is_null (local.tee $0 (call $fn_memo_Pd7 (local.tee $2 (ptr.read_i32 (local.get $0) (i32.const 16))) (local.tee $3 (ptr.read_i32 (local.get $0) (i32.const 20)))))))
           (then
             (drop (br_if $__blk_4 (i32.const 0) (i64.eq (ptr.read_i64 (local.get $0) (i32.const 0)) (local.get $1))))
@@ -330,7 +330,7 @@
                                               (block $__blk_21
                                                 (if (i64.eq (ptr.read_i64 (local.tee $22 (ptr.add (local.tee $7 (call $fn_sign_3mA (local.get $4) (local.get $6))) (i32.const 16))) (i32.const 0)) (i64.const 3))
                                                   (then
-                                                    (br_if $__blk_21 (i32.eqz (i32.and (i32.or (i32.xor (ptr.read_u16 (local.tee $16 (ptr.read_ptr (local.get $7) (i32.const 8))) (i32.const 0)) (ptr.read_u16 (local.get $0) (i32.const 0))) (i32.xor (i32.and (ptr.read_u8 (local.get $16) (i32.const 2)) (i32.const 255)) (i32.and (ptr.read_u8 (local.get $0) (i32.const 2)) (i32.const 255)))) (i32.const 65535))))
+                                                    (br_if $__blk_21 (i32.eqz (i32.or (i32.xor (ptr.read_u16 (local.tee $16 (ptr.read_ptr (local.get $7) (i32.const 8))) (i32.const 0)) (ptr.read_u16 (local.get $0) (i32.const 0))) (i32.xor (ptr.read_u8 (local.get $16) (i32.const 2)) (ptr.read_u8 (local.get $0) (i32.const 2))))))
                                                   )
                                                 )
                                                 (if (i64.ne (ptr.read_i64 (local.get $7) (i32.const 0)) (i64.const 0))

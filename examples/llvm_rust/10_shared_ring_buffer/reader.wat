@@ -3,18 +3,15 @@
   (export "read~Fwe" (func $fn_read_Fwe))
   (func $fn_read_Fwe (param $0 ptr) (param $1 ptr) (param $2 i64) (result i64)
     (local $3 i64)
-    (local $4__t0 i32)
-    (local $4__t1 i32)
     (local $5 i32)
     (local $6 i32)
+    (local $4__t0 i32)
+    (local $4__t1 i32)
     (block $__blk_3
       (if (i64.eqz (local.get $2))
         (then
           (local.set $2 (i64.const 0))
           (br $__blk_3)
-        )
-        (else
-          (drop (i64.const 0))
         )
       )
       (loop $__loop_1
@@ -32,7 +29,7 @@
           )
         )
         (ptr.write_u8 (local.get $1) (i32.wrap_i64 (local.get $3)) (local.get $6))
-        (br_if $__loop_1 (i64.ne (local.get $2) (local.tee $3 (i64.add (local.get $3) (i64.const 1)))))
+        (br_if $__loop_1 (i64.ne (local.tee $3 (i64.add (local.get $3) (i64.const 1))) (local.get $2)))
       )
     )
     (local.get $2)

@@ -26,7 +26,7 @@
   (func $fn_allo_pVR (param $0 ptr) (param $1 i64) (result ptr)
     (local $2 ptr)
     (local $3 i64)
-    (if (result ptr) (i64.gt_u (local.tee $3 (i64.add (local.get $1) (local.tee $1 (i64.and (i64.add (ptr.read_i64 (local.tee $2 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0)) (i64.const 7)) (i64.const -8))))) (ptr.read_i64 (local.get $0) (i32.const 16)))
+    (if (result ptr) (i64.lt_u (ptr.read_i64 (local.get $0) (i32.const 16)) (local.tee $3 (i64.add (local.get $1) (local.tee $1 (i64.and (i64.add (ptr.read_i64 (local.tee $2 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0)) (i64.const 7)) (i64.const -8))))))
       (then
         (ptr.null)
       )

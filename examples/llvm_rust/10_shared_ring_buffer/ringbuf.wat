@@ -37,16 +37,16 @@
     (local $6 ptr)
     (local $7 i64)
     (block $__blk_4
-      (block $__blk_3
-        (if (i32.eqz (local.tee $5 (i64.ne (local.tee $4 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 40))) (i32.const 0))) (i64.const 0))))
-          (then
-            (br $__blk_3)
+      (if (local.tee $5 (i64.ne (local.tee $4 (ptr.read_i64 (local.tee $3 (ptr.add (local.get $0) (i32.const 40))) (i32.const 0))) (i64.const 0)))
+        (then
+          (block $__blk_3
+            (nop)
+            (br_if $__blk_4 (i64.ge_u (local.tee $1 (ptr.read_i64 (local.tee $6 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0))) (local.tee $7 (ptr.read_i64 (local.get $0) (i32.const 16)))))
+            (local.set $2 (ptr.read_u8 (ptr.read_ptr (local.get $0) (i32.const 8)) (i32.wrap_i64 (local.get $1))))
+            (ptr.write_i64 (local.get $6) (i32.const 0) (select (local.tee $1 (i64.add (local.get $1) (i64.const 1))) (i64.const 0) (i64.ne (local.get $1) (local.get $7))))
+            (ptr.write_i64 (local.get $3) (i32.const 0) (i64.sub (local.get $4) (i64.const 1)))
           )
         )
-        (br_if $__blk_4 (i64.ge_u (local.tee $1 (ptr.read_i64 (local.tee $6 (ptr.add (local.get $0) (i32.const 24))) (i32.const 0))) (local.tee $7 (ptr.read_i64 (local.get $0) (i32.const 16)))))
-        (local.set $2 (ptr.read_u8 (ptr.read_ptr (local.get $0) (i32.const 8)) (i32.wrap_i64 (local.get $1))))
-        (ptr.write_i64 (local.get $6) (i32.const 0) (select (local.tee $1 (i64.add (local.get $1) (i64.const 1))) (i64.const 0) (i64.ne (local.get $1) (local.get $7))))
-        (ptr.write_i64 (local.get $3) (i32.const 0) (i64.sub (local.get $4) (i64.const 1)))
       )
       (return (local.get $5) (local.get $2))
     )
@@ -62,7 +62,7 @@
     (block $__blk_4
       (if (local.tee $6 (i64.ne (local.tee $5 (ptr.read_i64 (local.tee $4 (ptr.add (local.get $0) (i32.const 40))) (i32.const 0))) (local.tee $3 (ptr.read_i64 (local.get $0) (i32.const 16)))))
         (then
-          (br_if $__blk_4 (i64.ge_u (local.tee $2 (ptr.read_i64 (local.tee $7 (ptr.add (local.get $0) (i32.const 32))) (i32.const 0))) (local.get $3)))
+          (br_if $__blk_4 (i64.le_u (local.get $3) (local.tee $2 (ptr.read_i64 (local.tee $7 (ptr.add (local.get $0) (i32.const 32))) (i32.const 0)))))
           (ptr.write_u8 (ptr.read_ptr (local.get $0) (i32.const 8)) (i32.wrap_i64 (local.get $2)) (local.get $1))
           (ptr.write_i64 (local.get $7) (i32.const 0) (select (local.tee $2 (i64.add (local.get $2) (i64.const 1))) (i64.const 0) (i64.ne (local.get $2) (local.get $3))))
           (ptr.write_i64 (local.get $4) (i32.const 0) (i64.add (local.get $5) (i64.const 1)))

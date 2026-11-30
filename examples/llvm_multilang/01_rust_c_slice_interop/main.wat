@@ -34,7 +34,7 @@
             (ptr.write_i32 (local.get $1) (i32.const 16) (i32.const 5))
             (call $fn_trac_jKe (ptr.data $g_alloc_4c33ebe9d402b24330711f906ea9ec11) (i32.const 12) (local.get $0))
             (call $fn_scal_dRu (local.get $0) (i64.const 5) (i32.const 3))
-            (call $fn_trac_UnB (ptr.data $g_alloc_3113f96f44265e155b766bcc44babfc6) (i32.const 15) (i32.add (i32.add (i32.add (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (ptr.read_i32 (local.get $2) (i32.const 0))) (ptr.read_i32 (local.get $3) (i32.const 0))) (ptr.read_i32 (local.get $4) (i32.const 0))) (ptr.read_i32 (local.get $5) (i32.const 0))))
+            (call $fn_trac_UnB (ptr.data $g_alloc_3113f96f44265e155b766bcc44babfc6) (i32.const 15) (i32.add (ptr.read_i32 (local.get $5) (i32.const 0)) (i32.add (ptr.read_i32 (local.get $4) (i32.const 0)) (i32.add (ptr.read_i32 (local.get $3) (i32.const 0)) (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (ptr.read_i32 (local.get $2) (i32.const 0)))))))
             (local.set $6 (call $fn_dot_omR (local.get $0) (local.get $1) (i64.const 5)))
             (if (i32.eqz (ptr.is_null (local.get $1)))
               (then

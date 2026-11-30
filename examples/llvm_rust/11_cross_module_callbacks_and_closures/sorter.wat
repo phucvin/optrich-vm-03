@@ -44,7 +44,7 @@
             (br_if $__blk_8 (i64.le_u (local.get $1) (local.get $4)))
             (ptr.write_i32 (local.tee $3 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.get $4)) (i32.const 3)))) (i32.const 0) (local.get $7))
             (ptr.write_i32 (local.get $3) (i32.const 4) (local.get $8))
-            (br_if $__loop_2 (i64.ne (local.tee $6 (i64.add (local.get $6) (i64.const 1))) (local.get $1)))
+            (br_if $__loop_2 (i64.ne (local.get $1) (local.tee $6 (i64.add (local.get $6) (i64.const 1)))))
           )
         )
       )

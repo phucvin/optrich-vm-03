@@ -28,8 +28,8 @@
         (local.set $1 (i64.const 0))
         (loop $__loop_3
           (local.set $5 (ptr.add (local.get $0) (i32.const 32)))
-          (local.set $2 (i32.add (i32.mul (i32.add (i32.mul (i32.add (i32.mul (i32.add (i32.mul (i32.add (i32.mul (i32.add (i32.mul (i32.add (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (i32.mul (local.get $2) (i32.const 31))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 4))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 8))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 12))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 16))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 20))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 24))) (i32.const 31)) (ptr.read_i32 (local.get $0) (i32.const 28))))
-          (if (i64.ne (local.tee $1 (i64.add (local.get $1) (i64.const 8))) (local.get $3))
+          (local.set $2 (i32.add (ptr.read_i32 (local.get $0) (i32.const 28)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 24)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 20)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 16)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 12)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 8)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 4)) (i32.mul (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (i32.mul (local.get $2) (i32.const 31))) (i32.const 31))) (i32.const 31))) (i32.const 31))) (i32.const 31))) (i32.const 31))) (i32.const 31))) (i32.const 31))))
+          (if (i64.ne (local.get $3) (local.tee $1 (i64.add (local.get $1) (i64.const 8))))
             (then
               (local.set $0 (local.get $5))
               (br $__loop_3)
@@ -42,7 +42,7 @@
       (local.set $1 (i64.const 0))
       (loop $__loop_6
         (local.set $2 (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (i32.mul (local.get $2) (i32.const 31))))
-        (if (i64.ne (local.get $4) (local.tee $1 (i64.add (local.get $1) (i64.const 1))))
+        (if (i64.ne (local.tee $1 (i64.add (local.get $1) (i64.const 1))) (local.get $4))
           (then
             (local.set $0 (ptr.add (local.get $0) (i32.const 4)))
             (br $__loop_6)

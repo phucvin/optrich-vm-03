@@ -10,9 +10,6 @@
           (local.set $2 (i64.const 0))
           (br $__blk_3)
         )
-        (else
-          (drop (i64.const 0))
-        )
       )
       (local.set $4 (ptr.add (local.get $1) (i32.wrap_i64 (local.get $2))))
       (loop $__loop_1
@@ -22,7 +19,7 @@
             (br $__blk_3)
           )
         )
-        (if (i32.eqz (ptr.eq (local.tee $1 (ptr.add (local.get $1) (i32.const 1))) (local.get $4)))
+        (if (ptr.ne (local.tee $1 (ptr.add (local.get $1) (i32.const 1))) (local.get $4))
           (then
             (local.set $3 (i64.add (local.get $3) (i64.const 1)))
             (br $__loop_1)

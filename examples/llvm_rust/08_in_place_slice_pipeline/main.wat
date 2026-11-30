@@ -23,7 +23,7 @@
         (call $fn_trac_MUM (ptr.data $g_alloc_eb42bb155e522775dbe309aa775d10d8) (i32.const 12) (local.get $0))
         (call $fn_norm_cpU (local.get $0) (i64.const 4) (i32.const 10) (i32.const 2))
         (local.set $4 (call $fn_hash_WT9 (local.get $0) (i64.const 4)))
-        (call $fn_trac_Lgl (ptr.data $g_alloc_dd3ee3922e9285d39b00560adbf9c1bf) (i32.const 3) (local.tee $5 (i32.add (i32.add (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (ptr.read_i32 (local.get $1) (i32.const 0))) (ptr.read_i32 (local.get $2) (i32.const 0))) (ptr.read_i32 (local.get $3) (i32.const 0)))))
+        (call $fn_trac_Lgl (ptr.data $g_alloc_dd3ee3922e9285d39b00560adbf9c1bf) (i32.const 3) (local.tee $5 (i32.add (ptr.read_i32 (local.get $3) (i32.const 0)) (i32.add (ptr.read_i32 (local.get $2) (i32.const 0)) (i32.add (ptr.read_i32 (local.get $0) (i32.const 0)) (ptr.read_i32 (local.get $1) (i32.const 0)))))))
         (call $fn_trac_Lgl (ptr.data $g_alloc_d45056b07a161b34063088d19b2fbf6a) (i32.const 6) (local.get $4))
         (if (i32.eqz (ptr.is_null (local.get $0)))
           (then

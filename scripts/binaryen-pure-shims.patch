@@ -17,3 +17,21 @@ index d047718..80f25ac 100644
      // TODO: We could in principle look at the called function to see if it is
      //       generative. To do that we'd need to compute generativity like we
      //       compute global effects (we can't just peek from here, as the
+diff --git a/src/passes/Inlining.cpp b/src/passes/Inlining.cpp
+index 998e355..3064edc 100644
+--- a/src/passes/Inlining.cpp
++++ b/src/passes/Inlining.cpp
+@@ -194,6 +194,13 @@ struct FunctionInfoScanner
+     // can't add a new element in parallel
+     assert(infos.count(curr->target) > 0);
+     infos[curr->target].refs++;
++    // SegMem VM instruction shims (__op_ptr_*, __op_funcref_*, __op_call_ref_*)
++    // are single VM ops or indirect calls, not direct function calls.
++    if (curr->target.str.rfind("__op_ptr_", 0) == 0 ||
++        curr->target.str.rfind("__op_funcref_", 0) == 0 ||
++        curr->target.str.rfind("__op_call_ref_", 0) == 0) {
++      return;
++    }
+     // having a call
+     infos[getFunction()->name].hasCalls = true;
+   }

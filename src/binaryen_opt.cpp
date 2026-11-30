@@ -292,6 +292,41 @@ std::string liftType(const std::string& t) {
     return (t == "eqref") ? "ptr" : t;
 }
 
+std::string liftTypeNodeStr(const SExpr& node) {
+    if (node.isAtom()) return liftType(node.text);
+    if (node.isListWithHead("ref")) {
+        // (ref eq), (ref null eq), (ref none), (ref null none), (ref func), (ref null func)
+        const std::string& heap = node.list.back().text;
+        if (heap == "eq" || heap == "none" || heap == "any") return "ptr";
+        if (heap == "func" || heap == "nofunc") return "funcref";
+    }
+    return "i32";
+}
+
+SExpr liftTypeNode(const SExpr& node) {
+    if (node.isAtom()) return mkAtom(liftType(node.text));
+    if (node.isListWithHead("ref")) {
+        const std::string& heap = node.list.back().text;
+        if (heap == "eq" || heap == "none" || heap == "any") return mkAtom("ptr");
+        if (heap == "func" || heap == "nofunc") return mkAtom("funcref");
+    }
+    return node;
+}
+
+bool isZeroExtRead(const SExpr& e, std::string_view readOp) {
+    if (e.isListWithHead(readOp)) return true;
+    if (e.isListWithHead("local.tee") && e.list.size() == 3 &&
+        e.list[2].isListWithHead(readOp)) {
+        return true;
+    }
+    return false;
+}
+
+bool isI32Const(const SExpr& e, std::string_view val) {
+    return e.isListWithHead("i32.const") && e.list.size() == 2 &&
+           e.list[1].isAtom(val);
+}
+
 // ---- Lowering: SegMem WAT -> Standard Wasm (+GC/multivalue) WAT ----
 
 struct LowerCtx {
@@ -435,7 +470,16 @@ SExpr lowerExpr(const SExpr& node,
         for (size_t i = 1; i < node.list.size(); ++i) {
             out.push_back(lowerExpr(node.list[i], localTypes, ctx));
         }
-        return mkList(std::move(out));
+        SExpr callExpr = mkList(std::move(out));
+        if (op == "ptr.read_u8") {
+            return mkList({mkAtom("i32.and"), std::move(callExpr),
+                           mkList({mkAtom("i32.const"), mkAtom("255")})});
+        }
+        if (op == "ptr.read_u16") {
+            return mkList({mkAtom("i32.and"), std::move(callExpr),
+                           mkList({mkAtom("i32.const"), mkAtom("65535")})});
+        }
+        return callExpr;
     }
     if (op == "select") {
         bool hasResult = node.list.size() > 1 && node.list[1].isListWithHead("result");
@@ -602,7 +646,7 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
         std::string gname = "$__pdata_" + stripDollar(dname);
         shimImports.push_back(mkList({
             mkAtom("import"), mkStr("__segmem_pdata"), mkStr(dname),
-            mkList({mkAtom("global"), mkAtom(gname), mkAtom("eqref")})
+            mkList({mkAtom("global"), mkAtom(gname), mkList({mkAtom("ref"), mkAtom("eq")})})
         }));
     }
     const auto& sigs = segmemOpSigs();
@@ -666,19 +710,20 @@ struct LiftMaps {
 
 struct LiftFuncCtx {
     std::unordered_map<std::string, std::vector<std::string>> tupleLocals;
+    std::unordered_map<std::string, std::vector<bool>> tupleUsedSlots;
     uint32_t tmpCounter = 0;
     std::vector<std::pair<std::string, std::string>> extraLocals;
 
-    std::vector<std::string> allocTupleTmp(const std::vector<std::string>& types) {
-        std::vector<std::string> names;
-        uint32_t idx = tmpCounter++;
-        names.reserve(types.size());
-        for (size_t k = 0; k < types.size(); ++k) {
-            std::string n = "$__ltmp_" + std::to_string(idx) + "_" + std::to_string(k);
-            extraLocals.emplace_back(n, types[k]);
-            names.push_back(std::move(n));
-        }
-        return names;
+    std::string allocSingleTmp(const std::string& type) {
+        std::string n = "$__ltmp_" + std::to_string(tmpCounter++);
+        extraLocals.emplace_back(n, type);
+        return n;
+    }
+
+    bool isSlotUsed(const std::string& tname, size_t k) const {
+        auto it = tupleUsedSlots.find(tname);
+        if (it == tupleUsedSlots.end() || k >= it->second.size()) return true;
+        return it->second[k];
     }
 
     std::vector<std::string> slotNames(const std::string& tname) const {
@@ -691,6 +736,80 @@ struct LiftFuncCtx {
         return out;
     }
 };
+
+void scanTupleUses(const SExpr& node, LiftFuncCtx& fctx) {
+    if (!node.isList() || node.list.empty()) return;
+    if (node.list[0].isAtom()) {
+        const std::string& op = node.list[0].text;
+        if (op == "tuple.extract" && node.list.size() >= 4) {
+            size_t k = static_cast<size_t>(std::stoul(node.list[2].text));
+            const SExpr& inner = node.list[3];
+            if (inner.isList() && !inner.list.empty() && inner.list[0].isAtom()) {
+                const std::string& iop = inner.list[0].text;
+                if (iop == "local.get" && inner.list.size() >= 2) {
+                    if (auto it = fctx.tupleUsedSlots.find(inner.list[1].text);
+                        it != fctx.tupleUsedSlots.end() && k < it->second.size()) {
+                        it->second[k] = true;
+                        return;
+                    }
+                }
+                if (iop == "local.tee" && inner.list.size() >= 3) {
+                    if (auto it = fctx.tupleUsedSlots.find(inner.list[1].text);
+                        it != fctx.tupleUsedSlots.end() && k < it->second.size()) {
+                        it->second[k] = true;
+                        scanTupleUses(inner.list[2], fctx);
+                        return;
+                    }
+                }
+            }
+            scanTupleUses(inner, fctx);
+            return;
+        }
+        if (op == "drop" && node.list.size() == 2) {
+            const SExpr& inner = node.list[1];
+            if (inner.isListWithHead("local.get") && inner.list.size() >= 2 &&
+                fctx.tupleUsedSlots.count(inner.list[1].text)) {
+                return;
+            }
+        }
+        if (op == "tuple.drop" && node.list.size() >= 3) {
+            const SExpr& inner = node.list[2];
+            if (inner.isListWithHead("local.get") && inner.list.size() >= 2 &&
+                fctx.tupleUsedSlots.count(inner.list[1].text)) {
+                return;
+            }
+        }
+        if ((op == "local.get" || op == "local.tee") && node.list.size() >= 2) {
+            if (auto it = fctx.tupleUsedSlots.find(node.list[1].text);
+                it != fctx.tupleUsedSlots.end()) {
+                std::fill(it->second.begin(), it->second.end(), true);
+            }
+        }
+    }
+    for (size_t i = 1; i < node.list.size(); ++i) {
+        scanTupleUses(node.list[i], fctx);
+    }
+}
+
+void collectUsedDataAndTypes(const SExpr& node,
+                             std::unordered_set<std::string>& usedData,
+                             std::unordered_set<std::string>& usedTypes) {
+    if (!node.isList() || node.list.empty()) return;
+    if (node.list[0].isAtom()) {
+        const std::string& op = node.list[0].text;
+        if (op == "ptr.data" && node.list.size() >= 2 && node.list[1].isAtom()) {
+            usedData.insert(node.list[1].text);
+            return;
+        }
+        if (op == "type" && node.list.size() >= 2 && node.list[1].isAtom()) {
+            usedTypes.insert(node.list[1].text);
+            return;
+        }
+    }
+    for (size_t i = 0; i < node.list.size(); ++i) {
+        collectUsedDataAndTypes(node.list[i], usedData, usedTypes);
+    }
+}
 
 SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx);
 
@@ -732,6 +851,28 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
         return mkList({mkAtom("ptr.eq"),
                        liftExpr(node.list[1], maps, fctx),
                        liftExpr(node.list[2], maps, fctx)});
+    }
+    if (op == "i32.eqz" && node.list.size() == 2 &&
+        node.list[1].isListWithHead("ref.eq") && node.list[1].list.size() >= 3) {
+        return mkList({mkAtom("ptr.ne"),
+                       liftExpr(node.list[1].list[1], maps, fctx),
+                       liftExpr(node.list[1].list[2], maps, fctx)});
+    }
+    if (op == "i32.and" && node.list.size() == 3) {
+        SExpr a = liftExpr(node.list[1], maps, fctx);
+        SExpr b = liftExpr(node.list[2], maps, fctx);
+        if ((isZeroExtRead(a, "ptr.read_u8") && isI32Const(b, "255")) ||
+            (isZeroExtRead(a, "ptr.read_u16") && isI32Const(b, "65535"))) {
+            return a;
+        }
+        if ((isZeroExtRead(b, "ptr.read_u8") && isI32Const(a, "255")) ||
+            (isZeroExtRead(b, "ptr.read_u16") && isI32Const(a, "65535"))) {
+            return b;
+        }
+        return mkList({mkAtom("i32.and"), std::move(a), std::move(b)});
+    }
+    if (op == "ref.as_non_null" && node.list.size() >= 2) {
+        return liftExpr(node.list[1], maps, fctx);
     }
     if (op == "global.get" && node.list.size() >= 2) {
         auto pit = maps.ptrDataGlobals.find(node.list[1].text);
@@ -812,7 +953,11 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
                 };
                 appendMaybeSpliced(body, liftExpr(inner.list[2], maps, fctx));
                 for (size_t s = slots.size(); s-- > 0;) {
-                    body.push_back(mkList({mkAtom("local.set"), mkAtom(slots[s])}));
+                    if (fctx.isSlotUsed(tname, s)) {
+                        body.push_back(mkList({mkAtom("local.set"), mkAtom(slots[s])}));
+                    } else {
+                        body.push_back(mkList({mkAtom("drop")}));
+                    }
                 }
                 body.push_back(mkList({mkAtom("local.get"), mkAtom(slots[k])}));
                 return mkList(std::move(body));
@@ -837,33 +982,54 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
                     if (val.list[j].isListWithHead("result")) {
                         types.clear();
                         for (size_t r = 1; r < val.list[j].list.size(); ++r) {
-                            types.push_back(liftType(val.list[j].list[r].text));
+                            types.push_back(liftTypeNodeStr(val.list[j].list[r]));
                         }
                         break;
                     }
                 }
             }
         }
-        auto slots = fctx.allocTupleTmp(types);
+        if (k == 0) {
+            if (arity <= 1) return val;
+            std::vector<SExpr> body = {
+                mkAtom("block"),
+                mkList({mkAtom("result"), mkAtom(types[0])})
+            };
+            appendMaybeSpliced(body, std::move(val));
+            for (size_t d = 1; d < arity; ++d) {
+                body.push_back(mkList({mkAtom("drop")}));
+            }
+            return mkList(std::move(body));
+        }
+        std::string tmp = fctx.allocSingleTmp(types[k]);
         std::vector<SExpr> body = {
             mkAtom("block"),
             mkList({mkAtom("result"), mkAtom(types[k])})
         };
         appendMaybeSpliced(body, std::move(val));
-        for (size_t s = slots.size(); s-- > 0;) {
-            body.push_back(mkList({mkAtom("local.set"), mkAtom(slots[s])}));
+        for (size_t d = k + 1; d < arity; ++d) {
+            body.push_back(mkList({mkAtom("drop")}));
         }
-        body.push_back(mkList({mkAtom("local.get"), mkAtom(slots[k])}));
+        body.push_back(mkList({mkAtom("local.set"), mkAtom(tmp)}));
+        for (size_t d = 0; d < k; ++d) {
+            body.push_back(mkList({mkAtom("drop")}));
+        }
+        body.push_back(mkList({mkAtom("local.get"), mkAtom(tmp)}));
         return mkList(std::move(body));
     }
     if (op == "local.set" && node.list.size() >= 2 && fctx.tupleLocals.count(node.list[1].text)) {
-        auto slots = fctx.slotNames(node.list[1].text);
+        const std::string& tname = node.list[1].text;
+        auto slots = fctx.slotNames(tname);
         std::vector<SExpr> body = {mkAtom("__SPLICE__")};
         if (node.list.size() == 3) {
             appendMaybeSpliced(body, liftExpr(node.list[2], maps, fctx));
         }
         for (size_t s = slots.size(); s-- > 0;) {
-            body.push_back(mkList({mkAtom("local.set"), mkAtom(slots[s])}));
+            if (fctx.isSlotUsed(tname, s)) {
+                body.push_back(mkList({mkAtom("local.set"), mkAtom(slots[s])}));
+            } else {
+                body.push_back(mkList({mkAtom("drop")}));
+            }
         }
         return mkList(std::move(body));
     }
@@ -923,10 +1089,10 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
     if (op == "param" || op == "result" || op == "local") {
         std::vector<SExpr> out = {node.list[0]};
         for (size_t i = 1; i < node.list.size(); ++i) {
-            if (node.list[i].isAtom()) {
-                out.push_back(mkAtom(liftType(node.list[i].text)));
-            } else {
+            if (isIdentAtom(node.list[i])) {
                 out.push_back(node.list[i]);
+            } else {
+                out.push_back(liftTypeNode(node.list[i]));
             }
         }
         return mkList(std::move(out));
@@ -1038,6 +1204,7 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
             LiftFuncCtx fctx;
             std::vector<SExpr> header = {mkAtom("func")};
             std::vector<SExpr> localDecls;
+            std::vector<std::string> tupleDeclOrder;
             size_t idx = 1;
             if (idx < item.list.size() && isIdentAtom(item.list[idx])) {
                 header.push_back(item.list[idx++]);
@@ -1058,22 +1225,34 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
                         const std::string& tname = c.list[1].text;
                         std::vector<std::string> types;
                         for (size_t t = 1; t < c.list[2].list.size(); ++t) {
-                            types.push_back(liftType(c.list[2].list[t].text));
+                            types.push_back(liftTypeNodeStr(c.list[2].list[t]));
                         }
-                        for (size_t k = 0; k < types.size(); ++k) {
-                            localDecls.push_back(mkList({
-                                mkAtom("local"),
-                                mkAtom(tname + "__t" + std::to_string(k)),
-                                mkAtom(types[k])
-                            }));
-                        }
+                        fctx.tupleUsedSlots[tname] = std::vector<bool>(types.size(), false);
                         fctx.tupleLocals[tname] = std::move(types);
+                        tupleDeclOrder.push_back(tname);
                     } else {
                         localDecls.push_back(liftExpr(c, maps, fctx));
                     }
                     ++idx;
                 } else {
                     break;
+                }
+            }
+            if (!tupleDeclOrder.empty()) {
+                for (size_t b = idx; b < item.list.size(); ++b) {
+                    scanTupleUses(item.list[b], fctx);
+                }
+                for (const auto& tname : tupleDeclOrder) {
+                    const auto& types = fctx.tupleLocals.at(tname);
+                    for (size_t k = 0; k < types.size(); ++k) {
+                        if (fctx.isSlotUsed(tname, k)) {
+                            localDecls.push_back(mkList({
+                                mkAtom("local"),
+                                mkAtom(tname + "__t" + std::to_string(k)),
+                                mkAtom(types[k])
+                            }));
+                        }
+                    }
                 }
             }
             auto bodyNodes = liftExprList(item.list, idx, maps, fctx);
@@ -1100,9 +1279,9 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
             if (idx < item.list.size()) {
                 const SExpr& ty = item.list[idx++];
                 if (ty.isListWithHead("mut") && ty.list.size() >= 2) {
-                    out.push_back(mkList({mkAtom("mut"), mkAtom(liftType(ty.list[1].text))}));
+                    out.push_back(mkList({mkAtom("mut"), liftTypeNode(ty.list[1])}));
                 } else {
-                    out.push_back(mkAtom(liftType(ty.text)));
+                    out.push_back(liftTypeNode(ty));
                 }
             }
             for (; idx < item.list.size(); ++idx) {
@@ -1114,10 +1293,24 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
         kept.push_back(liftExpr(item, maps, emptyFctx));
     }
 
+    std::unordered_set<std::string> usedData;
+    std::unordered_set<std::string> usedTypes;
+    for (const auto& k : kept) {
+        collectUsedDataAndTypes(k, usedData, usedTypes);
+    }
+
     std::vector<SExpr> outMod;
     outMod.push_back(mkAtom("module"));
-    for (const auto& t : ctx.typeNodes) outMod.push_back(t);
-    for (const auto& d : ctx.dataNodes) outMod.push_back(d);
+    for (const auto& t : ctx.typeNodes) {
+        if (t.list.size() >= 2 && usedTypes.count(t.list[1].text)) {
+            outMod.push_back(t);
+        }
+    }
+    for (const auto& d : ctx.dataNodes) {
+        if (d.list.size() >= 2 && usedData.count(d.list[1].text)) {
+            outMod.push_back(d);
+        }
+    }
     for (auto& k : kept) outMod.push_back(std::move(k));
     return mkList(std::move(outMod));
 }
@@ -1176,8 +1369,9 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
         passOptions.setDefaultOptimizationOptions();
     }
 
-    // Model pure, non-trapping SegMem shims as effect-free so Binaryen's passes
-    // (local-cse, dce, simplify-locals, code-pushing, etc.) can optimize them.
+    // Model SegMem shims' exact memory/trap effects so Binaryen's passes
+    // (local-cse, dce, simplify-locals, licm, code-pushing, etc.) can optimize
+    // around them instead of treating every shim as an opaque call.
     static const char* const kPureShims[] = {
         "__op_ptr_add",
         "__op_ptr_to_i64",
@@ -1185,14 +1379,62 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
         "__op_funcref_to_i32",
         "__op_funcref_from_i32",
     };
+    static const char* const kReadShims[] = {
+        "__op_ptr_len",
+        "__op_ptr_cmp",
+        "__op_ptr_read_u8",
+        "__op_ptr_read_i8",
+        "__op_ptr_read_u16",
+        "__op_ptr_read_i16",
+        "__op_ptr_read_i32",
+        "__op_ptr_read_i64",
+        "__op_ptr_read_f32",
+        "__op_ptr_read_f64",
+        "__op_ptr_read_ptr",
+    };
+    static const char* const kWriteShims[] = {
+        "__op_ptr_write_u8",
+        "__op_ptr_write_u16",
+        "__op_ptr_write_i32",
+        "__op_ptr_write_i64",
+        "__op_ptr_write_f32",
+        "__op_ptr_write_f64",
+        "__op_ptr_write_ptr",
+        "__op_ptr_fill",
+    };
+    static const char* const kReadWriteShims[] = {
+        "__op_ptr_copy",
+        "__op_ptr_alloc",
+        "__op_ptr_free",
+        "__op_ptr_frame_alloc",
+        "__op_ptr_frame_free",
+        "__op_ptr_realloc",
+    };
     auto effectsMap = std::make_shared<wasm::FuncEffectsMap>();
     wasm::EffectAnalyzer pureEffects(passOptions, wasmMod);
-    for (const char* shim : kPureShims) {
-        wasm::Name name(shim);
-        if (wasmMod.getFunctionOrNull(name)) {
-            effectsMap->emplace(name, pureEffects);
+    wasm::EffectAnalyzer readEffects(passOptions, wasmMod);
+    readEffects.readsMemory = true;
+    readEffects.trap = true;
+    wasm::EffectAnalyzer writeEffects(passOptions, wasmMod);
+    writeEffects.writesMemory = true;
+    writeEffects.trap = true;
+    wasm::EffectAnalyzer rwEffects(passOptions, wasmMod);
+    rwEffects.readsMemory = true;
+    rwEffects.writesMemory = true;
+    rwEffects.trap = true;
+
+    auto registerEffects = [&](const auto& shims, const wasm::EffectAnalyzer& eff) {
+        for (const char* shim : shims) {
+            wasm::Name name(shim);
+            if (wasmMod.getFunctionOrNull(name)) {
+                effectsMap->emplace(name, eff);
+            }
         }
-    }
+    };
+    registerEffects(kPureShims, pureEffects);
+    registerEffects(kReadShims, readEffects);
+    registerEffects(kWriteShims, writeEffects);
+    registerEffects(kReadWriteShims, rwEffects);
     if (!effectsMap->empty()) {
         passOptions.funcEffectsMap = std::move(effectsMap);
     }
@@ -1200,6 +1442,12 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     if (passOptions.optimizeLevel > 0 || passOptions.shrinkLevel > 0) {
         wasm::PassRunner runner(&wasmMod, passOptions);
         runner.addDefaultOptimizationPasses();
+        if (passOptions.optimizeLevel >= 2) {
+            runner.add("licm");
+            runner.add("vacuum");
+            runner.add("remove-unused-brs");
+            runner.add("optimize-instructions");
+        }
         runner.run();
     }
 
