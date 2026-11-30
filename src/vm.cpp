@@ -114,9 +114,6 @@ ModuleInstance::ModuleInstance(MemoryStore& mem,
             case CompiledGlobal::InitKind::RefFunc:
                 globals_[i] = Slot::fromFuncRef(g.initIndex + 1);
                 break;
-            case CompiledGlobal::InitKind::MemData:
-                globals_[i] = Slot::fromHandle(dataHandles_[g.initIndex]);
-                break;
             case CompiledGlobal::InitKind::PtrData:
                 globals_[i].u64 = static_cast<uint64_t>(dataHandles_[g.initIndex]) << 32;
                 break;
@@ -271,7 +268,6 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_I64Const,
         &&L_F32Const,
         &&L_F64Const,
-        &&L_HandleNull,
         &&L_RefNullFunc,
         &&L_RefFunc,
         &&L_RefIsNull,
@@ -317,14 +313,7 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_F64ConvertI32S, &&L_F64ConvertI32U, &&L_F64ConvertI64S, &&L_F64ConvertI64U,
         &&L_F64PromoteF32,
         &&L_I32ReinterpretF32, &&L_I64ReinterpretF64, &&L_F32ReinterpretI32, &&L_F64ReinterpretI64,
-        &&L_HandleToI32, &&L_HandleFromI32, &&L_FuncRefToI32, &&L_FuncRefFromI32,
-
-        &&L_MemAlloc, &&L_MemFree, &&L_MemFrameAlloc, &&L_MemFrameFree, &&L_MemRealloc, &&L_MemLen, &&L_MemIsNull, &&L_MemEq, &&L_MemData,
-        &&L_MemReadU8, &&L_MemReadI8, &&L_MemReadU16, &&L_MemReadI16,
-        &&L_MemReadI32, &&L_MemReadI64, &&L_MemReadPtr,
-        &&L_MemWriteU8, &&L_MemWriteU16,
-        &&L_MemWriteI32, &&L_MemWriteI64, &&L_MemWritePtr,
-        &&L_MemCopy, &&L_MemFill, &&L_MemCmp,
+        &&L_FuncRefToI32, &&L_FuncRefFromI32,
 
         &&L_PtrAdd, &&L_PtrAlloc, &&L_PtrFree, &&L_PtrFrameAlloc, &&L_PtrFrameFree,
         &&L_PtrRealloc, &&L_PtrLen, &&L_PtrData,
@@ -342,21 +331,6 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         &&L_LocalGetLocalLtS,
         &&L_LocalGetLocalGtS,
         &&L_LocalGetConstLtS,
-        &&L_LocalMemReadI32,
-        &&L_LocalMemReadI32Imm,
-        &&L_LocalMemReadI64,
-        &&L_LocalMemReadI64Imm,
-        &&L_LocalMemReadU8,
-        &&L_LocalMemReadPtr,
-        &&L_LocalMemReadPtrImm,
-        &&L_LocalMemReadI32ToLocal,
-        &&L_LocalMemReadI32ImmToLocal,
-        &&L_LocalMemReadI64ImmToLocal,
-        &&L_LocalMemReadU8ToLocal,
-        &&L_LocalMemWriteI32,
-        &&L_LocalMemWriteI32Imm,
-        &&L_LocalMemWriteI64Imm,
-        &&L_LocalMemWriteU8Imm,
         &&L_LocalPtrReadI32,
         &&L_LocalPtrReadI32Imm,
         &&L_LocalPtrReadI64,
@@ -547,7 +521,6 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
     CASE(I64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
     CASE(F32Const)    { (sp++)->u32 = ins.b; DISPATCH(); }
     CASE(F64Const)    { (sp++)->u64 = fn->constPool[ins.b]; DISPATCH(); }
-    CASE(HandleNull)  { (sp++)->handle = kNullHandle; DISPATCH(); }
     CASE(RefNullFunc) { (sp++)->funcref = kNullFuncRef; DISPATCH(); }
     CASE(RefFunc)     { (sp++)->funcref = ins.b + 1; DISPATCH(); }
     CASE(RefIsNull)   { sp[-1].i32 = (sp[-1].funcref == kNullFuncRef) ? 1 : 0; DISPATCH(); }
@@ -752,64 +725,8 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
     CASE(I64ReinterpretF64) { DISPATCH(); } // same 64-bit union bits
     CASE(F32ReinterpretI32) { DISPATCH(); }
     CASE(F64ReinterpretI64) { DISPATCH(); }
-    CASE(HandleToI32)       { sp[-1].u64 = sp[-1].handle; DISPATCH(); }
-    CASE(HandleFromI32)     { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
     CASE(FuncRefToI32)      { sp[-1].u64 = sp[-1].funcref; DISPATCH(); }
     CASE(FuncRefFromI32)    { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
-
-    // ---- Optrich Memory Lifecycle & Queries ----
-    CASE(MemAlloc)      { sp[-1].handle = mem.alloc(sp[-1].u32); REFRESH_MEM_CACHE(); DISPATCH(); }
-    CASE(MemFree)       { mem.free((--sp)->handle); DISPATCH(); }
-    CASE(MemFrameAlloc) { sp[-1].handle = mem.allocFrame(sp[-1].u32); REFRESH_MEM_CACHE(); DISPATCH(); }
-    CASE(MemFrameFree)  { mem.freeFrame((--sp)->handle); DISPATCH(); }
-    CASE(MemRealloc) { --sp; sp[-1].handle = mem.realloc(sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemLen)     { sp[-1].u32 = mem.byteLen(sp[-1].handle); DISPATCH(); }
-    CASE(MemIsNull)  { sp[-1].i32 = (sp[-1].handle == kNullHandle) ? 1 : 0; DISPATCH(); }
-    CASE(MemEq)      { --sp; sp[-1].i32 = (sp[-1].handle == sp[0].handle) ? 1 : 0; DISPATCH(); }
-    CASE(MemData)    { (sp++)->handle = dataHandles[ins.b]; DISPATCH(); }
-
-    // ---- Typed Memory Loads ----
-    CASE(MemReadU8)  { --sp; sp[-1].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadI8)  { --sp; sp[-1].i32 = mem.readPodFast<int8_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadU16) { --sp; sp[-1].u32 = mem.readPodFast<uint16_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadI16) { --sp; sp[-1].i32 = mem.readPodFast<int16_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadI32) { --sp; sp[-1].i32 = mem.readPodFast<int32_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadI64) { --sp; sp[-1].i64 = mem.readPodFast<int64_t>(blocks, blockCount, sp[-1].handle, sp[0].u32); DISPATCH(); }
-    CASE(MemReadPtr) {
-        uint64_t packed = mem.readPodFast<uint64_t>(blocks, blockCount, sp[-2].handle, sp[-1].u32);
-        sp[-2].handle = static_cast<HandleId>(packed >> 32);
-        sp[-1].u32    = static_cast<uint32_t>(packed);
-        DISPATCH();
-    }
-
-    // ---- Typed Memory Stores ----
-    CASE(MemWriteU8)  { sp -= 3; mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, sp[0].handle, sp[1].u32, static_cast<uint8_t>(sp[2].u32)); DISPATCH(); }
-    CASE(MemWriteU16) { sp -= 3; mem.writePodFast<uint16_t>(blocks, blockFlags, blockCount, sp[0].handle, sp[1].u32, static_cast<uint16_t>(sp[2].u32)); DISPATCH(); }
-    CASE(MemWriteI32) { sp -= 3; mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, sp[0].handle, sp[1].u32, sp[2].i32); DISPATCH(); }
-    CASE(MemWriteI64) { sp -= 3; mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, sp[0].handle, sp[1].u32, sp[2].i64); DISPATCH(); }
-    CASE(MemWritePtr) {
-        sp -= 4;
-        uint64_t packed = (static_cast<uint64_t>(sp[2].handle) << 32) | static_cast<uint64_t>(sp[3].u32);
-        mem.writePodFast<uint64_t>(blocks, blockFlags, blockCount, sp[0].handle, sp[1].u32, packed);
-        DISPATCH();
-    }
-
-    // ---- Bulk Memory Ops ----
-    CASE(MemCopy) {
-        sp -= 5;
-        mem.copy(sp[0].handle, sp[1].u32, sp[2].handle, sp[3].u32, sp[4].u32);
-        DISPATCH();
-    }
-    CASE(MemFill) {
-        sp -= 4;
-        mem.fill(sp[0].handle, sp[1].u32, static_cast<uint8_t>(sp[2].u32), sp[3].u32);
-        DISPATCH();
-    }
-    CASE(MemCmp) {
-        sp -= 4;
-        sp[-1].i32 = mem.cmp(sp[-1].handle, sp[0].u32, sp[1].handle, sp[2].u32, sp[3].u32);
-        DISPATCH();
-    }
 
     // ---- Packed i64 Pointer Ops ----
     CASE(PtrAdd) {
@@ -923,70 +840,6 @@ void ModuleInstance::execute(uint32_t definedFuncIdx, Slot* argBase) {
         int32_t imm = 0;
         std::memcpy(&imm, &ins.b, 4);
         (sp++)->i32 = (locals[ins.a].i32 < imm) ? 1 : 0;
-        DISPATCH();
-    }
-    CASE(LocalMemReadI32) {
-        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, locals[ins.a].handle, locals[ins.b].u32);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI32Imm) {
-        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, locals[ins.a].handle, ins.b);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI64) {
-        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, locals[ins.a].handle, locals[ins.b].u32);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI64Imm) {
-        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, locals[ins.a].handle, ins.b);
-        DISPATCH();
-    }
-    CASE(LocalMemReadU8) {
-        (sp++)->u32 = mem.readPodFast<uint8_t>(blocks, blockCount, locals[ins.a].handle, locals[ins.b].u32);
-        DISPATCH();
-    }
-    CASE(LocalMemReadPtr) {
-        uint64_t packed = mem.readPodFast<uint64_t>(blocks, blockCount, locals[ins.a].handle, locals[ins.b].u32);
-        (sp++)->handle = static_cast<HandleId>(packed >> 32);
-        (sp++)->u32    = static_cast<uint32_t>(packed);
-        DISPATCH();
-    }
-    CASE(LocalMemReadPtrImm) {
-        uint64_t packed = mem.readPodFast<uint64_t>(blocks, blockCount, locals[ins.a].handle, ins.b);
-        (sp++)->handle = static_cast<HandleId>(packed >> 32);
-        (sp++)->u32    = static_cast<uint32_t>(packed);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI32ToLocal) {
-        locals[ins.b].i32 = mem.readPodFast<int32_t>(blocks, blockCount, locals[ins.a >> 8].handle, locals[ins.a & 0xFFu].u32);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI32ImmToLocal) {
-        locals[ins.a & 0xFFu].i32 = mem.readPodFast<int32_t>(blocks, blockCount, locals[ins.a >> 8].handle, ins.b);
-        DISPATCH();
-    }
-    CASE(LocalMemReadI64ImmToLocal) {
-        locals[ins.a & 0xFFu].i64 = mem.readPodFast<int64_t>(blocks, blockCount, locals[ins.a >> 8].handle, ins.b);
-        DISPATCH();
-    }
-    CASE(LocalMemReadU8ToLocal) {
-        locals[ins.b].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, locals[ins.a >> 8].handle, locals[ins.a & 0xFFu].u32);
-        DISPATCH();
-    }
-    CASE(LocalMemWriteI32) {
-        mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, locals[ins.a].handle, locals[ins.b >> 16].u32, locals[ins.b & 0xFFFFu].i32);
-        DISPATCH();
-    }
-    CASE(LocalMemWriteI32Imm) {
-        mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, locals[ins.a >> 8].handle, ins.b, locals[ins.a & 0xFFu].i32);
-        DISPATCH();
-    }
-    CASE(LocalMemWriteI64Imm) {
-        mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, locals[ins.a >> 8].handle, ins.b, locals[ins.a & 0xFFu].i64);
-        DISPATCH();
-    }
-    CASE(LocalMemWriteU8Imm) {
-        mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, locals[ins.a >> 8].handle, ins.b, static_cast<uint8_t>(locals[ins.a & 0xFFu].u32));
         DISPATCH();
     }
     CASE(LocalPtrReadI32) {

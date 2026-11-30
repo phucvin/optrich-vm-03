@@ -10,7 +10,6 @@ ValType parseValType(std::string_view s, uint32_t line) {
     if (s == "i64")     return ValType::I64;
     if (s == "f32")     return ValType::F32;
     if (s == "f64")     return ValType::F64;
-    if (s == "handle")  return ValType::Handle;
     if (s == "funcref") return ValType::FuncRef;
     throw CompileError("unknown value type '" + std::string(s) + "'" +
                        (line ? " at line " + std::to_string(line) : ""));

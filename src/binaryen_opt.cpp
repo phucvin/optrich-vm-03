@@ -228,37 +228,6 @@ struct OpSig {
 
 const std::unordered_map<std::string, OpSig>& optrichOpSigs() {
     static const std::unordered_map<std::string, OpSig> kSigs = {
-        {"mem.alloc",        {{"i32"}, {"eqref"}}},
-        {"mem.free",         {{"eqref"}, {}}},
-        {"mem.frame_alloc",  {{"i32"}, {"eqref"}}},
-        {"mem.frame_free",   {{"eqref"}, {}}},
-        {"mem.realloc",      {{"eqref", "i32"}, {"eqref"}}},
-        {"mem.len",          {{"eqref"}, {"i32"}}},
-        {"mem.copy",         {{"eqref", "i32", "eqref", "i32", "i32"}, {}}},
-        {"mem.fill",         {{"eqref", "i32", "i32", "i32"}, {}}},
-        {"mem.cmp",          {{"eqref", "i32", "eqref", "i32", "i32"}, {"i32"}}},
-        {"mem.read_u8",      {{"eqref", "i32"}, {"i32"}}},
-        {"mem.read_i8",      {{"eqref", "i32"}, {"i32"}}},
-        {"mem.read_u16",     {{"eqref", "i32"}, {"i32"}}},
-        {"mem.read_i16",     {{"eqref", "i32"}, {"i32"}}},
-        {"mem.read_i32",     {{"eqref", "i32"}, {"i32"}}},
-        {"mem.read_i64",     {{"eqref", "i32"}, {"i64"}}},
-        {"mem.read_f32",     {{"eqref", "i32"}, {"f32"}}},
-        {"mem.read_f64",     {{"eqref", "i32"}, {"f64"}}},
-        {"mem.read_handle",  {{"eqref", "i32"}, {"eqref"}}},
-        {"mem.read_func",    {{"eqref", "i32"}, {"funcref"}}},
-        {"mem.read_ptr",     {{"eqref", "i32"}, {"eqref", "i32"}}},
-        {"mem.write_u8",     {{"eqref", "i32", "i32"}, {}}},
-        {"mem.write_u16",    {{"eqref", "i32", "i32"}, {}}},
-        {"mem.write_i32",    {{"eqref", "i32", "i32"}, {}}},
-        {"mem.write_i64",    {{"eqref", "i32", "i64"}, {}}},
-        {"mem.write_f32",    {{"eqref", "i32", "f32"}, {}}},
-        {"mem.write_f64",    {{"eqref", "i32", "f64"}, {}}},
-        {"mem.write_handle", {{"eqref", "i32", "eqref"}, {}}},
-        {"mem.write_func",   {{"eqref", "i32", "funcref"}, {}}},
-        {"mem.write_ptr",    {{"eqref", "i32", "eqref", "i32"}, {}}},
-        {"handle.to_i32",    {{"eqref"}, {"i32"}}},
-        {"handle.from_i32",  {{"i32"}, {"eqref"}}},
         {"funcref.to_i32",   {{"funcref"}, {"i32"}}},
         {"funcref.from_i32", {{"i32"}, {"funcref"}}},
         {"ptr.add",          {{"i64", "i32"}, {"i64"}}},
@@ -362,12 +331,7 @@ std::string inferExprType(const SExpr& node,
         auto it = ctx.globalTypes.find(node.list[1].text);
         return it == ctx.globalTypes.end() ? std::string{} : it->second;
     }
-    if (op == "handle.null" || op == "mem.data" || op == "mem.alloc" ||
-        op == "mem.frame_alloc" || op == "mem.realloc" || op == "mem.read_handle" ||
-        op == "handle.from_i32") {
-        return "eqref";
-    }
-    if (op == "ref.func" || op == "mem.read_func" || op == "funcref.from_i32") {
+    if (op == "ref.func" || op == "funcref.from_i32") {
         return "funcref";
     }
     if (op == "select" && node.list.size() >= 3) {
@@ -379,19 +343,17 @@ std::string inferExprType(const SExpr& node,
         if (it != ctx.funcResults.end() && it->second.size() == 1) return it->second[0];
         return {};
     }
-    if (op.starts_with("i32.") || op == "mem.is_null" || op == "mem.eq" ||
-        op == "mem.len" || op == "mem.cmp" || op == "mem.read_u8" || op == "mem.read_i8" ||
-        op == "mem.read_u16" || op == "mem.read_i16" || op == "mem.read_i32" ||
+    if (op.starts_with("i32.") ||
         op == "ptr.len" || op == "ptr.cmp" || op == "ptr.read_u8" || op == "ptr.read_i8" ||
         op == "ptr.read_u16" || op == "ptr.read_i16" || op == "ptr.read_i32" ||
-        op == "handle.to_i32" || op == "funcref.to_i32") {
+        op == "funcref.to_i32") {
         return "i32";
     }
-    if (op.starts_with("i64.") || op == "mem.read_i64" || op == "ptr.read_i64" ||
+    if (op.starts_with("i64.") || op == "ptr.read_i64" ||
         op == "ptr.add" || op == "ptr.alloc" || op == "ptr.frame_alloc" ||
         op == "ptr.realloc" || op == "ptr.data") return "i64";
-    if (op.starts_with("f32.") || op == "mem.read_f32" || op == "ptr.read_f32") return "f32";
-    if (op.starts_with("f64.") || op == "mem.read_f64" || op == "ptr.read_f64") return "f64";
+    if (op.starts_with("f32.") || op == "ptr.read_f32") return "f32";
+    if (op.starts_with("f64.") || op == "ptr.read_f64") return "f64";
     return {};
 }
 
@@ -407,20 +369,6 @@ SExpr lowerExpr(const SExpr& node,
     }
 
     const std::string& op = node.list[0].text;
-    if (op == "handle.null") {
-        return mkList({mkAtom("ref.null"), mkAtom("eq")});
-    }
-    if (op == "mem.is_null" && node.list.size() >= 2) {
-        return mkList({mkAtom("ref.is_null"), lowerExpr(node.list[1], localTypes, ctx)});
-    }
-    if (op == "mem.eq" && node.list.size() >= 3) {
-        return mkList({mkAtom("ref.eq"),
-                       lowerExpr(node.list[1], localTypes, ctx),
-                       lowerExpr(node.list[2], localTypes, ctx)});
-    }
-    if (op == "mem.data" && node.list.size() >= 2) {
-        return mkList({mkAtom("global.get"), mkAtom("$__data_" + stripDollar(node.list[1].text))});
-    }
     if (op == "ptr.data" && node.list.size() >= 2) {
         ctx.usedPtrData.insert(node.list[1].text);
         return mkList({mkAtom("global.get"), mkAtom("$__pdata_" + stripDollar(node.list[1].text))});
@@ -613,13 +561,6 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
 
     // Build shim imports
     std::vector<SExpr> shimImports;
-    for (const auto& dname : ctx.dataNames) {
-        std::string gname = "$__data_" + stripDollar(dname);
-        shimImports.push_back(mkList({
-            mkAtom("import"), mkStr("__optrich_data"), mkStr(dname),
-            mkList({mkAtom("global"), mkAtom(gname), mkAtom("eqref")})
-        }));
-    }
     for (const auto& dname : ctx.usedPtrData) {
         std::string gname = "$__pdata_" + stripDollar(dname);
         shimImports.push_back(mkList({
@@ -743,23 +684,7 @@ SExpr liftExpr(const SExpr& node, const LiftMaps& maps, LiftFuncCtx& fctx) {
     }
 
     const std::string& op = node.list[0].text;
-    if (op == "ref.null" && node.list.size() == 2 &&
-        (node.list[1].isAtom("eq") || node.list[1].isAtom("none") || node.list[1].isAtom("any"))) {
-        return mkList({mkAtom("handle.null")});
-    }
-    if (op == "ref.is_null" && node.list.size() >= 2) {
-        return mkList({mkAtom("mem.is_null"), liftExpr(node.list[1], maps, fctx)});
-    }
-    if (op == "ref.eq" && node.list.size() >= 3) {
-        return mkList({mkAtom("mem.eq"),
-                       liftExpr(node.list[1], maps, fctx),
-                       liftExpr(node.list[2], maps, fctx)});
-    }
     if (op == "global.get" && node.list.size() >= 2) {
-        auto it = maps.dataGlobals.find(node.list[1].text);
-        if (it != maps.dataGlobals.end()) {
-            return mkList({mkAtom("mem.data"), mkAtom(it->second)});
-        }
         auto pit = maps.ptrDataGlobals.find(node.list[1].text);
         if (pit != maps.ptrDataGlobals.end()) {
             return mkList({mkAtom("ptr.data"), mkAtom(pit->second)});

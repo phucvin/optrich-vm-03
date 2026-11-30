@@ -3,10 +3,10 @@
 (module
   (type $binop (func (param i32 i32) (result i32)))
 
-  (func (export "exec_both") (param $ops handle) (param $a i32) (param $b i32) (result i32)
+  (func (export "exec_both") (param $ops i64) (param $a i32) (param $b i32) (result i32)
     (i32.add
       (call_ref (type $binop) (local.get $a) (local.get $b)
-                (mem.read_func (local.get $ops) (i32.const 0)))
+                (funcref.from_i32 (ptr.read_i32 (local.get $ops) (i32.const 0))))
       (call_ref (type $binop) (local.get $a) (local.get $b)
-                (mem.read_func (local.get $ops) (i32.const 4)))))
+                (funcref.from_i32 (ptr.read_i32 (local.get $ops) (i32.const 4))))))
 )

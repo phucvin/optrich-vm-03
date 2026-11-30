@@ -6,15 +6,15 @@
 ;;     --link runner=examples/09_cross_module_callbacks/runner.wat \
 ;;     examples/09_cross_module_callbacks/main.wat main
 (module
-  (import "math_ops" "make_ops"  (func $make_ops  (result handle)))
-  (import "runner"   "exec_both" (func $exec_both (param handle i32 i32) (result i32)))
+  (import "math_ops" "make_ops"  (func $make_ops  (result i64)))
+  (import "runner"   "exec_both" (func $exec_both (param i64 i32 i32) (result i32)))
 
   ;; add_scaled(3, 4) = 70, mul_add(3, 4) = 22 => 92
   (func (export "main") (result i32)
-    (local $ops handle)
+    (local $ops i64)
     (local $res i32)
     (local.set $ops (call $make_ops))
     (local.set $res (call $exec_both (local.get $ops) (i32.const 3) (i32.const 4)))
-    (mem.free (local.get $ops))
+    (ptr.free (local.get $ops))
     (local.get $res))
 )

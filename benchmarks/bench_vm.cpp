@@ -35,20 +35,20 @@ int main() {
     std::cout << "=== Optrich VM 03 Benchmarks (Interpreter vs Baseline JIT ["
               << (isJitSupported() ? "aarch64" : "fallback") << "]) ===\n";
 
-    // 1. Tight i32 array sum loop (exercises inline bounds-checked mem.read_i32/write_i32)
+    // 1. Tight i32 array sum loop (exercises inline bounds-checked ptr.read_i32/write_i32)
     {
         const char* wat = R"(
         (module
           (func (export "sum_arr") (param $n i32) (result i32)
-            (local $buf handle)
+            (local $buf i64)
             (local $i i32)
             (local $off i32)
             (local $sum i32)
-            (local.set $buf (mem.alloc (i32.mul (local.get $n) (i32.const 4))))
+            (local.set $buf (ptr.alloc (i32.mul (local.get $n) (i32.const 4))))
             (loop $fill
               (if (i32.lt_s (local.get $i) (local.get $n))
                 (then
-                  (mem.write_i32 (local.get $buf) (local.get $off) (local.get $i))
+                  (ptr.write_i32 (local.get $buf) (local.get $off) (local.get $i))
                   (local.set $i (i32.add (local.get $i) (i32.const 1)))
                   (local.set $off (i32.add (local.get $off) (i32.const 4)))
                   (br $fill))))
@@ -57,11 +57,11 @@ int main() {
             (loop $acc
               (if (i32.lt_s (local.get $i) (local.get $n))
                 (then
-                  (local.set $sum (i32.add (local.get $sum) (mem.read_i32 (local.get $buf) (local.get $off))))
+                  (local.set $sum (i32.add (local.get $sum) (ptr.read_i32 (local.get $buf) (local.get $off))))
                   (local.set $i (i32.add (local.get $i) (i32.const 1)))
                   (local.set $off (i32.add (local.get $off) (i32.const 4)))
                   (br $acc))))
-            (mem.free (local.get $buf))
+            (ptr.free (local.get $buf))
             (local.get $sum))
         )
         )";
@@ -100,26 +100,26 @@ int main() {
     {
         const char* libWat = R"(
         (module
-          (func (export "read_at") (param $h handle) (param $off i32) (result i32)
-            (mem.read_i32 (local.get $h) (local.get $off)))
+          (func (export "read_at") (param $p i64) (param $off i32) (result i32)
+            (ptr.read_i32 (local.get $p) (local.get $off)))
         )
         )";
         const char* appWat = R"(
         (module
-          (import "lib" "read_at" (func $read_at (param handle i32) (result i32)))
+          (import "lib" "read_at" (func $read_at (param i64 i32) (result i32)))
           (func (export "run") (param $iters i32) (result i32)
-            (local $h handle)
+            (local $p i64)
             (local $i i32)
             (local $sum i32)
-            (local.set $h (mem.alloc (i32.const 16)))
-            (mem.write_i32 (local.get $h) (i32.const 4) (i32.const 7))
+            (local.set $p (ptr.alloc (i32.const 16)))
+            (ptr.write_i32 (local.get $p) (i32.const 4) (i32.const 7))
             (loop $lp
               (if (i32.lt_s (local.get $i) (local.get $iters))
                 (then
-                  (local.set $sum (i32.add (local.get $sum) (call $read_at (local.get $h) (i32.const 4))))
+                  (local.set $sum (i32.add (local.get $sum) (call $read_at (local.get $p) (i32.const 4))))
                   (local.set $i (i32.add (local.get $i) (i32.const 1)))
                   (br $lp))))
-            (mem.free (local.get $h))
+            (ptr.free (local.get $p))
             (local.get $sum))
         )
         )";

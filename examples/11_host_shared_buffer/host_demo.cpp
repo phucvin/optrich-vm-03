@@ -17,6 +17,10 @@ static std::string readFile(const char* path) {
     return ss.str();
 }
 
+static TypedValue packPtr(HandleId h, uint32_t off = 0) {
+    return TypedValue::i64(static_cast<int64_t>((static_cast<uint64_t>(h) << 32) | off));
+}
+
 int main() {
     Runtime rt;
     rt.registerHostFuncs(std::cout);
@@ -36,21 +40,21 @@ int main() {
         false);
 
     // Guest reads host read-only input and writes directly into host outputBuf
-    auto res = proc.invoke("to_upper_and_sum", {TypedValue::handle(inHandle), TypedValue::handle(outHandle)});
+    auto res = proc.invoke("to_upper_and_sum", {packPtr(inHandle), packPtr(outHandle)});
     std::string hostView(outputBuf.begin(), outputBuf.end());
     std::cout << "host_view: " << hostView << "\n";
     std::cout << "checksum: " << res[0].val.i32 << "\n";
 
     // Writing to read-only host buffer traps cleanly
     try {
-        proc.invoke("try_write", {TypedValue::handle(inHandle)});
+        proc.invoke("try_write", {packPtr(inHandle)});
     } catch (const TrapError& e) {
         std::cout << "ro_write_trap: " << e.what() << "\n";
     }
 
-    // Guest attempting mem.free on host-owned handle traps cleanly
+    // Guest attempting ptr.free on host-owned buffer traps cleanly
     try {
-        proc.invoke("try_free", {TypedValue::handle(outHandle)});
+        proc.invoke("try_free", {packPtr(outHandle)});
     } catch (const TrapError& e) {
         std::cout << "guest_free_trap: " << e.what() << "\n";
     }
@@ -60,7 +64,7 @@ int main() {
     rt.memory().detachExternal(outHandle);
 
     try {
-        proc.invoke("try_read", {TypedValue::handle(inHandle)});
+        proc.invoke("try_read", {packPtr(inHandle)});
     } catch (const TrapError& e) {
         std::cout << "after_detach_trap: " << e.what() << "\n";
     }

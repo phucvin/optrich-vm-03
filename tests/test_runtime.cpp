@@ -58,36 +58,35 @@ static int gPassed = 0;
 static void testZeroCopyCrossModulePipeline() {
     const char* producerWat = R"(
     (module
-      ;; Allocates an array of n i32s: [10, 20, 30, ...] and returns (handle, offset, count)
-      (func (export "make_seq") (param $n i32) (result handle i32 i32)
-        (local $h handle)
+      ;; Allocates an array of n i32s: [10, 20, 30, ...] and returns (ptr, count)
+      (func (export "make_seq") (param $n i32) (result i64 i32)
+        (local $p i64)
         (local $i i32)
-        (local.set $h (mem.alloc (i32.mul (local.get $n) (i32.const 4))))
+        (local.set $p (ptr.alloc (i32.mul (local.get $n) (i32.const 4))))
         (loop $fill
           (if (i32.lt_s (local.get $i) (local.get $n))
             (then
-              (mem.write_i32 (local.get $h) (i32.mul (local.get $i) (i32.const 4))
+              (ptr.write_i32 (local.get $p) (i32.mul (local.get $i) (i32.const 4))
                 (i32.mul (i32.add (local.get $i) (i32.const 1)) (i32.const 10)))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $fill))))
-        (local.get $h)
-        (i32.const 0)
+        (local.get $p)
         (local.get $n))
     )
     )";
 
     const char* transformWat = R"(
     (module
-      ;; Doubles elements in-place on a caller-owned slice (zero-copy!)
-      (func (export "scale_in_place") (param $h handle) (param $off i32) (param $count i32) (param $factor i32)
+      ;; Scales elements in-place on a caller-owned slice (zero-copy!)
+      (func (export "scale_in_place") (param $p i64) (param $count i32) (param $factor i32)
         (local $i i32)
         (local $pos i32)
         (loop $lp
           (if (i32.lt_s (local.get $i) (local.get $count))
             (then
-              (local.set $pos (i32.add (local.get $off) (i32.mul (local.get $i) (i32.const 4))))
-              (mem.write_i32 (local.get $h) (local.get $pos)
-                (i32.mul (mem.read_i32 (local.get $h) (local.get $pos)) (local.get $factor)))
+              (local.set $pos (i32.mul (local.get $i) (i32.const 4)))
+              (ptr.write_i32 (local.get $p) (local.get $pos)
+                (i32.mul (ptr.read_i32 (local.get $p) (local.get $pos)) (local.get $factor)))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $lp)))))
     )
@@ -95,21 +94,20 @@ static void testZeroCopyCrossModulePipeline() {
 
     const char* consumerWat = R"(
     (module
-      (import "producer" "make_seq" (func $make_seq (param i32) (result handle i32 i32)))
-      (import "transform" "scale_in_place" (func $scale (param handle i32 i32 i32)))
+      (import "producer" "make_seq" (func $make_seq (param i32) (result i64 i32)))
+      (import "transform" "scale_in_place" (func $scale (param i64 i32 i32)))
 
       (func (export "run") (param $n i32) (result i32)
-        (local $h handle)
-        (local $off i32)
+        (local $p i64)
         (local $cnt i32)
         (local $i i32)
         (local $sum i32)
 
         (call $make_seq (local.get $n))
-        (local.set $cnt) (local.set $off) (local.set $h)
+        (local.set $cnt) (local.set $p)
 
         ;; Scale in place by 3 in another module
-        (call $scale (local.get $h) (local.get $off) (local.get $cnt) (i32.const 3))
+        (call $scale (local.get $p) (local.get $cnt) (i32.const 3))
 
         ;; Sum in consumer
         (loop $acc
@@ -117,12 +115,11 @@ static void testZeroCopyCrossModulePipeline() {
             (then
               (local.set $sum
                 (i32.add (local.get $sum)
-                  (mem.read_i32 (local.get $h)
-                    (i32.add (local.get $off) (i32.mul (local.get $i) (i32.const 4))))))
+                  (ptr.read_i32 (local.get $p) (i32.mul (local.get $i) (i32.const 4)))))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $acc))))
 
-        (mem.free (local.get $h))
+        (ptr.free (local.get $p))
         (local.get $sum))
     )
     )";
@@ -140,11 +137,11 @@ static void testZeroCopyCrossModulePipeline() {
 
 static void testCrossModuleCallRefAndModuleIsolation() {
     // Module A has its own mutable global $bias and static (data ...),
-    // and passes a funcref callback + struct handle to Module B.
+    // and passes a funcref callback + struct ptr to Module B.
     const char* modAWat = R"(
     (module
       (type $cb (func (param i32) (result i32)))
-      (import "runner" "apply_twice" (func $apply_twice (param handle i32) (result i32)))
+      (import "runner" "apply_twice" (func $apply_twice (param i64 i32) (result i32)))
 
       (global $bias (mut i32) (i32.const 100))
       (data $tag "MODA")
@@ -154,16 +151,16 @@ static void testCrossModuleCallRefAndModuleIsolation() {
         (global.set $bias (i32.add (global.get $bias) (i32.const 1)))
         (i32.add (local.get $x)
           (i32.add (global.get $bias)
-                   (mem.read_u8 (mem.data $tag) (i32.const 0))))) ;; 'M' = 77
+                   (ptr.read_u8 (ptr.data $tag) (i32.const 0))))) ;; 'M' = 77
 
       (func (export "run") (result i32)
-        (local $ctx handle)
+        (local $ctx i64)
         (local $res i32)
         ;; Store funcref inside a shared flat block and pass to runner module
-        (local.set $ctx (mem.alloc (i32.const 4)))
-        (mem.write_func (local.get $ctx) (i32.const 0) (ref.func $add_bias))
+        (local.set $ctx (ptr.alloc (i32.const 4)))
+        (ptr.write_i32 (local.get $ctx) (i32.const 0) (funcref.to_i32 (ref.func $add_bias)))
         (local.set $res (call $apply_twice (local.get $ctx) (i32.const 10)))
-        (mem.free (local.get $ctx))
+        (ptr.free (local.get $ctx))
         (local.get $res))
 
       (func (export "get_bias") (result i32)
@@ -176,9 +173,9 @@ static void testCrossModuleCallRefAndModuleIsolation() {
       (type $cb (func (param i32) (result i32)))
       (global $bias (mut i32) (i32.const 9999)) ;; Different module's global with same name
 
-      (func (export "apply_twice") (param $ctx handle) (param $x i32) (result i32)
+      (func (export "apply_twice") (param $ctx i64) (param $x i32) (result i32)
         (local $fn funcref)
-        (local.set $fn (mem.read_func (local.get $ctx) (i32.const 0)))
+        (local.set $fn (funcref.from_i32 (ptr.read_i32 (local.get $ctx) (i32.const 0))))
         (call_ref (type $cb)
           (call_ref (type $cb) (local.get $x) (local.get $fn))
           (local.get $fn)))
@@ -198,50 +195,50 @@ static void testCrossModuleCallRefAndModuleIsolation() {
 static void testCrossModuleReallocAndHostFuncRef() {
     const char* vecWat = R"(
     (module
-      ;; Dynamic i32 array: header block { data_h: handle (0), len: i32 (4), cap: i32 (8) }
-      (func (export "vec_new") (result handle)
-        (local $v handle)
-        (local.set $v (mem.alloc (i32.const 12)))
-        (mem.write_handle (local.get $v) (i32.const 0) (mem.alloc (i32.const 8))) ;; cap = 2
-        (mem.write_i32    (local.get $v) (i32.const 4) (i32.const 0))
-        (mem.write_i32    (local.get $v) (i32.const 8) (i32.const 2))
+      ;; Dynamic i32 array: header block { data: i64 (0), len: i32 (8), cap: i32 (12) }
+      (func (export "vec_new") (result i64)
+        (local $v i64)
+        (local.set $v (ptr.alloc (i32.const 16)))
+        (ptr.write_i64 (local.get $v) (i32.const 0)  (ptr.alloc (i32.const 8))) ;; cap = 2
+        (ptr.write_i32 (local.get $v) (i32.const 8)  (i32.const 0))
+        (ptr.write_i32 (local.get $v) (i32.const 12) (i32.const 2))
         (local.get $v))
 
-      (func (export "vec_push") (param $v handle) (param $val i32)
-        (local $data handle)
+      (func (export "vec_push") (param $v i64) (param $val i32)
+        (local $data i64)
         (local $len i32)
         (local $cap i32)
-        (local.set $data (mem.read_handle (local.get $v) (i32.const 0)))
-        (local.set $len  (mem.read_i32    (local.get $v) (i32.const 4)))
-        (local.set $cap  (mem.read_i32    (local.get $v) (i32.const 8)))
+        (local.set $data (ptr.read_i64 (local.get $v) (i32.const 0)))
+        (local.set $len  (ptr.read_i32 (local.get $v) (i32.const 8)))
+        (local.set $cap  (ptr.read_i32 (local.get $v) (i32.const 12)))
         (if (i32.eq (local.get $len) (local.get $cap))
           (then
             (local.set $cap (i32.mul (local.get $cap) (i32.const 2)))
-            (local.set $data (mem.realloc (local.get $data) (i32.mul (local.get $cap) (i32.const 4))))
-            (mem.write_handle (local.get $v) (i32.const 0) (local.get $data))
-            (mem.write_i32    (local.get $v) (i32.const 8) (local.get $cap))))
-        (mem.write_i32 (local.get $data) (i32.mul (local.get $len) (i32.const 4)) (local.get $val))
-        (mem.write_i32 (local.get $v) (i32.const 4) (i32.add (local.get $len) (i32.const 1))))
+            (local.set $data (ptr.realloc (local.get $data) (i32.mul (local.get $cap) (i32.const 4))))
+            (ptr.write_i64 (local.get $v) (i32.const 0)  (local.get $data))
+            (ptr.write_i32 (local.get $v) (i32.const 12) (local.get $cap))))
+        (ptr.write_i32 (local.get $data) (i32.mul (local.get $len) (i32.const 4)) (local.get $val))
+        (ptr.write_i32 (local.get $v) (i32.const 8) (i32.add (local.get $len) (i32.const 1))))
 
-      (func (export "vec_free") (param $v handle)
-        (mem.free (mem.read_handle (local.get $v) (i32.const 0)))
-        (mem.free (local.get $v)))
+      (func (export "vec_free") (param $v i64)
+        (ptr.free (ptr.read_i64 (local.get $v) (i32.const 0)))
+        (ptr.free (local.get $v)))
     )
     )";
 
     const char* appWat = R"(
     (module
-      (import "vec" "vec_new"  (func $vec_new  (result handle)))
-      (import "vec" "vec_push" (func $vec_push (param handle i32)))
-      (import "vec" "vec_free" (func $vec_free (param handle)))
+      (import "vec" "vec_new"  (func $vec_new  (result i64)))
+      (import "vec" "vec_push" (func $vec_push (param i64 i32)))
+      (import "vec" "vec_free" (func $vec_free (param i64)))
 
       (func (export "main") (result i32)
-        (local $v handle)
-        (local $data handle)
+        (local $v i64)
+        (local $data i64)
         (local $i i32)
         (local $sum i32)
         (local.set $v (call $vec_new))
-        ;; Push 1..10 (triggers multiple mem.reallocs in vec module)
+        ;; Push 1..10 (triggers multiple ptr.reallocs in vec module)
         (loop $push
           (if (i32.lt_s (local.get $i) (i32.const 10))
             (then
@@ -249,13 +246,13 @@ static void testCrossModuleReallocAndHostFuncRef() {
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $push))))
         ;; Read directly from vec's backing buffer in app module (zero-copy!)
-        (local.set $data (mem.read_handle (local.get $v) (i32.const 0)))
+        (local.set $data (ptr.read_i64 (local.get $v) (i32.const 0)))
         (local.set $i (i32.const 0))
         (loop $acc
           (if (i32.lt_s (local.get $i) (i32.const 10))
             (then
               (local.set $sum (i32.add (local.get $sum)
-                (mem.read_i32 (local.get $data) (i32.mul (local.get $i) (i32.const 4)))))
+                (ptr.read_i32 (local.get $data) (i32.mul (local.get $i) (i32.const 4)))))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $acc))))
         (call $vec_free (local.get $v))
@@ -367,17 +364,17 @@ static void testUnifiedHostFuncsAndMemStats() {
     const char* wat = R"(
       (module
         (import "host" "print_i32"       (func $print_i32 (param i32)))
-        (import "host" "print_str"       (func $print_str (param handle i32 i32)))
-        (import "host" "trace_mem_stats" (func $trace_mem (param handle i32 i32)))
+        (import "host" "print_str"       (func $print_str (param i64 i32)))
+        (import "host" "trace_mem_stats" (func $trace_mem (param i64 i32)))
         (data $msg "hello")
         (data $lbl "after")
         (func (export "run")
-          (local $h handle)
+          (local $p i64)
           (call $print_i32 (i32.const 7))
-          (call $print_str (mem.data $msg) (i32.const 0) (i32.const 5))
-          (local.set $h (mem.alloc (i32.const 64)))
-          (mem.free (local.get $h))
-          (call $trace_mem (mem.data $lbl) (i32.const 0) (i32.const 5)))
+          (call $print_str (ptr.data $msg) (i32.const 5))
+          (local.set $p (ptr.alloc (i32.const 64)))
+          (ptr.free (local.get $p))
+          (call $trace_mem (ptr.data $lbl) (i32.const 5)))
       )
     )";
 
@@ -467,7 +464,7 @@ static void testCollisionSafeMinification() {
 
         std::ostringstream out;
         Runtime rt;
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
         rt.instantiateGraph(std::move(minCompiled));
         auto res = rt.invoke("main", "main");
         EXPECT_EQ(res[0].val.i32, 100);
@@ -545,29 +542,23 @@ static void testCollisionSafeMinification() {
 }
 
 static void testVmPrimitives() {
-    // 1. handle.to_i32 / handle.from_i32 roundtrip + 64-bit ptrtoint/inttoptr packing
+    // 1. Packed i64 pointer low-bit tagging/untagging roundtrip
     {
         const char* wat = R"(
             (module
               (func (export "roundtrip") (result i32)
-                (local $h handle)
-                (local $packed i64)
-                (local $h2 handle)
-                (local $off2 i32)
-                (local.set $h (mem.alloc (i32.const 16)))
-                (mem.write_i32 (local.get $h) (i32.const 8) (i32.const 12345))
-                ;; ptrtoint: (handle << 32) | 8
-                (local.set $packed
-                  (i64.or
-                    (i64.shl (i64.extend_i32_u (handle.to_i32 (local.get $h))) (i64.const 32))
-                    (i64.const 8)))
-                ;; low-bit tag & untag (bits 0..1)
-                (local.set $packed (i64.and (i64.or (local.get $packed) (i64.const 1)) (i64.const -4)))
-                ;; inttoptr
-                (local.set $h2 (handle.from_i32 (i32.wrap_i64 (i64.shr_u (local.get $packed) (i64.const 32)))))
-                (local.set $off2 (i32.wrap_i64 (local.get $packed)))
-                (mem.read_i32 (local.get $h2) (local.get $off2))
-                (mem.free (local.get $h2))
+                (local $p i64)
+                (local $tagged i64)
+                (local $untagged i64)
+                (local $val i32)
+                (local.set $p (ptr.alloc (i32.const 16)))
+                (ptr.write_i32 (local.get $p) (i32.const 8) (i32.const 12345))
+                ;; low-bit tag & untag (bits 0..1) on packed (handle << 32) | 8
+                (local.set $tagged (i64.or (ptr.add (local.get $p) (i32.const 8)) (i64.const 1)))
+                (local.set $untagged (i64.and (local.get $tagged) (i64.const -4)))
+                (local.set $val (ptr.read_i32 (local.get $untagged) (i32.const 0)))
+                (ptr.free (local.get $p))
+                (local.get $val)
               )
             )
         )";
@@ -579,14 +570,14 @@ static void testVmPrimitives() {
         EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
     }
 
-    // 2. Host safety: forged handle via handle.from_i32 traps on read and free
+    // 2. Host safety: forged packed i64 pointer traps on read and free
     {
         const char* wat = R"(
             (module
               (func (export "bad_read") (result i32)
-                (mem.read_i32 (handle.from_i32 (i32.const 999)) (i32.const 0)))
+                (ptr.read_i32 (i64.shl (i64.const 999) (i64.const 32)) (i32.const 0)))
               (func (export "bad_free")
-                (mem.free (handle.from_i32 (i32.const 999))))
+                (ptr.free (i64.shl (i64.const 999) (i64.const 32))))
             )
         )";
         Runtime rt;

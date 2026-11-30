@@ -34,7 +34,6 @@ enum class Op : uint16_t {
     I64Const,       // b = constPoolIdx
     F32Const,       // b = raw uint32_t bits
     F64Const,       // b = constPoolIdx
-    HandleNull,     // pushes 0
     RefNullFunc,    // pushes 0
     RefFunc,        // b = moduleFuncIdx (0-based; VM maps to 1-based FuncRef)
     RefIsNull,      // pops funcref, pushes i32 (f == 0)
@@ -86,35 +85,7 @@ enum class Op : uint16_t {
     F64ConvertI32S, F64ConvertI32U, F64ConvertI64S, F64ConvertI64U,
     F64PromoteF32,
     I32ReinterpretF32, I64ReinterpretF64, F32ReinterpretI32, F64ReinterpretI64,
-    HandleToI32, HandleFromI32, FuncRefToI32, FuncRefFromI32,
-
-    // Optrich flat-block memory ops
-    MemAlloc,       // (size: i32) -> handle
-    MemFree,        // (h: handle) -> ()
-    MemFrameAlloc,  // (size: i32) -> handle (LIFO stack-frame arena)
-    MemFrameFree,   // (h: handle) -> ()
-    MemRealloc,     // (h: handle, new_size: i32) -> handle
-    MemLen,         // (h: handle) -> i32
-    MemIsNull,      // (h: handle) -> i32
-    MemEq,          // (a: handle, b: handle) -> i32
-    MemData,        // b = dataSegmentIdx -> handle
-
-    // Typed loads: (h: handle, off: i32) -> T
-    // Note: mem.read_{f32,handle,func} lower to MemReadI32; mem.read_f64 lowers to MemReadI64.
-    MemReadU8, MemReadI8, MemReadU16, MemReadI16,
-    MemReadI32, MemReadI64,
-    MemReadPtr,     // (h: handle, off: i32) -> (handle, i32)
-
-    // Typed stores: (h: handle, off: i32, val: T) -> ()
-    // Note: mem.write_{f32,handle,func} lower to MemWriteI32; mem.write_f64 lowers to MemWriteI64.
-    MemWriteU8, MemWriteU16,
-    MemWriteI32, MemWriteI64,
-    MemWritePtr,    // (h: handle, off: i32, vh: handle, voff: i32) -> ()
-
-    // Bulk memory ops
-    MemCopy,        // (dst, dst_off, src, src_off, len) -> ()
-    MemFill,        // (dst, dst_off, val, len) -> ()
-    MemCmp,         // (a, a_off, b, b_off, len) -> i32
+    FuncRefToI32, FuncRefFromI32,
 
     // Packed i64 pointer ops: p = (u64(handle) << 32) | u64(u32(off))
     PtrAdd,         // (p: i64, delta: i32) -> i64 (32-bit wrap on low half)
@@ -150,21 +121,6 @@ enum class Op : uint16_t {
     LocalGetLocalLtS,     // push(locals[a].i32 < locals[b].i32)
     LocalGetLocalGtS,     // push(locals[a].i32 > locals[b].i32)
     LocalGetConstLtS,     // push(locals[a].i32 < (int32_t)b)
-    LocalMemReadI32,      // push(mem.readI32(locals[a].handle, locals[b].u32))
-    LocalMemReadI32Imm,   // push(mem.readI32(locals[a].handle, b))
-    LocalMemReadI64,      // push(mem.readI64(locals[a].handle, locals[b].u32))
-    LocalMemReadI64Imm,   // push(mem.readI64(locals[a].handle, b))
-    LocalMemReadU8,       // push(mem.readU8(locals[a].handle, locals[b].u32))
-    LocalMemReadPtr,      // push(mem.readPtr(locals[a].handle, locals[b].u32)) -> (vh, voff)
-    LocalMemReadPtrImm,   // push(mem.readPtr(locals[a].handle, b)) -> (vh, voff)
-    LocalMemReadI32ToLocal,    // locals[b].i32 = mem.readI32(locals[a>>8].handle, locals[a&0xFF].u32)
-    LocalMemReadI32ImmToLocal, // locals[a&0xFF].i32 = mem.readI32(locals[a>>8].handle, b)
-    LocalMemReadI64ImmToLocal, // locals[a&0xFF].i64 = mem.readI64(locals[a>>8].handle, b)
-    LocalMemReadU8ToLocal,     // locals[b].u32 = mem.readU8(locals[a>>8].handle, locals[a&0xFF].u32)
-    LocalMemWriteI32,     // mem.writeI32(locals[a].handle, locals[b>>16].u32, locals[b&0xFFFF].i32)
-    LocalMemWriteI32Imm,  // mem.writeI32(locals[a>>8].handle, b, locals[a&0xFF].i32)
-    LocalMemWriteI64Imm,  // mem.writeI64(locals[a>>8].handle, b, locals[a&0xFF].i64)
-    LocalMemWriteU8Imm,   // mem.writeU8(locals[a>>8].handle, b, (uint8_t)locals[a&0xFF].u32)
     LocalPtrReadI32,          // push(ptr.readI32(locals[a].u64, locals[b].u32))
     LocalPtrReadI32Imm,       // push(ptr.readI32(locals[a].u64, b))
     LocalPtrReadI64,          // push(ptr.readI64(locals[a].u64, locals[b].u32))
@@ -236,7 +192,6 @@ struct CompiledGlobal {
     enum class InitKind : uint8_t {
         ConstSlot,
         RefFunc,
-        MemData,
         PtrData,
     };
     std::string name;

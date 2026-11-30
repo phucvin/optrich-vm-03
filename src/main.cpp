@@ -53,7 +53,6 @@ static void printTypedValue(const TypedValue& tv) {
         case ValType::I64:     std::cout << tv.val.i64; break;
         case ValType::F32:     std::cout << tv.val.f32; break;
         case ValType::F64:     std::cout << tv.val.f64; break;
-        case ValType::Handle:  std::cout << "handle(" << tv.val.handle << ")"; break;
         case ValType::FuncRef: std::cout << "funcref(" << tv.val.funcref << ")"; break;
     }
 }
@@ -140,6 +139,7 @@ int main(int argc, char** argv) {
     try {
         Runtime rt;
         rt.setJitEnabled(enableJit);
+        rt.registerHostFuncs(std::cout);
 
         Llvm2WatOptions llvmOpts;
         bool indexedLlvmDirs = false;
@@ -149,14 +149,6 @@ int main(int argc, char** argv) {
             for (const auto& dir : searchDirs) {
                 registerDirectoryLlvmExports(dir.string(), llvmOpts.importMap, "main");
             }
-        };
-
-        auto usesHandleHostAbi = [](const CompiledModule& cm) {
-            for (const auto& ft : cm.types) {
-                for (ValType t : ft.params)  if (t == ValType::Handle) return true;
-                for (ValType t : ft.results) if (t == ValType::Handle) return true;
-            }
-            return false;
         };
 
         auto resolveModule = [&](std::string_view depName) -> CompiledModule {
@@ -173,25 +165,15 @@ int main(int argc, char** argv) {
                             "' in search paths");
         };
 
-        if (mainExt == ".ll" || mainExt == ".bc") ensureLlvmExportsIndexed();
-        CompiledModule mainCompiled = compileAuto(mainPath, "__main__", llvmOpts);
-        bool legacyHandleHost = usesHandleHostAbi(mainCompiled);
-        std::vector<std::pair<std::string, CompiledModule>> preLinked;
         for (const auto& [name, path] : linkedMods) {
             fs::path p(path);
             if (p.extension() == ".ll" || p.extension() == ".bc") ensureLlvmExportsIndexed();
-            CompiledModule cm = compileAuto(p, name, llvmOpts);
-            if (usesHandleHostAbi(cm)) legacyHandleHost = true;
-            preLinked.emplace_back(name, std::move(cm));
-        }
-        rt.registerHostFuncs(std::cout, /*packedPtr=*/!legacyHandleHost);
-
-        for (auto& [name, cm] : preLinked) {
-            rt.instantiateWithResolver(name, std::move(cm), resolveModule);
+            rt.instantiateWithResolver(name, compileAuto(p, name, llvmOpts), resolveModule);
         }
 
+        if (mainExt == ".ll" || mainExt == ".bc") ensureLlvmExportsIndexed();
         LinkedInstance& mainInst = rt.instantiateWithResolver(
-            "__main__", std::move(mainCompiled), resolveModule);
+            "__main__", compileAuto(mainPath, "__main__", llvmOpts), resolveModule);
         const CompiledModule& mod = mainInst.module();
 
         auto it = mod.exportedFuncs.find(exportName);
@@ -226,9 +208,6 @@ int main(int argc, char** argv) {
                     break;
                 case ValType::F64:
                     args.push_back(TypedValue::f64(std::strtod(raw, nullptr)));
-                    break;
-                case ValType::Handle:
-                    args.push_back(TypedValue::handle(static_cast<HandleId>(std::strtoul(raw, nullptr, 0))));
                     break;
                 case ValType::FuncRef:
                     args.push_back(TypedValue::funcref(static_cast<FuncRef>(std::strtoul(raw, nullptr, 0))));

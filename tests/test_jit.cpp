@@ -119,19 +119,23 @@ static void testJitArithmeticAndRecursion() {
     EXPECT_TRAP(jit.invoke("m", "div_zero", {TypedValue::i32(10)}));
 }
 
+static TypedValue packPtr(HandleId h, uint32_t off = 0) {
+    return TypedValue::i64(static_cast<int64_t>((static_cast<uint64_t>(h) << 32) | off));
+}
+
 static void testJitInlineMemoryAndSafetyTraps() {
     const char* wat = R"(
       (module
         (func (export "sum_arr") (param $n i32) (result i32)
-          (local $h handle)
+          (local $p i64)
           (local $i i32)
           (local $off i32)
           (local $sum i32)
-          (local.set $h (mem.alloc (i32.mul (local.get $n) (i32.const 4))))
+          (local.set $p (ptr.alloc (i32.mul (local.get $n) (i32.const 4))))
           (loop $fill
             (if (i32.lt_s (local.get $i) (local.get $n))
               (then
-                (mem.write_i32 (local.get $h) (local.get $off) (local.get $i))
+                (ptr.write_i32 (local.get $p) (local.get $off) (local.get $i))
                 (local.set $i (i32.add (local.get $i) (i32.const 1)))
                 (local.set $off (i32.add (local.get $off) (i32.const 4)))
                 (br $fill))))
@@ -140,18 +144,18 @@ static void testJitInlineMemoryAndSafetyTraps() {
           (loop $acc
             (if (i32.lt_s (local.get $i) (local.get $n))
               (then
-                (local.set $sum (i32.add (local.get $sum) (mem.read_i32 (local.get $h) (local.get $off))))
+                (local.set $sum (i32.add (local.get $sum) (ptr.read_i32 (local.get $p) (local.get $off))))
                 (local.set $i (i32.add (local.get $i) (i32.const 1)))
                 (local.set $off (i32.add (local.get $off) (i32.const 4)))
                 (br $acc))))
-          (mem.free (local.get $h))
+          (ptr.free (local.get $p))
           (local.get $sum))
 
-        (func (export "read_at") (param $h handle) (param $off i32) (result i32)
-          (mem.read_i32 (local.get $h) (local.get $off)))
+        (func (export "read_at") (param $p i64) (param $off i32) (result i32)
+          (ptr.read_i32 (local.get $p) (local.get $off)))
 
-        (func (export "write_at") (param $h handle) (param $off i32) (param $v i32)
-          (mem.write_i32 (local.get $h) (local.get $off) (local.get $v)))
+        (func (export "write_at") (param $p i64) (param $off i32) (param $v i32)
+          (ptr.write_i32 (local.get $p) (local.get $off) (local.get $v)))
       )
     )";
 
@@ -163,22 +167,22 @@ static void testJitInlineMemoryAndSafetyTraps() {
     EXPECT_EQ(jit.memory().liveBlockCount(), 0u);
 
     // Host safety traps under JIT inline fast path:
-    // 1. Null handle
-    EXPECT_TRAP(jit.invoke("m", "read_at", {TypedValue::handle(0), TypedValue::i32(0)}));
+    // 1. Null pointer
+    EXPECT_TRAP(jit.invoke("m", "read_at", {packPtr(0), TypedValue::i32(0)}));
     // 2. OOB and 32-bit offset overflow (0xFFFFFFFE + 4)
     HandleId h = jit.memory().alloc(8);
-    EXPECT_TRAP(jit.invoke("m", "read_at", {TypedValue::handle(h), TypedValue::i32(5)}));
-    EXPECT_TRAP(jit.invoke("m", "read_at", {TypedValue::handle(h), TypedValue::i32(-2)}));
+    EXPECT_TRAP(jit.invoke("m", "read_at", {packPtr(h), TypedValue::i32(5)}));
+    EXPECT_TRAP(jit.invoke("m", "read_at", {packPtr(h), TypedValue::i32(-2)}));
     // 3. Use-after-free
     jit.memory().free(h);
-    EXPECT_TRAP(jit.invoke("m", "read_at", {TypedValue::handle(h), TypedValue::i32(0)}));
+    EXPECT_TRAP(jit.invoke("m", "read_at", {packPtr(h), TypedValue::i32(0)}));
     // 4. Read-only external buffer write trap
     const uint8_t roData[8] = {1, 2, 3, 4, 5, 6, 7, 8};
     HandleId ro = jit.memory().attachExternalReadOnly(roData, 8);
-    EXPECT_EQ(jit.invoke("m", "read_at", {TypedValue::handle(ro), TypedValue::i32(0)})[0].val.i32, 0x04030201);
-    EXPECT_TRAP(jit.invoke("m", "write_at", {TypedValue::handle(ro), TypedValue::i32(0), TypedValue::i32(99)}));
+    EXPECT_EQ(jit.invoke("m", "read_at", {packPtr(ro), TypedValue::i32(0)})[0].val.i32, 0x04030201);
+    EXPECT_TRAP(jit.invoke("m", "write_at", {packPtr(ro), TypedValue::i32(0), TypedValue::i32(99)}));
     jit.memory().detachExternal(ro);
-    EXPECT_TRAP(jit.invoke("m", "read_at", {TypedValue::handle(ro), TypedValue::i32(0)}));
+    EXPECT_TRAP(jit.invoke("m", "read_at", {packPtr(ro), TypedValue::i32(0)}));
 }
 
 static void testJitMultiModuleAndRustParity() {
@@ -186,7 +190,7 @@ static void testJitMultiModuleAndRustParity() {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(useJit);
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
         rt.instantiateWat("signals", readFile("examples/llvm_rust/16_reactive_signals/signals.wat"));
         rt.instantiateWat("pricing", readFile("examples/llvm_rust/16_reactive_signals/pricing.wat"));
         rt.instantiateWat("main",    readFile("examples/llvm_rust/16_reactive_signals/main.wat"));
@@ -205,7 +209,7 @@ static void testJitMultiModuleAndRustParity() {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(useJit);
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
         rt.instantiateWat("m", readFile(path));
         auto res = rt.invoke("m", "main");
         return std::make_pair(res[0].val.i32, out.str());

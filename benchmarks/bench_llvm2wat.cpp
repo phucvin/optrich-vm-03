@@ -38,7 +38,7 @@ static void benchSingle(const char* label,
                         int iters) {
     std::ostringstream sink;
     Runtime rtWat;
-    rtWat.registerHostFuncs(sink, true);
+    rtWat.registerHostFuncs(sink);
 
     auto& iWat = rtWat.instantiateWat("__main__", readText(watPath));
 
@@ -55,7 +55,7 @@ static void benchMulti(const char* label,
                        int iters) {
     std::ostringstream sink;
     Runtime rtWat;
-    rtWat.registerHostFuncs(sink, true);
+    rtWat.registerHostFuncs(sink);
 
     auto resolveWat = [&](std::string_view modName) -> CompiledModule {
         return compileWat(readText(dir / (std::string(modName) + ".wat")));

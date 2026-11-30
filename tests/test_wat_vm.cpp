@@ -153,23 +153,23 @@ static void testControlFlowRecursionAndMultiValue() {
         (i32.const 99)
       )
 
-      ;; Multi-value return modeling a C pointer (handle, i32 offset)
-      (func $make_ptr (export "make_ptr") (param $size i32) (param $off i32) (result handle i32)
-        (local $h handle)
-        (local.set $h (mem.alloc (local.get $size)))
-        (local.get $h)
+      ;; Multi-value return modeling a fat slice (ptr, len)
+      (func $make_slice (export "make_slice") (param $size i32) (param $off i32) (result i64 i32)
+        (local $p i64)
+        (local.set $p (ptr.alloc (local.get $size)))
+        (local.get $p)
         (local.get $off))
 
       (func (export "use_multi_value") (result i32)
-        (local $h handle)
+        (local $p i64)
         (local $off i32)
-        ;; Multi-value call pushes (handle, i32); pop offset first, then handle
-        (call $make_ptr (i32.const 32) (i32.const 12))
+        ;; Multi-value call pushes (i64, i32); pop offset first, then ptr
+        (call $make_slice (i32.const 32) (i32.const 12))
         (local.set $off)
-        (local.set $h)
-        (mem.write_i32 (local.get $h) (local.get $off) (i32.const 777))
-        (local.set $off (mem.read_i32 (local.get $h) (local.get $off)))
-        (mem.free (local.get $h))
+        (local.set $p)
+        (ptr.write_i32 (local.get $p) (local.get $off) (i32.const 777))
+        (local.set $off (ptr.read_i32 (local.get $p) (local.get $off)))
+        (ptr.free (local.get $p))
         (local.get $off))
     )
     )";
@@ -184,13 +184,14 @@ static void testControlFlowRecursionAndMultiValue() {
     EXPECT_EQ(inst.invoke("switch_test", {TypedValue::i32(2)})[0].val.i32, 30);
     EXPECT_EQ(inst.invoke("switch_test", {TypedValue::i32(9)})[0].val.i32, 99);
 
-    auto ptr = inst.invoke("make_ptr", {TypedValue::i32(64), TypedValue::i32(16)});
+    auto ptr = inst.invoke("make_slice", {TypedValue::i32(64), TypedValue::i32(16)});
     EXPECT_EQ(ptr.size(), 2u);
-    EXPECT_EQ(ptr[0].type, ValType::Handle);
+    EXPECT_EQ(ptr[0].type, ValType::I64);
     EXPECT_EQ(ptr[1].type, ValType::I32);
-    EXPECT_TRUE(ptr[0].val.handle != kNullHandle);
+    HandleId h = static_cast<HandleId>(ptr[0].val.u64 >> 32);
+    EXPECT_TRUE(h != kNullHandle);
     EXPECT_EQ(ptr[1].val.i32, 16);
-    mem.free(ptr[0].val.handle);
+    mem.free(h);
 
     EXPECT_EQ(inst.invoke("use_multi_value")[0].val.i32, 777);
     EXPECT_EQ(mem.liveBlockCount(), 0u);
@@ -201,17 +202,17 @@ static void testDataSegmentsGlobalsAndStart() {
     (module
       (data $greeting "hello\00world")
       (global $counter (export "counter") (mut i32) (i32.const 10))
-      (global $g_str handle (mem.data $greeting))
+      (global $g_str i64 (ptr.data $greeting))
 
       (func $init
         (global.set $counter (i32.add (global.get $counter) (i32.const 5))))
       (start $init)
 
       (func (export "greeting_len") (result i32)
-        (mem.len (global.get $g_str)))
+        (ptr.len (global.get $g_str)))
 
       (func (export "greeting_byte") (param $i i32) (result i32)
-        (mem.read_u8 (mem.data $greeting) (local.get $i)))
+        (ptr.read_u8 (ptr.data $greeting) (local.get $i)))
     )
     )";
 
@@ -230,65 +231,65 @@ static void testMemOpcodesAndTraps() {
     const char* wat = R"(
     (module
       (func (export "mem_roundtrip") (result i32)
-        (local $a handle)
-        (local $b handle)
+        (local $a i64)
+        (local $b i64)
         (local $ok i32)
-        (local.set $a (mem.alloc (i32.const 32)))
-        (local.set $b (mem.alloc (i32.const 32)))
+        (local.set $a (ptr.alloc (i32.const 32)))
+        (local.set $b (ptr.alloc (i32.const 32)))
 
-        (mem.write_u8  (local.get $a) (i32.const 0) (i32.const 250))
-        (mem.write_u16 (local.get $a) (i32.const 2) (i32.const 65000))
-        (mem.write_i32 (local.get $a) (i32.const 4) (i32.const -42))
-        (mem.write_i64 (local.get $a) (i32.const 8) (i64.const 1234567890123))
-        (mem.write_f32 (local.get $a) (i32.const 16) (f32.const 1.5))
-        (mem.write_f64 (local.get $a) (i32.const 24) (f64.const 9.25))
+        (ptr.write_u8  (local.get $a) (i32.const 0) (i32.const 250))
+        (ptr.write_u16 (local.get $a) (i32.const 2) (i32.const 65000))
+        (ptr.write_i32 (local.get $a) (i32.const 4) (i32.const -42))
+        (ptr.write_i64 (local.get $a) (i32.const 8) (i64.const 1234567890123))
+        (ptr.write_f32 (local.get $a) (i32.const 16) (f32.const 1.5))
+        (ptr.write_f64 (local.get $a) (i32.const 24) (f64.const 9.25))
 
         ;; Copy a -> b and compare
-        (mem.copy (local.get $b) (i32.const 0) (local.get $a) (i32.const 0) (i32.const 32))
-        (local.set $ok (i32.eqz (mem.cmp (local.get $a) (i32.const 0) (local.get $b) (i32.const 0) (i32.const 32))))
+        (ptr.copy (local.get $b) (local.get $a) (i32.const 32))
+        (local.set $ok (i32.eqz (ptr.cmp (local.get $a) (local.get $b) (i32.const 32))))
 
         ;; Verify signed/unsigned reads
-        (if (i32.ne (mem.read_i8 (local.get $b) (i32.const 0)) (i32.const -6))
+        (if (i32.ne (ptr.read_i8 (local.get $b) (i32.const 0)) (i32.const -6))
           (then (local.set $ok (i32.const 0))))
-        (if (i32.ne (mem.read_i32 (local.get $b) (i32.const 4)) (i32.const -42))
+        (if (i32.ne (ptr.read_i32 (local.get $b) (i32.const 4)) (i32.const -42))
           (then (local.set $ok (i32.const 0))))
 
         ;; Realloc growth & fill
-        (local.set $a (mem.realloc (local.get $a) (i32.const 64)))
-        (if (i32.ne (mem.len (local.get $a)) (i32.const 64))
+        (local.set $a (ptr.realloc (local.get $a) (i32.const 64)))
+        (if (i32.ne (ptr.len (local.get $a)) (i32.const 64))
           (then (local.set $ok (i32.const 0))))
-        (mem.fill (local.get $a) (i32.const 32) (i32.const 7) (i32.const 16))
-        (if (i32.ne (mem.read_u8 (local.get $a) (i32.const 40)) (i32.const 7))
+        (ptr.fill (ptr.add (local.get $a) (i32.const 32)) (i32.const 7) (i32.const 16))
+        (if (i32.ne (ptr.read_u8 (local.get $a) (i32.const 40)) (i32.const 7))
           (then (local.set $ok (i32.const 0))))
 
         ;; Null & equality checks
-        (if (i32.eqz (mem.is_null (handle.null)))
+        (if (i32.eqz (i64.eqz (i64.const 0)))
           (then (local.set $ok (i32.const 0))))
-        (if (mem.eq (local.get $a) (local.get $b))
+        (if (i64.eq (local.get $a) (local.get $b))
           (then (local.set $ok (i32.const 0))))
-        (if (i32.eqz (mem.eq (local.get $a) (local.get $a)))
+        (if (i32.eqz (i64.eq (local.get $a) (local.get $a)))
           (then (local.set $ok (i32.const 0))))
 
-        (mem.free (local.get $a))
-        (mem.free (local.get $b))
+        (ptr.free (local.get $a))
+        (ptr.free (local.get $b))
         (local.get $ok))
 
       (func (export "trap_uaf") (result i32)
-        (local $h handle)
-        (local.set $h (mem.alloc (i32.const 8)))
-        (mem.free (local.get $h))
-        (mem.read_i32 (local.get $h) (i32.const 0)))
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 8)))
+        (ptr.free (local.get $p))
+        (ptr.read_i32 (local.get $p) (i32.const 0)))
 
       (func (export "trap_double_free")
-        (local $h handle)
-        (local.set $h (mem.alloc (i32.const 8)))
-        (mem.free (local.get $h))
-        (mem.free (local.get $h)))
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 8)))
+        (ptr.free (local.get $p))
+        (ptr.free (local.get $p)))
 
       (func (export "trap_oob") (result i32)
-        (local $h handle)
-        (local.set $h (mem.alloc (i32.const 4)))
-        (mem.read_i32 (local.get $h) (i32.const 4)))
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 4)))
+        (ptr.read_i32 (local.get $p) (i32.const 4)))
     )
     )";
 
@@ -315,43 +316,41 @@ static void testFuncRefCallRefAndCStructPattern() {
       (func $mul (type $binop) (param $a i32) (param $b i32) (result i32)
         (i32.mul (local.get $a) (local.get $b)))
 
-      ;; C struct Node { int32_t val; Node* next (handle, i32); int (*fn)(int, int); }
-      ;; Layout: 0: val (4B), 4: next_h (4B), 8: next_off (4B), 12: fn (4B) => 16 bytes
+      ;; C struct Node { int32_t val; Node* next (i64); int (*fn)(int, int); }
+      ;; Layout: 0: val (4B), 4: next (8B), 12: fn (4B) => 16 bytes
       (func (export "c_struct_demo") (result i32)
-        (local $n1 handle)
-        (local $n2 handle)
-        (local $clone handle)
-        (local $next_h handle)
+        (local $n1 i64)
+        (local $n2 i64)
+        (local $clone i64)
+        (local $next i64)
         (local $fn funcref)
 
-        (local.set $n2 (mem.alloc (i32.const 16)))
-        (mem.write_i32    (local.get $n2) (i32.const 0)  (i32.const 20))
-        (mem.write_handle (local.get $n2) (i32.const 4)  (handle.null))
-        (mem.write_i32    (local.get $n2) (i32.const 8)  (i32.const 0))
-        (mem.write_func   (local.get $n2) (i32.const 12) (ref.func $mul))
+        (local.set $n2 (ptr.alloc (i32.const 16)))
+        (ptr.write_i32 (local.get $n2) (i32.const 0)  (i32.const 20))
+        (ptr.write_i64 (local.get $n2) (i32.const 4)  (i64.const 0))
+        (ptr.write_i32 (local.get $n2) (i32.const 12) (funcref.to_i32 (ref.func $mul)))
 
-        (local.set $n1 (mem.alloc (i32.const 16)))
-        (mem.write_i32    (local.get $n1) (i32.const 0)  (i32.const 5))
-        (mem.write_handle (local.get $n1) (i32.const 4)  (local.get $n2))
-        (mem.write_i32    (local.get $n1) (i32.const 8)  (i32.const 0))
-        (mem.write_func   (local.get $n1) (i32.const 12) (ref.func $add))
+        (local.set $n1 (ptr.alloc (i32.const 16)))
+        (ptr.write_i32 (local.get $n1) (i32.const 0)  (i32.const 5))
+        (ptr.write_i64 (local.get $n1) (i32.const 4)  (local.get $n2))
+        (ptr.write_i32 (local.get $n1) (i32.const 12) (funcref.to_i32 (ref.func $add)))
 
-        ;; memcpy struct n1 -> clone (preserves handle + funcref raw bytes!)
-        (local.set $clone (mem.alloc (i32.const 16)))
-        (mem.copy (local.get $clone) (i32.const 0) (local.get $n1) (i32.const 0) (i32.const 16))
+        ;; memcpy struct n1 -> clone (preserves packed ptr + funcref raw bytes!)
+        (local.set $clone (ptr.alloc (i32.const 16)))
+        (ptr.copy (local.get $clone) (local.get $n1) (i32.const 16))
 
         ;; Follow pointer & invoke both callbacks via call_ref:
         ;; add(clone->val, clone->next->val) => 5 + 20 = 25
         ;; mul(25, 2) => 50
-        (local.set $next_h (mem.read_handle (local.get $clone) (i32.const 4)))
-        (local.set $fn     (mem.read_func   (local.get $clone) (i32.const 12)))
+        (local.set $next (ptr.read_i64 (local.get $clone) (i32.const 4)))
+        (local.set $fn   (funcref.from_i32 (ptr.read_i32 (local.get $clone) (i32.const 12))))
         (call_ref (type $binop)
           (call_ref (type $binop)
-            (mem.read_i32 (local.get $clone) (i32.const 0))
-            (mem.read_i32 (local.get $next_h) (i32.const 0))
+            (ptr.read_i32 (local.get $clone) (i32.const 0))
+            (ptr.read_i32 (local.get $next) (i32.const 0))
             (local.get $fn))
           (i32.const 2)
-          (mem.read_func (local.get $next_h) (i32.const 12)))
+          (funcref.from_i32 (ptr.read_i32 (local.get $next) (i32.const 12))))
       )
 
       (func (export "call_null_ref") (result i32)
@@ -374,17 +373,17 @@ static void testFuncRefCallRefAndCStructPattern() {
 static void testHostImports() {
     const char* wat = R"(
     (module
-      (import "env" "sum_buf" (func $sum_buf (param handle i32) (result i32)))
+      (import "env" "sum_buf" (func $sum_buf (param i64 i32) (result i32)))
 
       (func (export "run") (result i32)
-        (local $h handle)
+        (local $p i64)
         (local $res i32)
-        (local.set $h (mem.alloc (i32.const 12)))
-        (mem.write_i32 (local.get $h) (i32.const 0) (i32.const 10))
-        (mem.write_i32 (local.get $h) (i32.const 4) (i32.const 20))
-        (mem.write_i32 (local.get $h) (i32.const 8) (i32.const 30))
-        (local.set $res (call $sum_buf (local.get $h) (i32.const 3)))
-        (mem.free (local.get $h))
+        (local.set $p (ptr.alloc (i32.const 12)))
+        (ptr.write_i32 (local.get $p) (i32.const 0) (i32.const 10))
+        (ptr.write_i32 (local.get $p) (i32.const 4) (i32.const 20))
+        (ptr.write_i32 (local.get $p) (i32.const 8) (i32.const 30))
+        (local.set $res (call $sum_buf (local.get $p) (i32.const 3)))
+        (ptr.free (local.get $p))
         (local.get $res))
     )
     )";
@@ -392,11 +391,12 @@ static void testHostImports() {
     CompiledModule mod = compileWat(wat);
     ImportMap imports;
     imports.add("env", "sum_buf", [](MemoryStore& mem, const std::vector<TypedValue>& args) {
-        HandleId h = args[0].val.handle;
+        HandleId h = static_cast<HandleId>(args[0].val.u64 >> 32);
+        uint32_t baseOff = static_cast<uint32_t>(args[0].val.u64);
         int32_t count = args[1].val.i32;
         int32_t sum = 0;
         for (int32_t i = 0; i < count; ++i) {
-            sum += mem.readI32(h, static_cast<uint32_t>(i * 4));
+            sum += mem.readI32(h, baseOff + static_cast<uint32_t>(i * 4));
         }
         return std::vector<TypedValue>{TypedValue::i32(sum)};
     });
@@ -411,17 +411,17 @@ static void testPeepholeSuperinstructions() {
     const char* wat = R"(
     (module
       (func (export "sum_array") (param $n i32) (result i32)
-        (local $buf handle)
+        (local $buf i64)
         (local $i i32)
         (local $off i32)
         (local $sum i32)
-        (local.set $buf (mem.alloc (i32.mul (local.get $n) (i32.const 4))))
+        (local.set $buf (ptr.alloc (i32.mul (local.get $n) (i32.const 4))))
 
         ;; Fill buf[i] = i + 1
         (loop $fill
           (if (i32.lt_s (local.get $i) (local.get $n))
             (then
-              (mem.write_i32 (local.get $buf) (local.get $off) (i32.add (local.get $i) (i32.const 1)))
+              (ptr.write_i32 (local.get $buf) (local.get $off) (i32.add (local.get $i) (i32.const 1)))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (local.set $off (i32.add (local.get $off) (i32.const 4)))
               (br $fill))))
@@ -432,12 +432,12 @@ static void testPeepholeSuperinstructions() {
         (loop $acc
           (if (i32.lt_s (local.get $i) (local.get $n))
             (then
-              (local.set $sum (i32.add (local.get $sum) (mem.read_i32 (local.get $buf) (local.get $off))))
+              (local.set $sum (i32.add (local.get $sum) (ptr.read_i32 (local.get $buf) (local.get $off))))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (local.set $off (i32.add (local.get $off) (i32.const 4)))
               (br $acc))))
 
-        (mem.free (local.get $buf))
+        (ptr.free (local.get $buf))
         (local.get $sum))
     )
     )";
@@ -446,15 +446,15 @@ static void testPeepholeSuperinstructions() {
     CompiledModule unoptMod = compileWat(wat, CompileOptions{false});
 
     // Verify peephole emitted superinstructions
-    bool hasInc = false, hasLtS = false, hasMemRead = false;
+    bool hasInc = false, hasLtS = false, hasPtrRead = false;
     for (const Instr& ins : optMod.funcs[0].code) {
         if (ins.op == Op::LocalIncI32)      hasInc = true;
         if (ins.op == Op::LocalGetLocalLtS || ins.op == Op::JumpIfLocalGeLocalS) hasLtS = true;
-        if (ins.op == Op::LocalMemReadI32)  hasMemRead = true;
+        if (ins.op == Op::LocalPtrReadI32)  hasPtrRead = true;
     }
     EXPECT_TRUE(hasInc);
     EXPECT_TRUE(hasLtS);
-    EXPECT_TRUE(hasMemRead);
+    EXPECT_TRUE(hasPtrRead);
     EXPECT_TRUE(optMod.funcs[0].code.size() < unoptMod.funcs[0].code.size());
 
     // Verify identical execution results
@@ -473,9 +473,9 @@ static void testStaticTypeValidatorNegative() {
       (module (func (result i32) (i32.add (i32.const 1) (i64.const 2))))
     )");
 
-    // Type mismatch: passing i32 as handle to mem.read_i32
+    // Type mismatch: passing i32 as i64 ptr to ptr.read_i32
     EXPECT_COMPILE_ERROR(R"(
-      (module (func (result i32) (mem.read_i32 (i32.const 1) (i32.const 0))))
+      (module (func (result i32) (ptr.read_i32 (i32.const 1) (i32.const 0))))
     )");
 
     // Stack underflow
@@ -506,57 +506,52 @@ static void testStaticTypeValidatorNegative() {
     EXPECT_COMPILE_ERROR(R"(
       (module
         (func (result i32)
-          (select (i32.const 1) (handle.null) (i32.const 1))))
+          (select (i32.const 1) (i64.const 0) (i32.const 1))))
     )");
 }
 
-static void testMemReadWritePtr() {
+static void testPtrReadWriteRoundtrip() {
     const char* wat = R"(
     (module
       (func (export "roundtrip") (result i32)
-        (local $box handle)
-        (local $target handle)
-        (local $rh handle)
-        (local $roff i32)
+        (local $box i64)
+        (local $target i64)
+        (local $rp i64)
         (local $raw_off i32)
-        (local $raw_h handle)
+        (local $raw_h i32)
         (local $val i32)
 
-        (local.set $box (mem.alloc (i32.const 16)))
-        (local.set $target (mem.alloc (i32.const 16)))
-        (mem.write_i32 (local.get $target) (i32.const 8) (i32.const 4242))
+        (local.set $box (ptr.alloc (i32.const 16)))
+        (local.set $target (ptr.alloc (i32.const 16)))
+        (ptr.write_i32 (local.get $target) (i32.const 8) (i32.const 4242))
 
-        ;; Write 8-byte pointer (target, 8) at box+4
-        (mem.write_ptr (local.get $box) (i32.const 4) (local.get $target) (i32.const 8))
+        ;; Write 8-byte packed pointer (target + 8) at box+4
+        (ptr.write_i64 (local.get $box) (i32.const 4) (ptr.add (local.get $target) (i32.const 8)))
 
-        ;; Verify layout parity: +0 is offset:i32, +4 is handle:u32
-        (local.set $raw_off (mem.read_i32 (local.get $box) (i32.const 4)))
-        (local.set $raw_h   (mem.read_handle (local.get $box) (i32.const 8)))
+        ;; Verify layout parity: +0 is offset:u32, +4 is handle:u32
+        (local.set $raw_off (ptr.read_i32 (local.get $box) (i32.const 4)))
+        (local.set $raw_h   (ptr.read_i32 (local.get $box) (i32.const 8)))
         (if (i32.ne (local.get $raw_off) (i32.const 8)) (then (unreachable)))
-        (if (i32.eqz (mem.eq (local.get $raw_h) (local.get $target))) (then (unreachable)))
+        (if (i32.ne (local.get $raw_h) (i32.wrap_i64 (i64.shr_u (local.get $target) (i64.const 32))))
+          (then (unreachable)))
 
-        ;; Read back with mem.read_ptr (fuses to LocalMemReadPtrImm when peephole enabled)
-        (mem.read_ptr (local.get $box) (i32.const 4))
-        (local.set $roff)
-        (local.set $rh)
-        (local.set $val (mem.read_i32 (local.get $rh) (local.get $roff)))
+        ;; Read back with ptr.read_i64 (fuses to LocalPtrReadI64Imm when peephole enabled)
+        (local.set $rp (ptr.read_i64 (local.get $box) (i32.const 4)))
+        (local.set $val (ptr.read_i32 (local.get $rp) (i32.const 0)))
 
-        (mem.free (local.get $target))
-        (mem.free (local.get $box))
+        (ptr.free (local.get $target))
+        (ptr.free (local.get $box))
         (local.get $val))
 
-      (func (export "oob_read") (result i32)
-        (local $h handle)
-        (local.set $h (mem.alloc (i32.const 8)))
-        (mem.read_ptr (local.get $h) (i32.const 4))
-        (drop)
-        (drop)
-        (i32.const 0))
+      (func (export "oob_read") (result i64)
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 8)))
+        (ptr.read_i64 (local.get $p) (i32.const 4)))
 
       (func (export "oob_write")
-        (local $h handle)
-        (local.set $h (mem.alloc (i32.const 8)))
-        (mem.write_ptr (local.get $h) (i32.const 4) (local.get $h) (i32.const 0)))
+        (local $p i64)
+        (local.set $p (ptr.alloc (i32.const 8)))
+        (ptr.write_i64 (local.get $p) (i32.const 4) (local.get $p)))
     )
     )";
 
@@ -584,7 +579,7 @@ int main() {
     RUN_TEST(testHostImports);
     RUN_TEST(testPeepholeSuperinstructions);
     RUN_TEST(testStaticTypeValidatorNegative);
-    RUN_TEST(testMemReadWritePtr);
+    RUN_TEST(testPtrReadWriteRoundtrip);
 
     std::cout << "[Phase 2] All " << gPassed << " WAT/Compiler/VM tests passed!\n";
     return 0;

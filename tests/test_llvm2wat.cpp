@@ -33,7 +33,6 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
         case ValType::I64:     out << tv.val.i64; break;
         case ValType::F32:     out << tv.val.f32; break;
         case ValType::F64:     out << tv.val.f64; break;
-        case ValType::Handle:  out << "handle(" << tv.val.handle << ")"; break;
         case ValType::FuncRef: out << "funcref(" << tv.val.funcref << ")"; break;
     }
 }
@@ -131,7 +130,7 @@ static void runSingleLl(const fs::path& llPath) {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(g_useJit);
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
 
         LinkedInstance& inst = useWasmBin
             ? rt.instantiate("__main__", compileWasmBinary(encodeWatToWasm(wat)))
@@ -205,7 +204,7 @@ static void runMultiLl(const fs::path& dir) {
         std::ostringstream sink;
         Runtime rt;
         rt.setJitEnabled(g_useJit);
-        rt.registerHostFuncs(sink, true);
+        rt.registerHostFuncs(sink);
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
             Llvm2WatOptions depOpts = opts;
@@ -229,7 +228,7 @@ static void runMultiLl(const fs::path& dir) {
         std::ostringstream out;
         Runtime rt;
         rt.setJitEnabled(g_useJit);
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
 
         auto resolver = [&](std::string_view depName) -> CompiledModule {
             std::string key(depName);
@@ -309,7 +308,7 @@ static void runTrapSuite(const fs::path& dir) {
         Runtime rt;
         rt.setJitEnabled(g_useJit);
         std::ostringstream out;
-        rt.registerHostFuncs(out, true);
+        rt.registerHostFuncs(out);
 
         auto& inst = rt.instantiateWat("__traps__", wat);
         bool trapped = false;
@@ -435,7 +434,7 @@ static void testLlvmBitcodeSupport() {
     std::ostringstream out;
     Runtime rt;
     rt.setJitEnabled(g_useJit);
-    rt.registerHostFuncs(out, true);
+    rt.registerHostFuncs(out);
     rt.instantiate("scale", std::move(scaleCompiled));
     auto& mainInst = rt.instantiate("__main__", std::move(mainCompiled));
     auto res = mainInst.invoke("main");

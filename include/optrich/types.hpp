@@ -18,7 +18,6 @@ enum class ValType : uint8_t {
     I64,
     F32,
     F64,
-    Handle,
     FuncRef,
 };
 
@@ -28,7 +27,6 @@ inline const char* valTypeName(ValType t) {
         case ValType::I64:     return "i64";
         case ValType::F32:     return "f32";
         case ValType::F64:     return "f64";
-        case ValType::Handle:  return "handle";
         case ValType::FuncRef: return "funcref";
     }
     return "unknown";
@@ -43,7 +41,6 @@ union Slot {
     uint64_t u64;
     float    f32;
     double   f64;
-    HandleId handle;
     FuncRef  funcref;
 
     constexpr Slot() : u64(0) {}
@@ -53,7 +50,6 @@ union Slot {
     static constexpr Slot fromU64(uint64_t v)     { Slot s; s.u64 = v; return s; }
     static constexpr Slot fromF32(float v)        { Slot s; s.f32 = v; return s; }
     static constexpr Slot fromF64(double v)       { Slot s; s.f64 = v; return s; }
-    static constexpr Slot fromHandle(HandleId h)  { Slot s; s.handle = h; return s; }
     static constexpr Slot fromFuncRef(FuncRef f)  { Slot s; s.funcref = f; return s; }
 };
 
@@ -68,7 +64,6 @@ struct TypedValue {
     static TypedValue i64(int64_t v)      { return {ValType::I64, Slot::fromI64(v)}; }
     static TypedValue f32(float v)        { return {ValType::F32, Slot::fromF32(v)}; }
     static TypedValue f64(double v)       { return {ValType::F64, Slot::fromF64(v)}; }
-    static TypedValue handle(HandleId h)  { return {ValType::Handle, Slot::fromHandle(h)}; }
     static TypedValue funcref(FuncRef f)  { return {ValType::FuncRef, Slot::fromFuncRef(f)}; }
 };
 
