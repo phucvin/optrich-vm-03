@@ -1,6 +1,9 @@
 # Supporting GC Languages on SegMem VM 01
 
-`segmem-vm-01` is intentionally a **no-GC, flat-block** VM (`mem.alloc`, `mem.free`, `mem.realloc`, `mem.frame_alloc`, 4-byte `handle` IDs, and `(handle, i32)` pointers). Even so, garbage-collected languages (Go, Java, OCaml, Swift, Nim, JavaScript, Python, Lua, Koka, Scheme, etc.) can target `segmem-vm-01` **without embedding a tracing garbage collector in the VM itself**.
+> [!NOTE]
+> **ISA Update (`ptr` / `ptr.*`):** `segmem-vm-01` has unified `(handle, i32)` and `mem.*` into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, `ptr.to_i64` / `ptr.from_i64`). Where the design notes below say `mem.alloc` / `mem.free` / `(handle, off)`, read `ptr.alloc` / `ptr.free` / `ptr`.
+
+`segmem-vm-01` is intentionally a **no-GC, flat-segment** VM (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, and packed 64-bit `ptr` values). Even so, garbage-collected languages (Go, Java, OCaml, Swift, Nim, JavaScript, Python, Lua, Koka, Scheme, etc.) can target `segmem-vm-01` **without embedding a tracing garbage collector in the VM itself**.
 
 This document tracks the design space, trade-offs, and open questions for compiling or hosting GC languages on `segmem-vm-01`.
 

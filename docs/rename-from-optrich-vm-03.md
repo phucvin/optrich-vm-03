@@ -1,6 +1,6 @@
 # Plan: Rename to `segmem-vm-01` & WebAssembly Segmented Memory Proposal
 
-> **Status:** Draft (updated to match `HEAD` after the unified `ptr` value type `0x6E` and `ptr.*` refactor). Review before executing.
+> **Status:** **Completed** (executed in commit `6799116` and follow-up housekeeping; kept as a historical record of the `optrich-vm-03` → `segmem-vm-01` transition).
 
 This plan transitions the project from **`optrich-vm-03`** to **`segmem-vm-01`**, framing the VM's `ptr` value type (`0x6E`) and `ptr.*` opcodes (`0xF0` prefix) as a prototype implementation of the **WebAssembly Segmented Memory** (`segmented-memory`) proposal.
 

@@ -1,6 +1,9 @@
-# Memory Access Performance (`mem.read_*` / `mem.write_*`)
+# Memory Access Performance (`ptr.read_*` / `ptr.write_*`)
 
-This document analyzes the runtime overhead of `mem.read_*` and `mem.write_*` in `segmem-vm-01` and outlines concrete optimization options—from low-risk hot-path cleanups to JIT-level hoisting—while preserving **100% host memory safety**.
+> [!NOTE]
+> **ISA Update (`ptr` / `ptr.*`):** This analysis was originally written for the legacy `(handle, i32)` + `mem.*` opcodes. `segmem-vm-01` has since unified pointers into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (and implemented Options 1, 2, 3b, 3c, part of 3a, and the AArch64 baseline JIT in Option 6). The remaining open items (GEP offset-folded loads/stores, `ptr.frame_alloc` fast path, MRU segment cache, and JIT loop hoisting) apply directly to `ptr.*`.
+
+This document analyzes the runtime overhead of `ptr.read_*` and `ptr.write_*` (historically `mem.read_*` / `mem.write_*`) in `segmem-vm-01` and outlines concrete optimization options—from low-risk hot-path cleanups to JIT-level hoisting—while preserving **100% host memory safety**.
 
 ---
 

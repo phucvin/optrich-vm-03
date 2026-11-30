@@ -1,5 +1,8 @@
 # Supporting Go (TinyGo) on SegMem VM 01
 
+> [!NOTE]
+> **ISA Update (`ptr` / `ptr.*`):** `segmem-vm-01` has unified `(handle, i32)` and `mem.*` into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.to_i64` / `ptr.from_i64`). Where the design notes below say `mem.alloc` / `mem.free` / `(handle, i32)`, read `ptr.alloc` / `ptr.free` / `ptr`.
+
 **TinyGo** is the most practical path for compiling Go to `segmem-vm-01`: it compiles Go directly to **LLVM IR** (which can feed into `llvm2wat`) and replaces the heavy standard Go runtime with a modular, embedded/Wasm-friendly runtime that supports pluggable garbage collectors (`-gc=none`, `-gc=leaking`, `-gc=custom`, `-gc=conservative`, `-gc=precise`) and single-threaded execution (`-scheduler=none`).
 
 Unlike Embedded Swift—which manages heap memory with deterministic ARC and needs no stack scanning—Go is fundamentally a **tracing-GC language** (slices, maps, strings, interfaces, closures, and cyclic graphs are GC-managed). Running Go on `segmem-vm-01`'s flat `(handle, i32)` memory model therefore centers on three design choices: **64-bit LLVM IR emission**, **non-contiguous handle-based GC vs. slab GC**, and **root discovery** (portable shadow stack vs. `vm.visit_stack_handles`).

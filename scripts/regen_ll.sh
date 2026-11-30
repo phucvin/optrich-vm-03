@@ -5,9 +5,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 WASM64_SYSROOT="${SEGMEM_WASM64_SYSROOT:-$HOME/.local/share/segmem-wasm64-sysroot}"
-if [[ ! -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" && -d "$HOME/.local/share/optrich-wasm64-sysroot/lib/rustlib/wasm64-unknown-unknown/lib" ]]; then
-    WASM64_SYSROOT="$HOME/.local/share/optrich-wasm64-sysroot"
-fi
 if [[ -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" ]] && rustup toolchain list | grep -q '^nightly'; then
     RUSTC=(rustc +nightly)
     RUST_FLAGS=(

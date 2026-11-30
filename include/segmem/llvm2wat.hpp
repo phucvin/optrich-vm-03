@@ -22,7 +22,7 @@ struct Llvm2WatOptions {
     bool shortenSymbols = true;
     uint32_t maxSymbolLen = 8;
     uint32_t symbolHashLen = 3;
-    // Run Binaryen (wasm-opt) optimization bridge via scripts/opt_wat_binaryen.py.
+    // Run native C++ Binaryen (wasm-opt) optimization bridge (src/binaryen_opt.cpp).
     bool optimizeWithBinaryen = true;
     std::string binaryenOptLevel = "-O3";
 };

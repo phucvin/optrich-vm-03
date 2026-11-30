@@ -13,7 +13,7 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Rust `liballoc` slow-path helpers:** Provide builtin/stub lowering or `rlib` linking for pre-monomorphized `alloc::raw_vec::RawVecInner::grow_one` / `finish_grow` so arbitrary `Vec::push` growth in standalone `--crate-type=lib` Rust crates links without pre-sizing.
 
 ### 2. Additional Language Frontends
-* **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `mem.alloc`/`mem.free`, plus Zig ↔ Rust/C zero-copy slice interop.
+* **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `ptr.alloc`/`ptr.free`, plus Zig ↔ Rust/C zero-copy slice interop.
 * **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of 64-bit TinyGo LLVM IR lowering.
 
 ### 3. Hardening & Fuzzing
@@ -21,10 +21,10 @@ This document tracks deferred work and future enhancements beyond the completed 
 * **Negative & fuzz tests:** Add malformed `.ll`, `.wat`, and `.wasm` binary corpus tests (truncated LEB128, invalid section sizes, bad `0xF0` sub-opcodes, type mismatches) to verify `CompileError` is always thrown cleanly without host UB.
 
 ### 4. Performance / Post-Phase 4
-* **Remaining `mem.read_*` / `mem.write_*` interpreter optimizations** (see [`docs/memory-access-performance.md`](memory-access-performance.md); check collapsing, `blocks_` register caching, `mem.read_ptr`/`mem.write_ptr`, typed-mem bytecode unification, and immediate write/load-to-local superinstructions are implemented):
-  * Add GEP offset-folded loads/stores (`LocalGet(h) + LocalGet(base) + I32Const(imm) + I32Add + MemRead*`).
-  * Evaluate a dedicated `mem.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU handle cache in the VM loop.
-* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/segmem/jit.hpp`, `src/jit.cpp`, `segmem --jit`) with inline `mem.*` and `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant handle/bounds hoisting.
+* **Remaining `ptr.read_*` / `ptr.write_*` interpreter optimizations** (see [`docs/memory-access-performance.md`](memory-access-performance.md); check collapsing, `blocks_` register caching, `ptr.read_ptr`/`ptr.write_ptr`, typed-mem bytecode unification, and immediate write/load-to-local superinstructions are implemented):
+  * Add GEP offset-folded loads/stores (`LocalGet(p) + I32Const(imm) + PtrAdd + PtrRead*`).
+  * Evaluate a dedicated `ptr.frame_alloc` stack-frame fast path (`FrameRead*Imm` / `FrameWrite*Imm`) and benchmark a 1-entry MRU segment cache in the VM loop.
+* **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/segmem/jit.hpp`, `src/jit.cpp`, `segmem --jit`) with inline `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant segment/bounds hoisting.
 
 ---
 

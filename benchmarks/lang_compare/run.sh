@@ -15,9 +15,6 @@ clang --target=wasm64-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize \
 
 # 2. Rust -> .ll -> .wasm
 WASM64_SYSROOT="${SEGMEM_WASM64_SYSROOT:-$HOME/.local/share/segmem-wasm64-sysroot}"
-if [[ ! -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" && -d "$HOME/.local/share/optrich-wasm64-sysroot/lib/rustlib/wasm64-unknown-unknown/lib" ]]; then
-    WASM64_SYSROOT="$HOME/.local/share/optrich-wasm64-sysroot"
-fi
 if [[ -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" ]] && rustup toolchain list | grep -q '^nightly'; then
     rustc +nightly --target wasm64-unknown-unknown --sysroot "$WASM64_SYSROOT" \
         --edition=2021 -C opt-level=2 -C panic=abort -C overflow-checks=off \

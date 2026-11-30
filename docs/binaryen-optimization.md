@@ -1,6 +1,6 @@
 # Binaryen (`wasm-opt`) Optimization Bridge
 
-`segmem-vm-01` runs a native C++ **Lower → `wasm-opt` → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp), with a standalone Python CLI equivalent at [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets SegMem WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen, requiring Python at runtime, or re-implementing CFG liveness and register-like slot allocation.
+`segmem-vm-01` runs a native C++ **Lower → `wasm-opt` → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It lets SegMem WAT and `.wasm` modules reuse stock Binaryen passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without forking Binaryen, requiring Python at runtime, or re-implementing CFG liveness and register-like slot allocation.
 
 ---
 
@@ -15,18 +15,19 @@
 
 ## How the Bridge Works
 
-Stock `wasm-opt` does not understand SegMem's `handle` type or `mem.*` instructions directly. [`scripts/opt_wat_binaryen.py`](../scripts/opt_wat_binaryen.py) bridges the gap in three mechanical stages:
+Stock `wasm-opt` does not understand SegMem's `ptr` type (`0x6E`) or `ptr.*` instructions directly. [`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp) bridges the gap in three mechanical stages:
 
 ### 1. Lower (SegMem WAT → Standard Wasm + GC / Multivalue WAT)
 | SegMem construct | Standard Wasm lowering | Why |
 |---|---|---|
-| `handle` | `eqref` | Distinct from `i32`/`i64`/`funcref` (so `--coalesce-locals` never mixes handles with integers) and supports `ref.eq`. |
-| `(handle.null)` | `(ref.null eq)` | Standard Wasm GC null reference. |
-| `(mem.is_null h)` | `(ref.is_null h)` | Binaryen knows `ref.is_null` is pure. |
-| `(mem.eq a b)` | `(ref.eq a b)` | Binaryen knows `ref.eq` is pure and folds `(ref.eq h (ref.null eq))` → `(ref.is_null h)`. |
-| `(mem.data $g)` | `(global.get $__data_g)` | Lowered to an immutable imported global (`"__segmem_data"`) so Binaryen treats data-segment handle lookups as pure. |
-| `mem.*`, `handle.to_i32`/`from_i32`, `funcref.*`, `call_ref` | `(call $__op_...)` | Typed shim imports in `"__segmem"` / `"__segmem_call_ref"` (including multi-value `(result eqref i32)` for `mem.read_ptr`). Because they are opaque imports, Binaryen conservatively preserves memory ordering and side effects. |
-| `(select a b c)` on `handle`/`funcref` | `(select (result eqref\|funcref) a b c)` | Required by Wasm reference-types validation. |
+| `ptr` | `eqref` | Distinct from `i32`/`i64`/`funcref` (so `--coalesce-locals` never mixes pointers with integers) and supports `ref.eq`. |
+| `(ptr.null)` | `(ref.null eq)` | Standard Wasm GC null reference. |
+| `(ptr.is_null p)` | `(ref.is_null p)` | Binaryen knows `ref.is_null` is pure. |
+| `(ptr.eq a b)` | `(ref.eq a b)` | Binaryen knows `ref.eq` is pure and folds `(ref.eq p (ref.null eq))` → `(ref.is_null p)`. |
+| `(ptr.ne a b)` | `(i32.eqz (ref.eq a b))` | Pure comparison foldable by Binaryen. |
+| `(ptr.data $g)` | `(global.get $__pdata_g)` | Lowered to an immutable imported global (`"__segmem_pdata"`) so Binaryen treats data-segment pointer lookups as pure. |
+| `ptr.*`, `funcref.*`, `call_ref` | `(call $__op_...)` | Typed shim imports in `"__segmem"` / `"__segmem_call_ref"`. Because they are opaque imports, Binaryen conservatively preserves memory ordering and side effects. |
+| `(select a b c)` on `ptr`/`funcref` | `(select (result eqref\|funcref) a b c)` | Required by Wasm reference-types validation. |
 | `(ref.func $f)` | `(elem declare func ...)` | Required by Wasm reference-types validation. |
 | `(data $g "...")` | Stored out-of-band | Re-attached verbatim on lift. |
 
@@ -40,7 +41,7 @@ wasm-opt --enable-gc --enable-multivalue --enable-reference-types \
 ```
 
 ### 3. Lift (Optimized Wasm WAT → SegMem WAT)
-- Reverses the 1-to-1 mappings (`eqref` → `handle`, `ref.null eq` → `handle.null`, `ref.is_null` → `mem.is_null`, `ref.eq` → `mem.eq`, shim `call`s → `mem.*`/`call_ref`, data `global.get` → `mem.data`).
+- Reverses the 1-to-1 mappings (`eqref` → `ptr`, `ref.null eq` → `ptr.null`, `ref.is_null` → `ptr.is_null`, `ref.eq` → `ptr.eq`, shim `call`s → `ptr.*`/`call_ref`, data `global.get` → `ptr.data`).
 - Strips `(result ...)` from `select`, removes `(elem declare ...)`, strips `"__segmem*"` shim imports, and re-attaches original `(type ...)` and `(data ...)` declarations.
 - **Desugars Binaryen `tuple` pseudo-ops:** `wasm-opt -S` represents multi-value locals/expressions internally as `(local $t (tuple ...))`, `tuple.make`, and `tuple.extract`. The lifter expands tuple locals into scalar slots (`$t__t0`, `$t__t1`, ...) and desugars `tuple.extract` via zero-cost `(block (result T) ...)`.
 
@@ -65,19 +66,6 @@ Install Binaryen so `wasm-opt` is on `PATH` (e.g., `sudo apt-get install binarye
 # Combine with whole-graph minification or stateless symbol shortening
 ./build/llvm2wat --minify-dir examples/llvm_multilang/04_log_analytics_stress -o /tmp/min_opt
 ./build/llvm2wat --shorten-dir examples/llvm_rust/16_reactive_signals -o /tmp/short_opt
-```
-
-### Standalone Script (on existing `.wat` files)
-```bash
-# Single file
-scripts/opt_wat_binaryen.py input.wat output.wat [--opt-level -O3]
-
-# In-place across multiple files
-scripts/opt_wat_binaryen.py --in-place a.wat b.wat
-
-# Custom pass list
-scripts/opt_wat_binaryen.py input.wat output.wat \
-  --passes --coalesce-locals --simplify-locals --reorder-locals --optimize-instructions --vacuum
 ```
 
 ---
@@ -117,7 +105,7 @@ Verified across all **58 `.wat` files** in `examples/` (all 58 lower, optimize w
 
 ## Limitations & Remaining Headroom
 
-Because `mem.*` and `handle.to_i32` are modeled as opaque imports, Binaryen conservatively avoids reordering or eliminating across them:
-- **No load CSE / dead-load elimination** across `mem.read_*` (safe by default, since `mem.read_*` can trap on OOB).
-- **No SegMem-specific same-handle `ptrtoint` folding** (e.g., collapsing 64-bit `(handle << 32) | off` pointer comparisons to `i32.lt_u` when both handles are known equal—best handled directly in `llvm2wat.cpp`).
-- **Optional future native fixes in `llvm2wat.cpp`:** Avoiding redundant `$__t` temps in `umin`/`umax` and single-pointer `mem.read_ptr`/`mem.write_ptr` would also improve unoptimized WAT output when `--binaryen` is not used.
+Because `ptr.*` ops are modeled as opaque imports, Binaryen conservatively avoids reordering or eliminating across them:
+- **No load CSE / dead-load elimination** across `ptr.read_*` (safe by default, since `ptr.read_*` can trap on OOB).
+- **No SegMem-specific same-segment `ptrtoint` folding** (e.g., collapsing 64-bit `(segment_id << 32) | off` pointer comparisons to `i32.lt_u` when both segments are known equal—best handled directly in `llvm2wat.cpp`).
+- **Optional future native fixes in `llvm2wat.cpp`:** Avoiding redundant `$__t` temps in `umin`/`umax` would also improve unoptimized WAT output when `--no-binaryen` is used.

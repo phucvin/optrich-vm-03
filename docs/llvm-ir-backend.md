@@ -1,6 +1,9 @@
 # LLVM IR → SegMem WAT Backend (Phase 4 Design & Plan)
 
-This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`(handle, i32)` SegMem VM 01 WAT**.
+> [!NOTE]
+> **ISA Update (`ptr` / `ptr.*`):** Phase 4 was originally designed and implemented using `(handle, i32)` pairs and `mem.*` opcodes (documented in the milestone history below). `segmem-vm-01` has since unified pointers into a single 64-bit `ptr` (`0x6E`) value type packing `(segment_id << 32) | offset` and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.add`, `ptr.read_*`, `ptr.write_*`, `ptr.copy`, `ptr.fill`, `ptr.cmp`, `ptr.to_i64`, `ptr.from_i64`). See [`docs/architecture.md`](architecture.md) and [`docs/pointer-consideration.md`](pointer-consideration.md) for the current ISA.
+
+This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`ptr` SegMem VM 01 WAT / Wasm**.
 
 * **Roadmap context:** [`docs/roadmap.md`](roadmap.md) (Phase 4)
 * **Multi-language strategy:** [`docs/multi-language-compilation.md`](multi-language-compilation.md) (Option 1 — active plan)
