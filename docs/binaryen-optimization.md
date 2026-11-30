@@ -138,3 +138,5 @@ Because memory and allocation `ptr.*` ops (`ptr.read_*`, `ptr.write_*`, `ptr.all
 - **No load CSE / dead-load elimination** across `ptr.read_*` (safe by default, since `ptr.read_*` can trap on OOB).
 - **No SegMem-specific same-segment `ptrtoint` folding** (e.g., collapsing 64-bit `(segment_id << 32) | off` pointer comparisons to `i32.lt_u` when both segments are known equal—best handled directly in `llvm2wat.cpp`).
 - **Optional future native fixes in `llvm2wat.cpp`:** Avoiding redundant `$__t` temps in `umin`/`umax` would also improve unoptimized WAT output when `--no-binaryen` is used.
+
+For a full audit of remaining Binaryen optimization opportunities across all 33 `.wat` files in `examples/llvm_rust/` (including `ptr.add` offset folding, inlining `hasCalls` exemption, `licm`, `ptr.is_null` flow, and `ptr.frame_alloc` SROA), see [`binaryen-optimization-opportunities.md`](binaryen-optimization-opportunities.md).
