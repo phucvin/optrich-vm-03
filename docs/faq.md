@@ -93,7 +93,7 @@ Yes—optimization happens at three stages:
 Two categories of blocks are already allocated in the shared `MemoryStore` by the time `trace_mem("before")` executes inside `main()`:
 
 1. **Static `(data ...)` segments allocated at module instantiation:**
-   In `src/runtime.cpp` (`Runtime::instantiate`), every `(data ...)` segment across all instantiated modules (string literals like `"before"` / `"after"`, vtables, static constants) is allocated via `mem_.alloc(...)` in `MemoryStore` before `main()` is invoked, and remains live for the lifetime of the runtime.
+   Because `segmem-vm-01` has no single linear memory, a module's static data (string literals like `"before"` / `"after"`, vtables, lookup tables, and C/Rust `static` variables) is stored as top-level `(data ...)` segments. During instantiation (`Runtime::instantiate` in `src/runtime.cpp`, or `ModuleInstance` in `src/vm.cpp`), the VM allocates a block in `MemoryStore` for each segment via `mem_.alloc(...)`, copies its initial bytes via `mem_.writeBytes(...)`, and records the resulting `HandleId` in the instance's `dataHandles_` table (which `ptr.data` resolves at runtime). These blocks remain live for the lifetime of the `Runtime` / `MemoryStore`.
 
 2. **`main()`'s own stack frame (`ptr.frame_alloc`):**
    Whenever `main()` contains `alloca`s, `llvm2wat` emits a single `ptr.frame_alloc` in the function prologue—*before* the first user statement (`trace_mem("before")`)—and releases it via `ptr.frame_free` right before `main()` returns (after `trace_mem("after")`).
@@ -105,6 +105,14 @@ Two categories of blocks are already allocated in the shared `MemoryStore` by th
 * **Baseline at `before:`:** `live_blocks=6 live_bytes=57`
 
 Returning to the exact same `live_blocks=6 live_bytes=57` at `after:` (with `total_allocs=13 total_frees=7`) proves that every heap allocation performed inside `main()` was freed with zero leaks.
+
+#### Per-instance independence & why `(data ...)` segments are copied instead of aliased
+
+* **Repeated per instance:** Static `(data ...)` allocation runs on every instantiation, not once per module definition. Each `ModuleInstance` or `LinkedInstance` gets its own `dataHandles_` and independent byte copies in `MemoryStore`, so mutating a `static` in one instance never affects another instance of the same module.
+* **Why copied instead of aliased today:** `MemoryStore` already supports zero-copy host-backed read-only handles (`MemoryStore::attachExternalReadOnly`), which could alias pure read-only constants (such as string literals or numeric tables) directly against `CompiledModule::dataSegments` without `malloc`/`memcpy`. However, `(data ...)` segments cannot all be blindly aliased today for two reasons:
+  1. **Mutable statics:** `llvm2wat` currently lowers both LLVM `constant` and mutable `global` definitions to plain `(data ...)` segments without a read-only flag in WAT/Wasm; mutable statics must remain per-instance writable copies.
+  2. **Static relocations (`$__segmem_init`):** Even for LLVM `constant` globals (e.g., Rust vtables or static structs containing pointers/`FuncRef`s), `llvm2wat` emits a `(start $__segmem_init)` function that patches instance-specific handles/funcRefs into those segments at startup, so relocated segments cannot alias raw module bytes.
+  Aliasing pure non-relocated constants would require adding an explicit read-only flag to `(data ...)` (in WAT, `.wasm`, and `CompiledData`), emitting it in `llvm2wat` when `isConstant` is true with no `GlobalReloc` targeting that global, and calling `attachExternalReadOnly` at instantiation time. *(Note: `attachExternalReadOnly` still counts toward `live_blocks` / `live_bytes`, so it eliminates allocation/copying overhead while keeping handle accounting identical.)*
 
 ---
 
