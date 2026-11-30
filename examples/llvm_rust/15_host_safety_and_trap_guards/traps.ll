@@ -1,5 +1,5 @@
-; ModuleID = 'traps.a31d8bb653012e42-cgu.0'
-source_filename = "traps.a31d8bb653012e42-cgu.0"
+; ModuleID = 'traps.b9028942e296a1b9-cgu.0'
+source_filename = "traps.b9028942e296a1b9-cgu.0"
 target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
 target triple = "wasm64-unknown-unknown"
 
@@ -47,5 +47,5 @@ attributes #2 = { nounwind }
 
 !llvm.ident = !{!0}
 
-!0 = !{!"rustc version 1.102.0-nightly (c82ce1563 2026-11-27)"}
+!0 = !{!"rustc version 1.102.0-nightly (6181cc4f0 2026-11-28)"}
 !1 = !{}

@@ -1,10 +1,10 @@
-; ModuleID = '05_static_globals_and_slices.b999d9861903b344-cgu.0'
-source_filename = "05_static_globals_and_slices.b999d9861903b344-cgu.0"
+; ModuleID = '05_static_globals_and_slices.31a1454a378b3fda-cgu.0'
+source_filename = "05_static_globals_and_slices.31a1454a378b3fda-cgu.0"
 target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
 target triple = "wasm64-unknown-unknown"
 
-@_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7COUNTER.0 = internal unnamed_addr global i32 100, align 4
-@_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7WEIGHTS = internal constant [16 x i8] c"\03\00\00\00\05\00\00\00\07\00\00\00\0B\00\00\00", align 4
+@_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0 = internal unnamed_addr global i32 100, align 4
+@_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7WEIGHTS = internal constant [16 x i8] c"\03\00\00\00\05\00\00\00\07\00\00\00\0B\00\00\00", align 4
 @alloc_216b5aca98fdf70e80bac0db88a04971 = private unnamed_addr constant [5 x i8] c"gamma", align 1
 @alloc_21bd3b2e578712160ffcb314c9e6b7f0 = private unnamed_addr constant [7 x i8] c"sub_sum", align 1
 @alloc_91ccf070497d813b601d208d60979e10 = private unnamed_addr constant [5 x i8] c"name2", align 1
@@ -12,7 +12,7 @@ target triple = "wasm64-unknown-unknown"
 
 ; 05_static_globals_and_slices::slice_sum
 ; Function Attrs: nofree noinline norecurse nosync nounwind memory(argmem: read)
-define dso_local noundef i32 @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address) %s.0, i64 noundef range(i64 0, 2305843009213693952) %s.1) unnamed_addr #0 {
+define dso_local noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address) %s.0, i64 noundef range(i64 0, 2305843009213693952) %s.1) unnamed_addr #0 {
 start:
   %_172 = icmp eq i64 %s.1, 0
   br i1 %_172, label %bb2, label %bb3.preheader
@@ -92,26 +92,26 @@ bb2:                                              ; preds = %bb2.loopexit.unr-lc
 define dso_local noundef i32 @main() unnamed_addr #1 {
 start:
 ; call 05_static_globals_and_slices::slice_sum
-  %sum = tail call noundef i32 @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7WEIGHTS, i64 4), i64 noundef 3) #5
-  %0 = load i32, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7COUNTER.0, align 4, !noundef !1
+  %sum = tail call noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7WEIGHTS, i64 4), i64 noundef 3) #5
+  %0 = load i32, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4, !noundef !1
   %1 = add i32 %0, %sum
-  store i32 %1, ptr @_RNvCsfVWSp4iJ334_28_05_static_globals_and_slices7COUNTER.0, align 4
+  store i32 %1, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4
 ; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i32 noundef 7, i32 noundef %sum) #5
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_21bd3b2e578712160ffcb314c9e6b7f0, i32 noundef 7, i32 noundef %sum) #5
 ; call optrich_host::ffi::trace_str
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i32 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i32 noundef 5) #5
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef nonnull @alloc_91ccf070497d813b601d208d60979e10, i32 noundef 5, ptr noundef nonnull @alloc_216b5aca98fdf70e80bac0db88a04971, i32 noundef 5) #5
 ; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i32 noundef 7, i32 noundef %1) #5
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_8827da0b8547ff603d55b67d07b8c6c4, i32 noundef 7, i32 noundef %1) #5
   ret i32 %1
 }
 
 ; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #2
+declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #2
 
 ; optrich_host::ffi::trace_str
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_str(ptr noundef, i32 noundef, ptr noundef, i32 noundef) unnamed_addr #3
 
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
 declare void @llvm.assume(i1 noundef) #4
@@ -125,7 +125,7 @@ attributes #5 = { nounwind }
 
 !llvm.ident = !{!0}
 
-!0 = !{!"rustc version 1.102.0-nightly (c82ce1563 2026-11-27)"}
+!0 = !{!"rustc version 1.102.0-nightly (6181cc4f0 2026-11-28)"}
 !1 = !{}
 !2 = distinct !{!2, !3}
 !3 = !{!"llvm.loop.unroll.disable"}

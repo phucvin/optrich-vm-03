@@ -1,5 +1,5 @@
-; ModuleID = 'main.79582e33e4ee49e4-cgu.0'
-source_filename = "main.79582e33e4ee49e4-cgu.0"
+; ModuleID = 'main.a32188c90ec26556-cgu.0'
+source_filename = "main.a32188c90ec26556-cgu.0"
 target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
 target triple = "wasm64-unknown-unknown"
 
@@ -9,7 +9,7 @@ target triple = "wasm64-unknown-unknown"
 
 ; main::apply_all
 ; Function Attrs: noinline nounwind
-define internal fastcc void @_RNvCsapUEd6f1toS_4main9apply_all(ptr noalias nofree noundef nonnull readonly align 8 captures(none) dead_on_return dereferenceable(32) %plugins, ptr noalias nofree noundef nonnull align 4 captures(none) %buf.0) unnamed_addr #0 {
+define internal fastcc void @_RNvCse0lensxwTFW_4main9apply_all(ptr noalias nofree noundef nonnull readonly align 8 captures(none) dead_on_return dereferenceable(32) %plugins, ptr noalias nofree noundef nonnull align 4 captures(none) %buf.0) unnamed_addr #0 {
 start:
   %_9.0 = load ptr, ptr %plugins, align 8, !nonnull !1, !noundef !1
   %0 = getelementptr inbounds nuw i8, ptr %plugins, i64 8
@@ -50,11 +50,11 @@ start:
   %_5 = alloca [32 x i8], align 8
   %buf = alloca [16 x i8], align 4
 ; call plugin_add::get_add_plugin
-  %0 = tail call { ptr, ptr } @_RNvCsjvHm6vzMJDC_10plugin_add14get_add_plugin() #4
+  %0 = tail call { ptr, ptr } @_RNvCslnsER4Pefn2_10plugin_add14get_add_plugin() #4
   %p0.0 = extractvalue { ptr, ptr } %0, 0
   %p0.1 = extractvalue { ptr, ptr } %0, 1
 ; call plugin_mul::get_mul_plugin
-  %1 = tail call { ptr, ptr } @_RNvCs3LavdIzDu85_10plugin_mul14get_mul_plugin() #4
+  %1 = tail call { ptr, ptr } @_RNvCsi2QSoLdXyMZ_10plugin_mul14get_mul_plugin() #4
   %p1.0 = extractvalue { ptr, ptr } %1, 0
   %p1.1 = extractvalue { ptr, ptr } %1, 1
   call void @llvm.lifetime.start.p0(ptr nonnull %buf)
@@ -74,7 +74,7 @@ start:
   %7 = getelementptr inbounds nuw i8, ptr %_5, i64 24
   store ptr %p1.1, ptr %7, align 8
 ; call main::apply_all
-  call fastcc void @_RNvCsapUEd6f1toS_4main9apply_all(ptr noalias nofree noundef readonly align 8 captures(none) dereferenceable(32) %_5, ptr noalias nofree noundef nonnull align 4 %buf) #4
+  call fastcc void @_RNvCse0lensxwTFW_4main9apply_all(ptr noalias nofree noundef readonly align 8 captures(none) dereferenceable(32) %_5, ptr noalias nofree noundef nonnull align 4 %buf) #4
   call void @llvm.lifetime.end.p0(ptr nonnull %_5)
   %_10 = load i32, ptr %buf, align 4, !noundef !1
   %_11 = load i32, ptr %2, align 4, !noundef !1
@@ -84,11 +84,11 @@ start:
   %_13 = load i32, ptr %4, align 4, !noundef !1
   %sum = add i32 %_8, %_13
 ; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i32 noundef 2, i32 noundef %_10) #4
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_5b585ba8fad554f2889365f7c20cfce6, i32 noundef 2, i32 noundef %_10) #4
 ; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i32 noundef 2, i32 noundef %_13) #4
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_7a58b78d265f3a5eeaa888eb840a31f0, i32 noundef 2, i32 noundef %_13) #4
 ; call optrich_host::ffi::trace_i32
-  tail call void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i32 noundef 3, i32 noundef %sum) #4
+  tail call void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef nonnull @alloc_dd3ee3922e9285d39b00560adbf9c1bf, i32 noundef 3, i32 noundef %sum) #4
   call void @llvm.lifetime.end.p0(ptr nonnull %buf)
   ret i32 %sum
 }
@@ -101,15 +101,15 @@ declare void @llvm.lifetime.end.p0(ptr captures(none)) #2
 
 ; plugin_add::get_add_plugin
 ; Function Attrs: noinline nounwind
-declare dso_local { ptr, ptr } @_RNvCsjvHm6vzMJDC_10plugin_add14get_add_plugin() unnamed_addr #0
+declare dso_local { ptr, ptr } @_RNvCslnsER4Pefn2_10plugin_add14get_add_plugin() unnamed_addr #0
 
 ; plugin_mul::get_mul_plugin
 ; Function Attrs: noinline nounwind
-declare dso_local { ptr, ptr } @_RNvCs3LavdIzDu85_10plugin_mul14get_mul_plugin() unnamed_addr #0
+declare dso_local { ptr, ptr } @_RNvCsi2QSoLdXyMZ_10plugin_mul14get_mul_plugin() unnamed_addr #0
 
 ; optrich_host::ffi::trace_i32
 ; Function Attrs: nounwind
-declare dso_local void @_RNvNtCsc89O49cxddB_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #3
+declare dso_local void @_RNvNtCsgKdao3jMUNy_12optrich_host3ffi9trace_i32(ptr noundef, i32 noundef, i32 noundef) unnamed_addr #3
 
 attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
 attributes #1 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
@@ -119,6 +119,6 @@ attributes #4 = { nounwind }
 
 !llvm.ident = !{!0}
 
-!0 = !{!"rustc version 1.102.0-nightly (c82ce1563 2026-11-27)"}
+!0 = !{!"rustc version 1.102.0-nightly (6181cc4f0 2026-11-28)"}
 !1 = !{}
 !2 = !{i64 8}
