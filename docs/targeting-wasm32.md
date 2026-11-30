@@ -59,13 +59,23 @@ Compile with standard `rustc --target wasm32-unknown-unknown` (or `clang` / `zig
 
 ---
 
-### Why "Compile as `wasm32` IR, Keep 64-Bit `ptr` in VM" Is Not Viable
+### Why "Compile as `wasm32` IR, Convert Pointers to `i64` in Wasm" Is Not Viable
 
-Compiling with `wasm32-unknown-unknown --emit=llvm-ir` while keeping 64-bit `ptr` inside `llvm2wat` fails for three structural reasons:
+You can represent SSA pointers as 64-bit `i64` / `ptr` values in Wasm locals, params, and returns, **but it breaks as soon as a pointer is stored in memory or cast to `usize`**. Compiling with `wasm32-unknown-unknown --emit=llvm-ir` while keeping 64-bit `ptr` inside `llvm2wat` fails for four structural reasons:
 
-1. **Baked-in layouts:** `rustc` and `clang` lower `sizeof(T)`, `alignof(T)`, struct field byte offsets (opaque-pointer `gep i8`), `Vec` element strides, and `memcpy` byte counts *before* `llvm2wat` sees the IR. Inflating 4-byte pointers to 8 bytes in `llvm2wat` corrupts struct layouts and `memcpy` sizes.
-2. **Side-table indirection (storing 32-bit table IDs in memory):** Breaks untyped `memcpy` of structs containing pointers (impossible to trace in flat untyped byte segments) and causes unbounded side-table growth on pointer writes and GEPs.
-3. **Hybrid `32-bit usize` + `64-bit ptr`:** Rust's `core`/`alloc` assumes `size_of::<usize>() == size_of::<*const u8>()`, so `rustc` cannot target that combination today (and any custom target JSON still requires nightly `-Z build-std`).
+1. **Baked-in struct layouts & allocation sizes:** `rustc` and `clang` lower `sizeof(T)`, `alignof(T)`, struct field byte offsets (opaque-pointer `gep i8`), `Vec` element strides, and `memcpy` byte counts *before* `llvm2wat` sees the IR.
+   * For example, for `struct Node { next: *mut Node, val: i32 }`, `rustc` computes `size_of::<Node>() == 8`, places `next` at `+0` and `val` at `+4`, and emits `malloc(8)` + `gep i8, ptr %node, 4`. Writing an 8-byte `i64` pointer at `+0` overwrites `val` at bytes `4..7`. Similarly, for `Vec<T>` (12 bytes: `ptr` at `+0`, `cap` at `+4`, `len` at `+8`), writing an 8-byte pointer at `+0` clobbers `cap`.
+   * Inflating struct layouts in `llvm2wat` is not reliable because LLVM opaque pointers + `-O2` fold field accesses into raw byte offsets (`gep i8, ..., 4`) and constant-fold `sizeof` / `memcpy` lengths into plain `i32` constants.
+2. **`ptrtoint` / `usize` casts truncate the upper 32 bits:** `p as usize` (used throughout `core`/`alloc` for alignment checks, `NonNull`, `Rc`, `HashMap`, `BTreeMap`) emits `ptrtoint ptr %p to i32`, dropping the upper 32-bit `segment_id`.
+3. **LLVM `-O2` lowers pointer moves to `i32` loads/stores:** Passes like SROA, GVN, and `memcpy`-opt frequently lower copying a 4-byte pointer field into `load i32` + `store i32`. Those accesses no longer appear as pointer operations to `llvm2wat`.
+4. **Hybrid `32-bit usize` + `64-bit ptr`:** Rust's `core`/`alloc` assumes `size_of::<usize>() == size_of::<*const u8>()`, so `rustc` cannot target that combination today (and any custom target JSON still requires nightly `-Z build-std`).
+
+#### Theoretical Workarounds (and Why They Fall Short)
+
+* **Shadow memory per block (CHERI-style side array):** Store the low 32-bit `offset` in `blk.data` (keeping 4-byte struct layouts intact) and store the upper 32-bit `segment_id` in a parallel `blk.shadow` array per block, copied on `ptr.copy`.
+  * *Catches:* 2× memory overhead (when materialized), breaks on `#[repr(packed)]` unaligned pointers, slows down stores/copies, and **still breaks** on `ptrtoint ptr to i32` or LLVM lowering pointer moves to `load i32` / `store i32`.
+* **32-bit side-table index in memory:** On `ptr.write_ptr`, insert the 64-bit `ptr` into a runtime table and write its 32-bit index into memory; on `ptr.read_ptr`, look it up.
+  * *Catches:* Unbounded table growth (without GC, the VM never knows when a 32-bit index in memory is dead), slow pointer stores, and still breaks when LLVM lowers pointer moves to `i32` load/store.
 
 ---
 
