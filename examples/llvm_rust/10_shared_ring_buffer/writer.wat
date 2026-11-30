@@ -4,7 +4,6 @@
   (func $fn_writ_xVT (param $0 ptr) (param $1 ptr) (param $2 i64) (result i64)
     (local $3 i64)
     (local $4 ptr)
-    (local.set $4 (ptr.add (local.get $1) (i32.wrap_i64 (local.get $2))))
     (block $__blk_3
       (if (i64.eqz (local.get $2))
         (then
@@ -15,6 +14,7 @@
           (drop (i64.const 0))
         )
       )
+      (local.set $4 (ptr.add (local.get $1) (i32.wrap_i64 (local.get $2))))
       (loop $__loop_1
         (if (i32.eqz (call $fn_push_Kn1 (local.get $0) (ptr.read_u8 (local.get $1) (i32.const 0))))
           (then

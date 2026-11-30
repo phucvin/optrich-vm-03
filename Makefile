@@ -8,7 +8,21 @@ CORE_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(CORE_SRCS))
 LLVM_SRCS := src/llvm_parser.cpp src/llvm2wat.cpp src/binaryen_opt.cpp
 LLVM_OBJS := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(LLVM_SRCS))
 
-.PHONY: all llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat bench-lang test-asan clean
+BINARYEN_DIR := third_party/binaryen
+BINARYEN_LIB := $(BINARYEN_DIR)/build/lib/libbinaryen.a
+ifneq ($(wildcard $(BINARYEN_LIB)),)
+  USE_LIBBINARYEN ?= 1
+else
+  USE_LIBBINARYEN ?= 0
+endif
+
+ifeq ($(USE_LIBBINARYEN),1)
+  BINARYEN_CXXFLAGS := -DSEGMEM_USE_LIBBINARYEN -fno-rtti -I$(BINARYEN_DIR)/src -I$(BINARYEN_DIR)/build
+  BINARYEN_LDFLAGS  := $(BINARYEN_LIB) -pthread
+  BINARYEN_DEP      := $(BINARYEN_LIB)
+endif
+
+.PHONY: all binaryen llvm2wat wasm test test-phase1 test-phase2 test-phase3 test-jit test-llvm2wat regen-ll regen-wat examples bench bench-llvm2wat bench-lang test-asan clean
 
 all: $(BUILD_DIR)/segmem $(BUILD_DIR)/llvm2wat wasm
 
@@ -22,17 +36,31 @@ $(BUILD_DIR):
 
 HEADERS := $(wildcard include/segmem/*.hpp)
 
+binaryen:
+	@if [ ! -d "$(BINARYEN_DIR)" ]; then \
+		mkdir -p $$(dirname "$(BINARYEN_DIR)"); \
+		git clone --depth 1 --branch version_120 https://github.com/WebAssembly/binaryen.git "$(BINARYEN_DIR)"; \
+	fi
+	@if git -C "$(BINARYEN_DIR)" apply --check ../../scripts/binaryen-pure-shims.patch 2>/dev/null; then \
+		git -C "$(BINARYEN_DIR)" apply ../../scripts/binaryen-pure-shims.patch; \
+	fi
+	cmake -S $(BINARYEN_DIR) -B $(BINARYEN_DIR)/build -G Ninja -DBUILD_STATIC_LIB=ON -DBUILD_TESTS=OFF -DBUILD_TOOLS=OFF -DENABLE_WERROR=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG"
+	ninja -C $(BINARYEN_DIR)/build -j3 binaryen
+
+$(BUILD_DIR)/binaryen_opt.o: src/binaryen_opt.cpp $(HEADERS) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(BINARYEN_CXXFLAGS) -c $< -o $@
+
 $(BUILD_DIR)/%.o: src/%.cpp $(HEADERS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/segmem: src/main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+$(BUILD_DIR)/segmem: src/main.cpp $(CORE_OBJS) $(LLVM_OBJS) $(BINARYEN_DEP) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(filter-out $(BINARYEN_DEP),$^) $(BINARYEN_LDFLAGS) -o $@
 
-$(BUILD_DIR)/llvm2wat: src/llvm2wat_main.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+$(BUILD_DIR)/llvm2wat: src/llvm2wat_main.cpp $(CORE_OBJS) $(LLVM_OBJS) $(BINARYEN_DEP) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(filter-out $(BINARYEN_DEP),$^) $(BINARYEN_LDFLAGS) -o $@
 
-$(BUILD_DIR)/test_llvm2wat: tests/test_llvm2wat.cpp $(CORE_OBJS) $(LLVM_OBJS) | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) -pthread $^ -o $@
+$(BUILD_DIR)/test_llvm2wat: tests/test_llvm2wat.cpp $(CORE_OBJS) $(LLVM_OBJS) $(BINARYEN_DEP) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -pthread $(filter-out $(BINARYEN_DEP),$^) $(BINARYEN_LDFLAGS) -o $@
 
 $(BUILD_DIR)/test_memory_store: tests/test_memory_store.cpp $(BUILD_DIR)/memory_store.o | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@

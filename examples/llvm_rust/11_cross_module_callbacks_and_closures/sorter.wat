@@ -10,7 +10,7 @@
     (local $9 i64)
     (local $10 ptr)
     (local $11 i32)
-    (local $12 i32)
+    (local $12 ptr)
     (local.set $5 (ptr.frame_alloc (i32.const 8)))
     (block $__blk_8
       (if (i64.gt_u (local.get $1) (i64.const 1))
@@ -27,9 +27,8 @@
               (if (i32.gt_s (call_ref (type $__sig_0) (local.get $2) (local.tee $3 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.tee $9 (i64.sub (local.get $4) (i64.const 1)))) (i32.const 3)))) (local.get $5) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (local.get $10))))) (i32.const 0))
                 (then
                   (local.set $11 (ptr.read_i32 (local.get $3) (i32.const 4)))
-                  (local.set $12 (ptr.read_i32 (local.get $3) (i32.const 0)))
-                  (ptr.write_i32 (local.tee $3 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.get $4)) (i32.const 3)))) (i32.const 0) (local.get $12))
-                  (ptr.write_i32 (local.get $3) (i32.const 4) (local.get $11))
+                  (ptr.write_i32 (local.tee $12 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.get $4)) (i32.const 3)))) (i32.const 0) (ptr.read_i32 (local.get $3) (i32.const 0)))
+                  (ptr.write_i32 (local.get $12) (i32.const 4) (local.get $11))
                   (local.set $4 (if (result i64) (i64.eqz (local.get $9))
                     (then
                       (i64.const 0)

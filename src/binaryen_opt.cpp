@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <string>
@@ -14,6 +15,18 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+#ifdef SEGMEM_USE_LIBBINARYEN
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wpedantic"
+#include "ir/effects.h"
+#include "parser/wat-parser.h"
+#include "pass.h"
+#include "support/colors.h"
+#include "wasm.h"
+#pragma GCC diagnostic pop
+#endif
 
 namespace segmem {
 
@@ -1121,6 +1134,79 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     SExpr loweredMod = lowerModule(sexprs[0], ctx);
     std::string loweredWat = formatSExpr(loweredMod);
 
+    std::string optSrc;
+#ifdef SEGMEM_USE_LIBBINARYEN
+    Colors::setEnabled(false);
+
+    wasm::Module wasmMod;
+    wasmMod.features.setGC(true);
+    wasmMod.features.setMultivalue(true);
+    wasmMod.features.setReferenceTypes(true);
+    wasmMod.features.setTruncSat(true);
+    wasmMod.features.setSignExt(true);
+
+    auto parsed = wasm::WATParser::parseModule(wasmMod, loweredWat);
+    if (auto* err = parsed.getErr()) {
+        throw CompileError("Binaryen WATParser failed: " + err->msg);
+    }
+
+    wasm::PassOptions passOptions;
+    if (optLevel == "-O0") {
+        passOptions.optimizeLevel = 0;
+        passOptions.shrinkLevel = 0;
+    } else if (optLevel == "-O1") {
+        passOptions.optimizeLevel = 1;
+        passOptions.shrinkLevel = 0;
+    } else if (optLevel == "-O2") {
+        passOptions.optimizeLevel = 2;
+        passOptions.shrinkLevel = 0;
+    } else if (optLevel == "-O3") {
+        passOptions.optimizeLevel = 3;
+        passOptions.shrinkLevel = 0;
+    } else if (optLevel == "-O4") {
+        passOptions.optimizeLevel = 4;
+        passOptions.shrinkLevel = 0;
+    } else if (optLevel == "-Os") {
+        passOptions.optimizeLevel = 2;
+        passOptions.shrinkLevel = 1;
+    } else if (optLevel == "-Oz") {
+        passOptions.optimizeLevel = 2;
+        passOptions.shrinkLevel = 2;
+    } else {
+        passOptions.setDefaultOptimizationOptions();
+    }
+
+    // Model pure, non-trapping SegMem shims as effect-free so Binaryen's passes
+    // (local-cse, dce, simplify-locals, code-pushing, etc.) can optimize them.
+    static const char* const kPureShims[] = {
+        "__op_ptr_add",
+        "__op_ptr_to_i64",
+        "__op_ptr_from_i64",
+        "__op_funcref_to_i32",
+        "__op_funcref_from_i32",
+    };
+    auto effectsMap = std::make_shared<wasm::FuncEffectsMap>();
+    wasm::EffectAnalyzer pureEffects(passOptions, wasmMod);
+    for (const char* shim : kPureShims) {
+        wasm::Name name(shim);
+        if (wasmMod.getFunctionOrNull(name)) {
+            effectsMap->emplace(name, pureEffects);
+        }
+    }
+    if (!effectsMap->empty()) {
+        passOptions.funcEffectsMap = std::move(effectsMap);
+    }
+
+    if (passOptions.optimizeLevel > 0 || passOptions.shrinkLevel > 0) {
+        wasm::PassRunner runner(&wasmMod, passOptions);
+        runner.addDefaultOptimizationPasses();
+        runner.run();
+    }
+
+    std::ostringstream ss;
+    ss << wasmMod;
+    optSrc = ss.str();
+#else
     std::string inTmpl  = "/tmp/segmem_wopt_in_XXXXXX";
     std::string outTmpl = "/tmp/segmem_wopt_out_XXXXXX";
     int inFd = ::mkstemp(inTmpl.data());
@@ -1184,7 +1270,8 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     if (!in) throw CompileError("cannot read wasm-opt output file: " + outTmpl);
     std::ostringstream ss;
     ss << in.rdbuf();
-    std::string optSrc = ss.str();
+    optSrc = ss.str();
+#endif
 
     auto optSExprs = parseSExprs(optSrc);
     if (optSExprs.size() != 1 || !optSExprs[0].isListWithHead("module")) {

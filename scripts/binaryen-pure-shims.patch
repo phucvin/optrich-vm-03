@@ -1,0 +1,19 @@
+diff --git a/src/ir/properties.cpp b/src/ir/properties.cpp
+index d047718..80f25ac 100644
+--- a/src/ir/properties.cpp
++++ b/src/ir/properties.cpp
+@@ -25,6 +25,14 @@ struct GenerativityScanner : public PostWalker<GenerativityScanner> {
+   bool generative = false;
+ 
+   void visitCall(Call* curr) {
++    // Pure SegMem value shims are deterministic and non-generative.
++    if (curr->target == "__op_ptr_add" ||
++        curr->target == "__op_ptr_to_i64" ||
++        curr->target == "__op_ptr_from_i64" ||
++        curr->target == "__op_funcref_to_i32" ||
++        curr->target == "__op_funcref_from_i32") {
++      return;
++    }
+     // TODO: We could in principle look at the called function to see if it is
+     //       generative. To do that we'd need to compute generativity like we
+     //       compute global effects (we can't just peek from here, as the
