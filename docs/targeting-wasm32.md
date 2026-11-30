@@ -34,7 +34,7 @@ Keep the existing `LLVM IR → llvm2wat → SegMem` pipeline, change `LlvmModule
 
 ---
 
-### Option 2: 32-Bit Segmented Virtual Address Space (Software Page Table / Radix Tree)
+### Option 2: 32-Bit Segmented Virtual Address Space (Software Page Table / Radix Tree) *(Planned First Direction)*
 
 Keep the `LLVM IR → llvm2wat` pipeline, but treat a 32-bit `ptr` as a flat 32-bit guest virtual address rather than fixed `(segment_id, offset)` bitfields. `ptr.alloc(size)` carves out a non-overlapping range in the 4 GiB address space, and `MemoryStore` resolves each address to its owning `Block` via a radix tree, 2-level page table, or software TLB cache.
 
@@ -103,14 +103,32 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 | **Memory access speed** | Fast (`blocks[p >> 32]`) | Fast (`blocks[p >> k]`) | Slower (radix/TLB lookup) | Fast (single `$mem` base) |
 | **Struct / `usize` footprint** | 8 B ptr & `usize` | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** |
 
-**Rule of thumb:**
-* **Option 1** fits small-buffer / embedded workloads where stable Rust and O(1) lookup matter more than >64 KiB–1 MiB allocations.
-* **Option 2** is the only path that keeps both stable `wasm32` and unrestricted zero-copy cross-module `&[T]` sharing, at the cost of memory-access lookup overhead.
-* **Option 3** trades away `segmem-vm-01`'s per-allocation pointer model for full `wasm32` ecosystem compatibility.
+**Decision / Next Step:**
+* **Try Option 2 first:** It is the only path that achieves **stable `wasm32-unknown-unknown` Rust** while preserving unrestricted zero-copy cross-module `&[T]`/`&mut T` sharing and arbitrary allocation sizes. We will prototype Option 2 and benchmark its software-TLB / page-table lookup cost against the current `wasm64` baseline before considering Option 1 as a fallback.
 
 ---
 
-## 4. Documentation Update Checklist (Post-Implementation)
+## 4. Implementation Plan (Option 2 Prototype)
+
+1. **Virtual Address Space & `MemoryStore` Lookup (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`):**
+   * Partition the 32-bit guest address space: reserve page 0 (`0x0000_0000..0x0000_FFFF`) as null/guard + `funcref` ID space (so function pointers remain non-zero for `Option<fn()>` niches and trap immediately if dereferenced as data), a heap/data region, and a dedicated contiguous LIFO region for `ptr.frame_alloc` stack frames.
+   * Assign each `ptr.alloc(size)` / static `(data ...)` segment a non-overlapping virtual range `[base, base + size)` with exact byte-level bounds stored per `Block` (and recycled via size-classed free lists on `ptr.free`).
+   * Implement fast address-to-block resolution using a 2-level page table / page directory + small software TLB (or MRU cache) so common sequential/struct accesses avoid full tree walks while preserving exact per-allocation bounds and UAF traps.
+2. **VM, Binary Codec, JIT & Binaryen Bridge (`src/vm.cpp`, `src/compiler.cpp`, `src/wasm_binary.cpp`, `src/jit.cpp`, `src/binaryen_opt.cpp`):**
+   * Switch `ptr` (`0x6E`) to 32-bit (`ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`, `ptr.add` as 32-bit wrapping add).
+   * Wire `MemoryStore`'s virtual-address lookup into interpreter fast paths and AArch64 baseline JIT inline fast paths (plus a fast direct-bounds path for the contiguous `ptr.frame_alloc` region).
+   * Update Binaryen shim signatures in `src/binaryen_opt.cpp` for 32-bit `ptr` casts.
+3. **LLVM IR Frontend (`src/llvm_parser.cpp`, `src/llvm2wat.cpp`):**
+   * Derive pointer size/alignment (`4` vs. `8`) from LLVM `target datalayout` (or switch `typeSize(Ptr)`/`typeAlign(Ptr)` to `4`).
+   * Update `ptrtoint`/`inttoptr` (`i32`), `funcref` packing (`i32`), static relocations (`ptr.write_i32`), and `ptr.alloc` size lowering.
+4. **Regenerate Examples & A/B Benchmark (`scripts/regen_ll.sh`, `examples/`):**
+   * Switch `scripts/regen_ll.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, and regenerate `.ll` / `.wat` snapshots.
+   * Run `make test`, `make examples`, and A/B benchmarks (`make bench`, `make bench-llvm2wat`) against the `wasm64` baseline to evaluate lookup overhead vs. 32-bit `usize`/footprint savings.
+5. **Update Documentation:** Complete the checklist in §5.
+
+---
+
+## 5. Documentation Update Checklist (Post-Implementation)
 
 If one of the options above is implemented, update the following docs in order of priority:
 
