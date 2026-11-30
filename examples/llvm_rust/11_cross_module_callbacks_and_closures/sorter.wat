@@ -23,7 +23,7 @@
             (ptr.write_i32 (local.get $7) (i32.const 0) (local.get $8))
             (ptr.write_i32 (local.get $7) (i32.const 4) (local.get $9))
             (local.set $4 (local.get $6))
-            (br_if $__blk_8 (i64.ge_u (local.tee $4 (loop $__loop_3 (result i64)
+            (br_if $__blk_8 (i64.le_u (local.get $1) (local.tee $4 (loop $__loop_3 (result i64)
               (if (result i64) (i32.gt_s (call_ref (type $__sig_0) (local.get $2) (local.tee $3 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.tee $5 (i64.sub (local.get $4) (i64.const 1)))) (i32.const 3)))) (local.get $7) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (local.get $10))))) (i32.const 0))
                 (then
                   (local.set $11 (ptr.read_i32 (local.get $3) (i32.const 4)))
@@ -43,7 +43,7 @@
                   (local.get $4)
                 )
               )
-            )) (local.get $1)))
+            ))))
             (ptr.write_i32 (local.tee $3 (ptr.add (local.get $0) (i32.shl (i32.wrap_i64 (local.get $4)) (i32.const 3)))) (i32.const 0) (local.get $8))
             (ptr.write_i32 (local.get $3) (i32.const 4) (local.get $9))
             (br_if $__loop_2 (i64.ne (local.tee $6 (i64.add (local.get $6) (i64.const 1))) (local.get $1)))

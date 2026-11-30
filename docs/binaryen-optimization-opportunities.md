@@ -221,3 +221,86 @@ Several functions allocate a small `ptr.frame_alloc` stack frame that never esca
 3. **Phase 3 — Structural & Inter-Procedural Passes:**
    - `SegMemFrameSROAPass` + in-bounds dead-read elimination.
    - `SegMemTrampolineAndAliasPass` + unused multivalue return pruning.
+
+---
+
+## Implementation Results (Phases 1–3)
+
+All three roadmap phases have been implemented in [`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp) and [`scripts/binaryen-pure-shims.patch`](../scripts/binaryen-pure-shims.patch), regenerated across all examples, and verified with `make test`.
+
+### Overall `.wasm` Size Progression (`examples/llvm_rust`, all 33 modules)
+
+| Stage | Total `.wasm` Size | Step Delta | Cumulative Delta |
+|---|---:|---:|---:|
+| Baseline (pre-Phase 1) | 23,196 B | — | — |
+| After **Phase 1** (bridge + inliner patch + effects + `licm`/cleanup) | 23,053 B | −143 B (−0.62%) | −143 B (−0.62%) |
+| After **Phase 2** (`OffsetFold` + `Peephole` + `NonNullFlow`) | 22,523 B | −530 B (−2.30%) | −673 B (−2.90%) |
+| After **Phase 3** (`FrameSROA` + `DeadRead` + `TrampolineAndAlias` + `PruneUnusedTupleReturn`) | **22,292 B** | **−231 B (−1.03%)** | **−904 B (−3.90%)** |
+
+---
+
+### Phase 1 Summary & Results (Bridge, Effects, & Inliner Patch)
+
+**Implemented:**
+- Exempted `__op_ptr_*`, `__op_funcref_*`, and `__op_call_ref_*` from `hasCalls = true` in Binaryen's `Inlining.cpp::visitCall` ([`scripts/binaryen-pure-shims.patch`](../scripts/binaryen-pure-shims.patch)).
+- Lifted `(i32.eqz (ref.eq a b))` → `(ptr.ne a b)` and pruned unreferenced `data`/`type` definitions in `liftModule`.
+- Fixed `tuple.extract` lifting: 0-local `(drop)` expansion for `k == 0`, single-temp for `k > 0`, and pre-scanned tuple local usage to drop unread `$*__t*` slots.
+- Wrapped `ptr.read_u8`/`ptr.read_u16` in `i32.and 255`/`65535` on lower and stripped redundant masks on lift.
+- Populated `passOptions.funcEffectsMap` for all `ptr.*` shims (pure, read-only, write-only, read-write; none setting `calls = true`) and imported `ptr.data` globals as non-nullable `(ref eq)`.
+- Enabled `licm`, trailing `vacuum`, `remove-unused-brs`, and trailing `optimize-instructions` at `-O2`+.
+
+**Impact:**
+- **`.wasm` size:** 23,196 B → **23,053 B (−143 B / −0.62%)**. Largest wins: `16_reactive_signals/signals.wasm` (−64 B), `11_cross_module_callbacks_and_closures/main.wasm` (−46 B / −7.8%), `06_fn_pointers_and_dyn_trait.wasm` (−22 B / −5.3%, inlined & deleted `$fn_appl_Wiy` and `$fn_run_Unn`), `09_zero_copy_kv_parser/parser.wasm` (−14 B / −4.0%). Partially offset by +48 B in `02_stack_alloca_and_structs.wasm` from inlining 3 exported helpers into `main`.
+- **Performance (`bench_llvm2wat`):** `16 reactive signals` JIT −4.9% (1184.27 → 1125.78 ms) / interp −1.7%; `13 AST arena eval` JIT −4.3%; `07 DSU` interp −4.2%; `14 graph BFS` −2.1% both.
+
+---
+
+### Phase 2 Summary & Results (Core SegMem Custom IR Passes)
+
+**Implemented:**
+- `SegMemOffsetFoldPass`: direct, nested, and scoped local-alias (`$tmp = ptr.add($base, c)`) offset folding into `ptr.read_*`/`ptr.write_*` and `ptr.add`.
+- `SegMemPeepholePass`: `i32.wrap_i64(i64.extend_i32_u/s)` local equivalence, `ptr.to_i64`/`ptr.from_i64` & `funcref` inverse cancellation (including cross-local `ref.func` chains and `if`-`i64` carrier retyping), `call_ref(ref.func)` devirtualization, and small constant `ptr.fill` (`<= 24 B`) / `ptr.copy` from `ptr.data` (`<= 8 B`) expansion.
+- `SegMemNonNullFlowPass`: dominator-based `ptr.is_null` elimination across `ptr.is_null` guards, `br_if`, `ptr.read_*`/`ptr.write_*`/`ptr.len` dereferences, `ptr.data`, and non-zero `ptr.from_i64`/`ref.func` chains.
+
+**Impact:**
+- **Eliminated operations (`examples/llvm_rust`, Phase 1 → Phase 2):**
+  - `ptr.add`: 143 → **93 (−50 / −35.0%)**
+  - `i32.wrap_i64`: 178 → **148 (−30 / −16.9%)**
+  - `ptr.is_null`: 123 → **105 (−18 / −14.6%)**
+  - `ptr.to_i64`: 29 → **25 (−4)**, `ptr.copy`: 10 → **7 (−3)**, `ptr.fill`: 3 → **1 (−2)**, `ptr.from_i64`: 30 → **28 (−2)**, `call_ref`: 23 → **22 (−1)**
+- **Runtime memory reduction:** constant `ptr.copy` expansion + unused `data` pruning eliminated **3 live data blocks (−11 B)** in `16_reactive_signals` and **4 live data blocks (−21 B)** in `04_log_analytics_stress`.
+- **`.wasm` size:** 23,053 B → **22,523 B (−530 B / −2.30%)**. Largest wins: `16_reactive_signals/signals.wasm` (−255 B / −4.0%), `06_fn_pointers_and_dyn_trait.wasm` (−51 B / −12.9%; `$fn_doub_0a6(15)` devirtualized and constant-folded to `30`, deleting `$fn_doub_0a6` and `$__sig_0`), `02_stack_alloca_and_structs.wasm` (−28 B), `08/main.wasm` (−26 B / −8.1%), `03_heap_vec_and_box.wasm` (−26 B), `10/ringbuf.wasm` (−26 B / −6.3%), `12/main.wasm` (−24 B), `16/main.wasm` (−23 B), `08/transform.wasm` (−18 B; all 3 hot-loop `ptr.add`s folded).
+
+---
+
+### Phase 3 Summary & Results (Structural & Inter-Procedural Passes)
+
+**Implemented:**
+- `SegMemFrameSROAPass`: promotes non-escaping single-def `ptr.frame_alloc(const)` frames with constant-offset, non-overlapping accesses into scalar Wasm locals (supporting mixed `i64`/`ptr` 8 B union slots).
+- `SegMemDeadReadPass`: eliminates provably in-bounds `(drop (ptr.read_* ...))` on `ptr.frame_alloc` frames or dominated by an earlier `ptr.read_*`/`ptr.write_*` on the same pointer.
+- `SegMemTrampolineAndAliasPass`: redirects unexported vtable trampolines and exported forwarding wrappers directly to their target functions so `remove-unused-module-elements` removes them.
+- `SegMemPruneUnusedTupleReturnPass`: prunes unused return elements from internal multivalue functions when all callers extract a strict subset of the tuple.
+
+**Impact:**
+- **Structural eliminations (`examples/llvm_rust`, Phase 2 → Phase 3):**
+  - **−6 functions deleted** (`291 → 285`): all 4 vtable trampolines (`16/main.wat`, `16/pricing.wat`) + both exported forwarding wrappers (`16/signals.wat`).
+  - **−8 dead reads deleted** (`13 → 5`, −61.5%).
+  - **−2 `ptr.frame_alloc`/`ptr.frame_free` frames promoted** (`03_heap_vec_and_box` `$fn_grow_VBu` and `07/dsu` `$fn_grow_5Sx`), saving **−2 runtime frame allocs/frees (−48 B)** in `03_heap_vec_and_box` (and **−1 live data block / −16 B** in `02_cpp_shapes_vtable`).
+  - **1 multivalue return pruned:** `$fn_grow_Jno` in `16/signals.wat` reduced from `(result i64 i64)` to `(result i64)`.
+- **`.wasm` size:** 22,523 B → **22,292 B (−231 B / −1.03%)**. Largest wins: `16/signals.wasm` (−62 B), `03_heap_vec_and_box.wasm` (−61 B / −6.4%), `07/dsu.wasm` (−56 B / −4.8%), `16/main.wasm` (−20 B), `14/bfs.wasm` (−16 B), `16/pricing.wasm` (−16 B).
+
+---
+
+### End-to-End Benchmark Comparison (`bench_llvm2wat`)
+
+*(Best of runs; note that container wall-clock timings have modest CFS quota jitter, while `.wasm` sizes and op counts are deterministic.)*
+
+| Benchmark | Baseline Wasm | Phase 3 Wasm | Wasm Delta | Phase 2 → 3 Interp | Phase 2 → 3 JIT |
+|---|---:|---:|---:|---:|---:|
+| `01 fib(40) x 50k` | 497 B | 499 B | +2 B (+0.4%) | 273.15 → 270.12 ms (−1.1%) | 57.25 → 56.62 ms (−1.1%) |
+| `02 stack_alloca main x 20k` | 552 B | 572 B | +20 B (+3.6%) | 368.61 → 359.42 ms (−2.5%) | 297.99 → 293.03 ms (−1.7%) |
+| `03 heap_vec_and_box main x 10k` | 974 B | **888 B** | **−86 B (−8.8%)** | 274.16 → 263.42 ms (−3.9%) | 210.50 → 208.02 ms (−1.2%) |
+| `07 DSU multi-mod main x 5k` | 1,795 B | **1,716 B** | **−79 B (−4.4%)** | 314.83 → 309.33 ms (−1.7%) | 154.98 → 162.89 ms |
+| `13 AST arena eval main x 10k` | 955 B | **937 B** | **−18 B (−1.9%)** | 239.44 → 245.85 ms | 175.89 → 192.00 ms |
+| `14 graph BFS main x 5k` | 1,463 B | **1,439 B** | **−24 B (−1.6%)** | 158.25 → 169.66 ms | 104.42 → 111.86 ms |
+| `16 reactive signals x 5k` | 10,834 B | **10,381 B** | **−453 B (−4.2%)** | 2507.58 → 2405.57 ms (−4.1%) | 1300.67 → 1236.92 ms (−4.9%) |

@@ -157,8 +157,7 @@
     (local $4 ptr)
     (local $5 i64)
     (ptr.write_i64 (local.tee $2 (ptr.frame_alloc (i32.const 24))) (i32.wrap_i64 (block $__blk_9 (result i64)
-      (local.set $1 (i64.shl (local.tee $3 (local.tee $5 (select (i64.const 4) (local.tee $1 (i64.shl (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 1))) (i64.le_u (local.get $1) (i64.const 4))))) (i64.const 3)))
-      (if (i32.or (i64.ne (i64.shr_u (local.get $1) (i64.const 3)) (local.get $3)) (i64.gt_u (local.get $1) (i64.const 9223372036854775800)))
+      (if (i32.or (i64.ne (i64.shr_u (local.tee $1 (i64.shl (local.tee $3 (local.tee $5 (select (i64.const 4) (local.tee $1 (i64.shl (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 1))) (i64.le_u (local.get $1) (i64.const 4))))) (i64.const 3))) (i64.const 3)) (local.get $3)) (i64.gt_u (local.get $1) (i64.const 9223372036854775800)))
         (then
           (local.set $1 (i64.const 0))
           (local.set $3 (i64.const 1))
@@ -202,8 +201,6 @@
         (return)
       )
     )
-    (drop (ptr.read_i64 (local.get $2) (i32.const 8)))
-    (drop (ptr.read_i64 (local.get $2) (i32.const 16)))
     (unreachable)
   )
 )

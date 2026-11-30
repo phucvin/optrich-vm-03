@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -2344,6 +2345,770 @@ struct SegMemNonNullFlowPass : public wasm::Pass {
     }
 };
 
+// ---- Phase 3 Custom Binaryen IR Passes ----
+
+enum class AccessKind { None, U8, I8, U16, I16, I32, I64, F32, F64, Ptr };
+
+struct AccessDesc {
+    bool isRead = false;
+    uint32_t width = 0;
+    AccessKind kind = AccessKind::None;
+    wasm::Type wasmType = wasm::Type::none;
+};
+
+static AccessDesc describePtrAccess(wasm::Name target) {
+    wasm::Type eqrefTy(wasm::HeapType::eq, wasm::Nullable);
+    if (target == "__op_ptr_read_u8")   return {true, 1, AccessKind::U8,  wasm::Type::i32};
+    if (target == "__op_ptr_read_i8")   return {true, 1, AccessKind::I8,  wasm::Type::i32};
+    if (target == "__op_ptr_read_u16")  return {true, 2, AccessKind::U16, wasm::Type::i32};
+    if (target == "__op_ptr_read_i16")  return {true, 2, AccessKind::I16, wasm::Type::i32};
+    if (target == "__op_ptr_read_i32")  return {true, 4, AccessKind::I32, wasm::Type::i32};
+    if (target == "__op_ptr_read_i64")  return {true, 8, AccessKind::I64, wasm::Type::i64};
+    if (target == "__op_ptr_read_f32")  return {true, 4, AccessKind::F32, wasm::Type::f32};
+    if (target == "__op_ptr_read_f64")  return {true, 8, AccessKind::F64, wasm::Type::f64};
+    if (target == "__op_ptr_read_ptr")  return {true, 8, AccessKind::Ptr, eqrefTy};
+    if (target == "__op_ptr_write_u8")  return {false, 1, AccessKind::U8,  wasm::Type::i32};
+    if (target == "__op_ptr_write_u16") return {false, 2, AccessKind::U16, wasm::Type::i32};
+    if (target == "__op_ptr_write_i32") return {false, 4, AccessKind::I32, wasm::Type::i32};
+    if (target == "__op_ptr_write_i64") return {false, 8, AccessKind::I64, wasm::Type::i64};
+    if (target == "__op_ptr_write_f32") return {false, 4, AccessKind::F32, wasm::Type::f32};
+    if (target == "__op_ptr_write_f64") return {false, 8, AccessKind::F64, wasm::Type::f64};
+    if (target == "__op_ptr_write_ptr") return {false, 8, AccessKind::Ptr, eqrefTy};
+    return {};
+}
+
+static wasm::Name ensurePureConvShim(wasm::Module& mod,
+                                     const wasm::PassOptions& opts,
+                                     const char* opName,
+                                     const char* shimName,
+                                     wasm::Type paramType,
+                                     wasm::Type resType) {
+    wasm::Name name(shimName);
+    if (!mod.getFunctionOrNull(name)) {
+        auto fn = std::make_unique<wasm::Function>();
+        fn->name = name;
+        fn->module = "__segmem";
+        fn->base = opName;
+        fn->type = wasm::HeapType(wasm::Signature(paramType, resType));
+        mod.addFunction(std::move(fn));
+        if (opts.funcEffectsMap) {
+            wasm::EffectAnalyzer eff(opts, mod);
+            opts.funcEffectsMap->emplace(name, eff);
+        }
+    }
+    return name;
+}
+
+// ---- Pass 4: SegMemFrameSROAPass ----
+// Promotes non-escaping single-def ptr.frame_alloc(const_size) frames whose
+// accesses are all constant-offset, non-overlapping ptr.read_*/ptr.write_*
+// into scalar Wasm locals (supporting mixed i64/ptr 8B union slots).
+
+struct SegMemFrameSROAPass : public wasm::Pass {
+    const wasm::PassOptions& passOptions;
+    explicit SegMemFrameSROAPass(const wasm::PassOptions& opts) : passOptions(opts) {}
+
+    struct SlotInfo {
+        uint32_t width = 0;
+        AccessKind kind = AccessKind::None;
+        bool mixedI64Ptr = false;
+        bool valid = true;
+        wasm::Index localIdx = 0;
+    };
+
+    struct FrameCand {
+        uint32_t size = 0;
+        uint32_t defCount = 0;
+        bool defIsTee = false;
+        uint32_t totalUses = 0;
+        uint32_t validUses = 0;
+        std::map<uint32_t, SlotInfo> slots;
+    };
+
+    void runOnFunc(wasm::Module& mod, wasm::Function* func, wasm::Builder& builder) {
+        std::unordered_map<wasm::Index, FrameCand> cands;
+
+        // Pass 1: count defs, total uses, and identify single-def frame_alloc locals.
+        struct DefUseScan : public wasm::PostWalker<DefUseScan> {
+            std::unordered_map<wasm::Index, FrameCand>& cands;
+            std::unordered_map<wasm::Index, uint32_t> allDefs;
+            std::unordered_map<wasm::Index, uint32_t> allGets;
+            explicit DefUseScan(std::unordered_map<wasm::Index, FrameCand>& c) : cands(c) {}
+            void visitLocalSet(wasm::LocalSet* curr) {
+                allDefs[curr->index]++;
+                if (curr->isTee()) allGets[curr->index]++;
+                if (auto* call = curr->value->dynCast<wasm::Call>()) {
+                    uint32_t sz = 0;
+                    if (call->target == "__op_ptr_frame_alloc" && call->operands.size() == 1 &&
+                        getI32Const(call->operands[0], sz) && sz > 0) {
+                        auto& cand = cands[curr->index];
+                        cand.size = sz;
+                        cand.defIsTee = curr->isTee();
+                    }
+                }
+            }
+            void visitLocalGet(wasm::LocalGet* curr) {
+                allGets[curr->index]++;
+            }
+        };
+        DefUseScan dus(cands);
+        dus.walk(func->body);
+
+        for (auto it = cands.begin(); it != cands.end();) {
+            uint32_t defs = dus.allDefs[it->first];
+            if (defs != 1) {
+                it = cands.erase(it);
+            } else {
+                it->second.defCount = 1;
+                it->second.totalUses = dus.allGets[it->first];
+                ++it;
+            }
+        }
+        if (cands.empty()) return;
+
+        // Pass 2: validate every read/write/frame_free use of candidate frames.
+        struct UseValidate : public wasm::PostWalker<UseValidate> {
+            std::unordered_map<wasm::Index, FrameCand>& cands;
+            explicit UseValidate(std::unordered_map<wasm::Index, FrameCand>& c) : cands(c) {}
+
+            static bool extractBaseLocal(wasm::Expression* base, wasm::Index& outIdx) {
+                if (auto* lg = base->dynCast<wasm::LocalGet>()) {
+                    outIdx = lg->index;
+                    return true;
+                }
+                if (auto* tee = base->dynCast<wasm::LocalSet>()) {
+                    if (tee->isTee()) {
+                        outIdx = tee->index;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            void visitCall(wasm::Call* curr) {
+                if (curr->target == "__op_ptr_frame_free" && curr->operands.size() == 1) {
+                    wasm::Index idx = 0;
+                    if (extractBaseLocal(curr->operands[0], idx)) {
+                        if (auto it = cands.find(idx); it != cands.end()) {
+                            it->second.validUses++;
+                        }
+                    }
+                    return;
+                }
+                AccessDesc ad = describePtrAccess(curr->target);
+                if (ad.kind == AccessKind::None) return;
+                if ((ad.isRead && curr->operands.size() != 2) ||
+                    (!ad.isRead && curr->operands.size() != 3)) return;
+
+                wasm::Index idx = 0;
+                uint32_t off = 0;
+                if (!extractBaseLocal(curr->operands[0], idx)) return;
+                auto it = cands.find(idx);
+                if (it == cands.end()) return;
+                if (!getI32Const(curr->operands[1], off)) return;
+                if (static_cast<uint64_t>(off) + ad.width > it->second.size) return;
+
+                it->second.validUses++;
+                auto& slot = it->second.slots[off];
+                if (slot.kind == AccessKind::None) {
+                    slot.width = ad.width;
+                    slot.kind = ad.kind;
+                } else if (slot.width != ad.width) {
+                    slot.valid = false;
+                } else if (slot.kind != ad.kind) {
+                    if ((slot.kind == AccessKind::I64 && ad.kind == AccessKind::Ptr) ||
+                        (slot.kind == AccessKind::Ptr && ad.kind == AccessKind::I64)) {
+                        slot.mixedI64Ptr = true;
+                        slot.kind = AccessKind::I64;
+                    } else {
+                        slot.valid = false;
+                    }
+                }
+            }
+        };
+        UseValidate uv(cands);
+        uv.walk(func->body);
+
+        // Filter to valid, non-escaping, non-overlapping frames.
+        for (auto it = cands.begin(); it != cands.end();) {
+            auto& fc = it->second;
+            bool ok = (fc.validUses == fc.totalUses);
+            uint64_t prevEnd = 0;
+            for (const auto& [off, slot] : fc.slots) {
+                if (!slot.valid) { ok = false; break; }
+                // Skip signed sub-32-bit for simplicity (rare on frames).
+                if (slot.kind == AccessKind::I8 || slot.kind == AccessKind::I16) {
+                    ok = false; break;
+                }
+                if (off < prevEnd) { ok = false; break; }
+                prevEnd = static_cast<uint64_t>(off) + slot.width;
+            }
+            if (!ok) {
+                it = cands.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        if (cands.empty()) return;
+
+        // Allocate scalar locals for each promoted slot.
+        wasm::Type eqrefTy(wasm::HeapType::eq, wasm::Nullable);
+        for (auto& [fidx, fc] : cands) {
+            for (auto& [off, slot] : fc.slots) {
+                wasm::Type ty = wasm::Type::i32;
+                if (slot.mixedI64Ptr || slot.kind == AccessKind::I64) ty = wasm::Type::i64;
+                else if (slot.kind == AccessKind::Ptr) ty = eqrefTy;
+                else if (slot.kind == AccessKind::F32) ty = wasm::Type::f32;
+                else if (slot.kind == AccessKind::F64) ty = wasm::Type::f64;
+                slot.localIdx = wasm::Builder::addVar(func, ty);
+            }
+        }
+
+        // Pass 3: rewrite frame_alloc, frame_free, reads, and writes.
+        struct Rewriter : public wasm::PostWalker<Rewriter> {
+            wasm::Module& mod;
+            const wasm::PassOptions& opts;
+            wasm::Builder& builder;
+            std::unordered_map<wasm::Index, FrameCand>& cands;
+
+            Rewriter(wasm::Module& m, const wasm::PassOptions& o, wasm::Builder& b,
+                     std::unordered_map<wasm::Index, FrameCand>& c)
+                : mod(m), opts(o), builder(b), cands(c) {}
+
+            static bool extractBaseLocal(wasm::Expression* base, wasm::Index& outIdx) {
+                if (auto* lg = base->dynCast<wasm::LocalGet>()) {
+                    outIdx = lg->index;
+                    return true;
+                }
+                if (auto* tee = base->dynCast<wasm::LocalSet>()) {
+                    if (tee->isTee()) {
+                        outIdx = tee->index;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            void visitLocalSet(wasm::LocalSet* curr) {
+                if (!curr->isTee() && cands.count(curr->index)) {
+                    replaceCurrent(builder.makeNop());
+                }
+            }
+
+            void visitCall(wasm::Call* curr) {
+                if (curr->target == "__op_ptr_frame_free" && curr->operands.size() == 1) {
+                    wasm::Index idx = 0;
+                    if (extractBaseLocal(curr->operands[0], idx) && cands.count(idx)) {
+                        replaceCurrent(builder.makeNop());
+                    }
+                    return;
+                }
+                AccessDesc ad = describePtrAccess(curr->target);
+                if (ad.kind == AccessKind::None) return;
+                wasm::Index idx = 0;
+                uint32_t off = 0;
+                if (!extractBaseLocal(curr->operands[0], idx)) return;
+                auto it = cands.find(idx);
+                if (it == cands.end()) return;
+                if (!getI32Const(curr->operands[1], off)) return;
+
+                const auto& slot = it->second.slots.at(off);
+                wasm::Type eqrefTy(wasm::HeapType::eq, wasm::Nullable);
+                if (ad.isRead) {
+                    wasm::Type localTy = (slot.mixedI64Ptr || slot.kind == AccessKind::I64) ? wasm::Type::i64
+                                       : (slot.kind == AccessKind::Ptr) ? eqrefTy
+                                       : ad.wasmType;
+                    wasm::Expression* get = builder.makeLocalGet(slot.localIdx, localTy);
+                    if (slot.mixedI64Ptr && ad.kind == AccessKind::Ptr) {
+                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.from_i64", "__op_ptr_from_i64", wasm::Type::i64, eqrefTy);
+                        get = builder.makeCall(conv, {get}, eqrefTy);
+                    }
+                    replaceCurrent(get);
+                } else {
+                    wasm::Expression* val = curr->operands[2];
+                    if (slot.mixedI64Ptr && ad.kind == AccessKind::Ptr) {
+                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.to_i64", "__op_ptr_to_i64", eqrefTy, wasm::Type::i64);
+                        val = builder.makeCall(conv, {val}, wasm::Type::i64);
+                    } else if (slot.kind == AccessKind::U8) {
+                        val = builder.makeBinary(wasm::AndInt32, val, builder.makeConst(wasm::Literal(int32_t(255))));
+                    } else if (slot.kind == AccessKind::U16) {
+                        val = builder.makeBinary(wasm::AndInt32, val, builder.makeConst(wasm::Literal(int32_t(65535))));
+                    }
+                    replaceCurrent(builder.makeLocalSet(slot.localIdx, val));
+                }
+            }
+        };
+        Rewriter rw(mod, passOptions, builder, cands);
+        rw.walk(func->body);
+    }
+
+    void run(wasm::Module* module) override {
+        wasm::Builder builder(*module);
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body) continue;
+            runOnFunc(*module, fn.get(), builder);
+        }
+    }
+};
+
+// ---- Pass 5: SegMemDeadReadPass ----
+// Eliminates (drop (ptr.read_* (local.get $p) (i32.const off))) when provably
+// in-bounds (either $p is a single-def ptr.frame_alloc(size) with off+w <= size,
+// or dominated by an earlier read/write on $p at >= off+w with no intervening
+// free/realloc/call).
+
+struct SegMemDeadReadPass : public wasm::Pass {
+    using BoundMap = std::unordered_map<wasm::Index, uint64_t>;
+
+    static BoundMap intersect(const BoundMap& a, const BoundMap& b) {
+        BoundMap res;
+        for (const auto& [k, v] : a) {
+            auto it = b.find(k);
+            if (it != b.end()) {
+                res[k] = std::min(v, it->second);
+            }
+        }
+        return res;
+    }
+
+    static bool isMemorySafeShim(wasm::Name target) {
+        return target == "__op_ptr_add" ||
+               target == "__op_ptr_to_i64" ||
+               target == "__op_ptr_from_i64" ||
+               target == "__op_funcref_to_i32" ||
+               target == "__op_funcref_from_i32" ||
+               target == "__op_ptr_len" ||
+               target == "__op_ptr_cmp" ||
+               isPtrReadShim(target) ||
+               isPtrWriteShim(target) ||
+               target == "__op_ptr_fill" ||
+               target == "__op_ptr_copy" ||
+               target == "__op_ptr_alloc" ||
+               target == "__op_ptr_frame_alloc";
+    }
+
+    wasm::Expression* walkExpr(wasm::Expression* expr,
+                               const std::unordered_map<wasm::Index, uint32_t>& frameSizes,
+                               wasm::Builder& builder,
+                               BoundMap& bounds) {
+        if (!expr) return nullptr;
+
+        if (auto* blk = expr->dynCast<wasm::Block>()) {
+            bool hasBr = blockHasBranchTo(blk, blk->name);
+            BoundMap preBounds;
+            std::unordered_set<wasm::Index> written;
+            if (hasBr) {
+                preBounds = bounds;
+                collectWrittenLocals(blk, written);
+            }
+            for (auto& child : blk->list) {
+                child = walkExpr(child, frameSizes, builder, bounds);
+            }
+            if (hasBr) {
+                BoundMap next;
+                for (const auto& [k, v] : preBounds) {
+                    if (!written.count(k)) next[k] = v;
+                }
+                bounds = std::move(next);
+            }
+            return blk;
+        }
+
+        if (auto* iff = expr->dynCast<wasm::If>()) {
+            iff->condition = walkExpr(iff->condition, frameSizes, builder, bounds);
+            BoundMap tB = bounds, fB = bounds;
+            iff->ifTrue = walkExpr(iff->ifTrue, frameSizes, builder, tB);
+            if (iff->ifFalse) {
+                iff->ifFalse = walkExpr(iff->ifFalse, frameSizes, builder, fB);
+            }
+            if (iff->ifTrue->type == wasm::Type::unreachable && iff->ifFalse) {
+                bounds = std::move(fB);
+            } else if (iff->ifFalse && iff->ifFalse->type == wasm::Type::unreachable) {
+                bounds = std::move(tB);
+            } else {
+                bounds = intersect(tB, fB);
+            }
+            return iff;
+        }
+
+        if (auto* lp = expr->dynCast<wasm::Loop>()) {
+            bounds.clear();
+            BoundMap loopB;
+            lp->body = walkExpr(lp->body, frameSizes, builder, loopB);
+            bounds.clear();
+            return lp;
+        }
+
+        if (auto* ls = expr->dynCast<wasm::LocalSet>()) {
+            ls->value = walkExpr(ls->value, frameSizes, builder, bounds);
+            bounds.erase(ls->index);
+            return ls;
+        }
+
+        if (auto* dr = expr->dynCast<wasm::Drop>()) {
+            if (auto* call = dr->value->dynCast<wasm::Call>()) {
+                AccessDesc ad = describePtrAccess(call->target);
+                uint32_t off = 0;
+                if (ad.isRead && call->operands.size() == 2 && getI32Const(call->operands[1], off)) {
+                    if (auto* lg = call->operands[0]->dynCast<wasm::LocalGet>()) {
+                        uint64_t end = static_cast<uint64_t>(off) + ad.width;
+                        bool inBounds = false;
+                        if (auto fit = frameSizes.find(lg->index); fit != frameSizes.end() && end <= fit->second) {
+                            inBounds = true;
+                        } else if (auto bit = bounds.find(lg->index); bit != bounds.end() && end <= bit->second) {
+                            inBounds = true;
+                        }
+                        if (inBounds) {
+                            return builder.makeNop();
+                        }
+                    }
+                }
+            }
+            dr->value = walkExpr(dr->value, frameSizes, builder, bounds);
+            return dr;
+        }
+
+        if (auto* call = expr->dynCast<wasm::Call>()) {
+            for (auto& op : call->operands) {
+                op = walkExpr(op, frameSizes, builder, bounds);
+            }
+            AccessDesc ad = describePtrAccess(call->target);
+            uint32_t off = 0;
+            if (ad.kind != AccessKind::None && call->operands.size() >= 2 &&
+                getI32Const(call->operands[1], off)) {
+                wasm::Index idx = 0;
+                bool hasLocal = false;
+                if (auto* lg = call->operands[0]->dynCast<wasm::LocalGet>()) {
+                    idx = lg->index; hasLocal = true;
+                } else if (auto* tee = call->operands[0]->dynCast<wasm::LocalSet>()) {
+                    if (tee->isTee()) { idx = tee->index; hasLocal = true; }
+                }
+                if (hasLocal) {
+                    uint64_t end = static_cast<uint64_t>(off) + ad.width;
+                    auto& cur = bounds[idx];
+                    if (end > cur) cur = end;
+                }
+            } else if (!isMemorySafeShim(call->target)) {
+                bounds.clear();
+            }
+            return call;
+        }
+
+        for (wasm::Expression*& child : wasm::ChildIterator(expr)) {
+            child = walkExpr(child, frameSizes, builder, bounds);
+        }
+        return expr;
+    }
+
+    void run(wasm::Module* module) override {
+        wasm::Builder builder(*module);
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body) continue;
+            // Collect single-def frame_alloc sizes for this function.
+            struct FrameScan : public wasm::PostWalker<FrameScan> {
+                std::unordered_map<wasm::Index, uint32_t> defs;
+                std::unordered_map<wasm::Index, uint32_t> sizes;
+                void visitLocalSet(wasm::LocalSet* curr) {
+                    defs[curr->index]++;
+                    if (auto* call = curr->value->dynCast<wasm::Call>()) {
+                        uint32_t sz = 0;
+                        if (call->target == "__op_ptr_frame_alloc" && call->operands.size() == 1 &&
+                            getI32Const(call->operands[0], sz) && sz > 0) {
+                            sizes[curr->index] = sz;
+                        }
+                    }
+                }
+            };
+            FrameScan fs;
+            fs.walk(fn->body);
+            std::unordered_map<wasm::Index, uint32_t> frameSizes;
+            for (const auto& [idx, sz] : fs.sizes) {
+                if (fs.defs[idx] == 1) frameSizes[idx] = sz;
+            }
+            BoundMap bounds;
+            fn->body = walkExpr(fn->body, frameSizes, builder, bounds);
+        }
+    }
+};
+
+// ---- Pass 6: SegMemTrampolineAndAliasPass ----
+// Redirects trivial forwarding functions `(func $f (param ...) (call $g (local.get 0) ...))`
+// (both unexported vtable trampolines and exported forwarding wrappers) directly to $g.
+
+struct SegMemTrampolineAndAliasPass : public wasm::Pass {
+    void run(wasm::Module* module) override {
+        std::unordered_map<wasm::Name, wasm::Name> forwardTo;
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body || fn->name == module->start) continue;
+            auto* call = fn->body->dynCast<wasm::Call>();
+            if (!call || call->target == fn->name) continue;
+            auto* targetFn = module->getFunctionOrNull(call->target);
+            if (!targetFn || targetFn->type != fn->type) continue;
+            if (call->operands.size() != fn->getNumParams()) continue;
+            bool exact = true;
+            for (wasm::Index i = 0; i < fn->getNumParams(); ++i) {
+                auto* lg = call->operands[i]->dynCast<wasm::LocalGet>();
+                if (!lg || lg->index != i) {
+                    exact = false;
+                    break;
+                }
+            }
+            if (exact) {
+                forwardTo[fn->name] = targetFn->name;
+            }
+        }
+        if (forwardTo.empty()) return;
+
+        // Resolve transitive forwarding chains safely (avoid cycles).
+        std::unordered_map<wasm::Name, wasm::Name> resolved;
+        for (const auto& [src, _] : forwardTo) {
+            wasm::Name cur = src;
+            std::unordered_set<wasm::Name> seen;
+            while (forwardTo.count(cur) && !seen.count(cur)) {
+                seen.insert(cur);
+                cur = forwardTo[cur];
+            }
+            if (cur != src) resolved[src] = cur;
+        }
+        if (resolved.empty()) return;
+
+        // Redirect exports.
+        for (auto& exp : module->exports) {
+            if (exp->kind == wasm::ExternalKind::Function) {
+                if (auto it = resolved.find(exp->value); it != resolved.end()) {
+                    exp->value = it->second;
+                }
+            }
+        }
+
+        // Redirect all Call and RefFunc references across the module.
+        struct Redirector : public wasm::PostWalker<Redirector> {
+            const std::unordered_map<wasm::Name, wasm::Name>& map;
+            explicit Redirector(const std::unordered_map<wasm::Name, wasm::Name>& m) : map(m) {}
+            void visitCall(wasm::Call* curr) {
+                if (auto it = map.find(curr->target); it != map.end()) {
+                    curr->target = it->second;
+                }
+            }
+            void visitRefFunc(wasm::RefFunc* curr) {
+                if (auto it = map.find(curr->func); it != map.end()) {
+                    curr->func = it->second;
+                }
+            }
+        };
+        Redirector redir(resolved);
+        redir.walkModule(module);
+    }
+};
+
+// ---- Pass 7: SegMemPruneUnusedTupleReturnPass ----
+// Prunes unused elements from internal multivalue-returning functions when all
+// callers only extract a strict subset of the returned tuple.
+
+struct SegMemPruneUnusedTupleReturnPass : public wasm::Pass {
+    static bool isPureScalar(wasm::Expression* e) {
+        return e && (e->is<wasm::LocalGet>() || e->is<wasm::Const>() || e->is<wasm::GlobalGet>());
+    }
+
+    void run(wasm::Module* module) override {
+        std::unordered_set<wasm::Name> exportedOrTaken;
+        for (const auto& exp : module->exports) {
+            if (exp->kind == wasm::ExternalKind::Function) exportedOrTaken.insert(exp->value);
+        }
+        if (module->start.is()) exportedOrTaken.insert(module->start);
+
+        struct RefScan : public wasm::PostWalker<RefScan> {
+            std::unordered_set<wasm::Name>& taken;
+            explicit RefScan(std::unordered_set<wasm::Name>& t) : taken(t) {}
+            void visitRefFunc(wasm::RefFunc* curr) { taken.insert(curr->func); }
+        };
+        RefScan rs(exportedOrTaken);
+        rs.walkModule(module);
+
+        struct Cand {
+            wasm::Function* fn = nullptr;
+            std::vector<bool> used;
+            uint32_t callCount = 0;
+            bool ok = true;
+        };
+        std::unordered_map<wasm::Name, Cand> cands;
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body || exportedOrTaken.count(fn->name)) continue;
+            wasm::Type res = fn->getResults();
+            if (!res.isTuple() || res.size() < 2) continue;
+            Cand c;
+            c.fn = fn.get();
+            c.used.assign(res.size(), false);
+            cands[fn->name] = std::move(c);
+        }
+        if (cands.empty()) return;
+
+        // Scan all call sites across the module to check how each candidate's result is used.
+        struct CallSiteScan {
+            std::unordered_map<wasm::Name, Cand>& cands;
+            void walk(wasm::Expression* e) {
+                if (!e) return;
+                if (auto* te = e->dynCast<wasm::TupleExtract>()) {
+                    if (auto* call = te->tuple->dynCast<wasm::Call>()) {
+                        if (auto it = cands.find(call->target); it != cands.end()) {
+                            it->second.callCount++;
+                            if (te->index < it->second.used.size()) {
+                                it->second.used[te->index] = true;
+                            } else {
+                                it->second.ok = false;
+                            }
+                            for (auto* op : call->operands) walk(op);
+                            return;
+                        }
+                    }
+                }
+                if (auto* dr = e->dynCast<wasm::Drop>()) {
+                    if (auto* call = dr->value->dynCast<wasm::Call>()) {
+                        if (auto it = cands.find(call->target); it != cands.end()) {
+                            it->second.callCount++;
+                            for (auto* op : call->operands) walk(op);
+                            return;
+                        }
+                    }
+                }
+                if (auto* call = e->dynCast<wasm::Call>()) {
+                    if (auto it = cands.find(call->target); it != cands.end()) {
+                        // Used directly without tuple.extract or drop -> bail.
+                        it->second.ok = false;
+                    }
+                }
+                for (wasm::Expression* child : wasm::ChildIterator(e)) {
+                    walk(child);
+                }
+            }
+        };
+        CallSiteScan css{cands};
+        for (auto& fn : module->functions) {
+            if (!fn->imported() && fn->body) css.walk(fn->body);
+        }
+
+        // Verify each candidate's body exits via TupleMake (no unexpected early returns)
+        // and all unused tuple operands are pure so dropping them preserves exact effects.
+        wasm::Builder builder(*module);
+        std::unordered_map<wasm::Name, std::vector<int>> prunedRemap; // oldIdx -> newIdx (-1 if dropped)
+        std::unordered_map<wasm::Name, wasm::Type> prunedNewType;
+
+        for (auto& [name, c] : cands) {
+            if (!c.ok || c.callCount == 0) continue;
+            size_t keptCount = 0;
+            std::vector<wasm::Type> keptTypes;
+            std::vector<int> remap(c.used.size(), -1);
+            for (size_t i = 0; i < c.used.size(); ++i) {
+                if (c.used[i]) {
+                    remap[i] = static_cast<int>(keptCount++);
+                    keptTypes.push_back(c.fn->getResults()[i]);
+                }
+            }
+            if (keptCount == 0 || keptCount == c.used.size()) continue;
+
+            // Check for any Return inside body (bail if any Return is not a TupleMake).
+            bool bodyOk = true;
+            std::vector<wasm::Expression**> exitSlots;
+            struct RetCheck : public wasm::PostWalker<RetCheck> {
+                bool& ok;
+                std::vector<wasm::Expression**>& slots;
+                RetCheck(bool& o, std::vector<wasm::Expression**>& s) : ok(o), slots(s) {}
+                void visitReturn(wasm::Return* curr) {
+                    if (!curr->value || !curr->value->is<wasm::TupleMake>()) {
+                        ok = false;
+                    } else {
+                        slots.push_back(&curr->value);
+                    }
+                }
+            };
+            RetCheck rc(bodyOk, exitSlots);
+            rc.walk(c.fn->body);
+            if (!bodyOk) continue;
+
+            // Locate tail expression of fn->body.
+            wasm::Expression** tailSlot = &c.fn->body;
+            wasm::Block* tailBlk = nullptr;
+            if (auto* blk = c.fn->body->dynCast<wasm::Block>()) {
+                if (blockHasBranchTo(blk, blk->name) || blk->list.empty()) continue;
+                tailBlk = blk;
+                tailSlot = &blk->list.back();
+            }
+            if (!(*tailSlot)->is<wasm::TupleMake>()) continue;
+            exitSlots.push_back(tailSlot);
+
+            // Ensure all unused operands of every exit TupleMake are pure.
+            for (wasm::Expression** slot : exitSlots) {
+                auto* tm = (*slot)->cast<wasm::TupleMake>();
+                if (tm->operands.size() != c.used.size()) { bodyOk = false; break; }
+                for (size_t i = 0; i < c.used.size(); ++i) {
+                    if (!c.used[i] && !isPureScalar(tm->operands[i])) {
+                        bodyOk = false;
+                        break;
+                    }
+                }
+                if (!bodyOk) break;
+            }
+            if (!bodyOk) continue;
+
+            wasm::Type newResType = (keptTypes.size() == 1) ? keptTypes[0] : wasm::Type(keptTypes);
+            c.fn->type = wasm::HeapType(wasm::Signature(c.fn->getParams(), newResType));
+            for (wasm::Expression** slot : exitSlots) {
+                auto* tm = (*slot)->cast<wasm::TupleMake>();
+                std::vector<wasm::Expression*> keptOps;
+                for (size_t i = 0; i < c.used.size(); ++i) {
+                    if (c.used[i]) keptOps.push_back(tm->operands[i]);
+                }
+                if (keptOps.size() == 1) {
+                    *slot = keptOps[0];
+                } else {
+                    *slot = builder.makeTupleMake(keptOps);
+                }
+            }
+            if (tailBlk) tailBlk->finalize();
+
+            prunedRemap[name] = std::move(remap);
+            prunedNewType[name] = newResType;
+        }
+
+        if (prunedRemap.empty()) return;
+
+        // Update all call sites across the module.
+        struct CallSiteRewrite : public wasm::PostWalker<CallSiteRewrite> {
+            const std::unordered_map<wasm::Name, std::vector<int>>& remap;
+            const std::unordered_map<wasm::Name, wasm::Type>& newType;
+            CallSiteRewrite(const std::unordered_map<wasm::Name, std::vector<int>>& r,
+                            const std::unordered_map<wasm::Name, wasm::Type>& nt)
+                : remap(r), newType(nt) {}
+
+            void visitTupleExtract(wasm::TupleExtract* curr) {
+                if (auto* call = curr->tuple->dynCast<wasm::Call>()) {
+                    auto it = remap.find(call->target);
+                    if (it != remap.end()) {
+                        wasm::Type nt = newType.at(call->target);
+                        call->type = nt;
+                        if (!nt.isTuple()) {
+                            replaceCurrent(call);
+                        } else {
+                            curr->index = static_cast<wasm::Index>(it->second[curr->index]);
+                            curr->finalize();
+                        }
+                    }
+                }
+            }
+            void visitDrop(wasm::Drop* curr) {
+                if (auto* call = curr->value->dynCast<wasm::Call>()) {
+                    if (auto it = newType.find(call->target); it != newType.end()) {
+                        call->type = it->second;
+                        curr->finalize();
+                    }
+                }
+            }
+        };
+        CallSiteRewrite csr(prunedRemap, prunedNewType);
+        csr.walkModule(module);
+    }
+};
+
 #endif // SEGMEM_USE_LIBBINARYEN
 
 } // namespace
@@ -2487,6 +3252,13 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
             runner.add(std::make_unique<SegMemNonNullFlowPass>());
             runner.add(std::make_unique<SegMemPeepholePass>(dataBytesByGlobal, passOptions));
             runner.add(std::make_unique<SegMemOffsetFoldPass>());
+            runner.add("simplify-locals");
+            runner.add("vacuum");
+            runner.add(std::make_unique<SegMemPruneUnusedTupleReturnPass>());
+            runner.add(std::make_unique<SegMemFrameSROAPass>(passOptions));
+            runner.add(std::make_unique<SegMemDeadReadPass>());
+            runner.add(std::make_unique<SegMemTrampolineAndAliasPass>());
+            runner.add(std::make_unique<SegMemPeepholePass>(dataBytesByGlobal, passOptions));
             runner.add("licm");
             runner.add("inlining-optimizing");
             runner.add("optimize-instructions");
