@@ -86,3 +86,25 @@ Based on the A/B results below, `llvm2wat` has been cut over to **packed `i64` p
 | `14 graph BFS main x 5k` | 165.6 → 170.7 ms (0.97×) | 108.7 → 105.5 ms (**1.03×**) | 1718 → 1422 B (-17.2%) |
 | `16 reactive signals x 5k` | 3022.1 → 2391.2 ms (**1.26×**) | 1418.8 → 1392.0 ms (**1.02×**) | 13867 → 10650 B (-23.2%) |
 
+`ValType::Handle` and all legacy `handle.*` / `mem.*` / `LocalMem*` opcodes have since been retired in favor of packed `i64` + `ptr.*` across the VM, binary codec, JIT, Binaryen bridge, examples, and tests.
+
+---
+
+## 5. `i64` vs. a Distinct `ptr` Value Type in WAT/Wasm
+
+Even when a pointer is stored internally as an 8-byte `uint64_t` `(handle << 32) | off`, there is a separate design choice at the WAT/Wasm type-system level: keep **`i64`** (current choice) or introduce a distinct **`ptr`** value type.
+
+### Pros of a Distinct `ptr` Value Type
+* **Self-documenting WAT & safer cross-module/host linking:** `(func $sum (param ptr i64) (result i64))` makes pointer vs. integer parameters explicit and catches swapped arguments at compile/link time instead of trapping at runtime.
+* **Static misuse prevention:** Rejects passing an arbitrary `i64` to `ptr.free`, `ptr.read_*`, or `ptr.add` without an explicit zero-cost `ptr.from_i64` cast.
+* **Better debugging & future JIT metadata:** `TypedValue` can format `ptr(h=3, off=16)` instead of a raw 64-bit integer, and a future optimizing JIT can distinguish pointer locals from integer locals (helpful for `blocks[p >> 32]` hoisting).
+* **Zero runtime cost:** `ptr.to_i64` / `ptr.from_i64` are runtime no-ops on `Slot` and JIT registers, and `ptr.read_ptr`/`ptr.write_ptr` lower to `PtrReadI64`/`PtrWriteI64` in bytecode.
+
+### Cons of a Distinct `ptr` Value Type
+* **Binaryen (`wasm-opt`) optimization loss (biggest practical cost):** Standard Wasm has no `ptr` value type. Lowering `ptr` → `i64` cannot be safely lifted back because Binaryen passes (`coalesce-locals`, `local-cse`) can merge `ptr` and `i64` locals; lowering `ptr` → `eqref` turns `ptr.to_i64`/`from_i64` and ordered pointer comparisons into opaque shim calls and blocks `i64` optimizations.
+* **Extra ISA surface & cast noise:** With `i64`, `i64.const 0`, `i64.eqz`, `i64.eq/ne/lt_u/...`, `ptrtoint`, and `inttoptr` are all standard Wasm ops (zero extra opcodes). With `ptr`, you need `ptr.null`, `ptr.is_null`, `ptr.eq`, `ptr.to_i64`, `ptr.from_i64`, and `ptr.read_ptr`/`ptr.write_ptr`.
+
+### Decision
+* **Keep `i64` for now** to preserve maximum Binaryen optimization, smallest `.wasm` size, and minimal ISA surface—matching standard **Wasm64 (`memory64`)**, which also uses `i64` for pointers, while `MemoryStore` enforces 100% host safety at runtime.
+* **Revisit a distinct `ptr` type** only if hand-written WAT / strict host-ABI typing becomes a priority or if Binaryen is replaced by an Optrich-native IR optimizer.
+
