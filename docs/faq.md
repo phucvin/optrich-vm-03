@@ -143,6 +143,19 @@ At runtime, no—`ptr` values are 8-byte packed `(segment_id << 32) | offset` bi
 
 ---
 
+### Why do `ptr.read_*` / `ptr.write_*` take an extra `offset: i32` operand when `ptr` already contains an offset?
+
+Even though a `ptr` packs `(segment_id << 32) | base_offset`, every `ptr.read_* (p: ptr, off: i32)` and `ptr.write_* (p: ptr, off: i32, val: T)` takes a second `i32` displacement (added with 32-bit wrapping arithmetic to `p`'s low 32 bits before bounds checking; pass `0` to read directly at `p`):
+
+1. **Avoids `ptr.add` / repacking on struct fields and array indexing:** Accessing `p->field` (e.g., `+12`) or `buf[off]` would otherwise require emitting a `ptr.add` before every load/store. Folding `off` into the load/store performs the 32-bit addition directly on the unpacked low half in one instruction.
+2. **Enables VM/JIT superinstruction fusion:** The bytecode compiler (`src/compiler.cpp`) fuses `local.get $p` + `i32.const k` (or `local.get $off`) + `ptr.read_*` into single superinstructions (`LocalPtrReadI32Imm`, `LocalPtrReadI32`, and `*ToLocal` variants), eliminating intermediate stack pushes and dispatches.
+3. **Keeps the base pointer invariant for hoisting:** Leaving `$p` unchanged while varying `off` makes `segment_id` (`p >> 32`) manifestly loop-invariant, simplifying `blocks[p >> 32]` hoisting compared to mutating `$p` with `ptr.add`.
+4. **Continuity from the original `(handle, i32)` ISA:** Retaining the `(p, off)` shape when migrating from `mem.read_* (h: handle, off: i32)` preserved existing superinstructions and `llvm2wat` struct/array lowering patterns.
+
+See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-adopted) for the full design rationale.
+
+---
+
 ## Guest Rust & Build/Test Workflow
 
 ### Do all Rust guest modules need `#![no_std]` and a `#[global_allocator]`?
