@@ -47,17 +47,17 @@
       (then
         (block $__blk_2
           (nop)
-          (local.set $3 (i32.const 2))
+          (local.set $4 (i32.const 2))
           (local.set $1 (i32.const 1))
           (local.set $0 (loop $__loop_1 (result i32)
-            (local.set $4 (i32.add (local.get $1) (local.get $2)))
-            (if (result i32) (i32.lt_s (local.get $0) (local.tee $3 (i32.add (local.get $3) (i32.const 1))))
+            (local.set $3 (i32.add (local.get $1) (local.get $2)))
+            (if (result i32) (i32.gt_s (local.tee $4 (i32.add (local.get $4) (i32.const 1))) (local.get $0))
               (then
-                (local.get $4)
+                (local.get $3)
               )
               (else
                 (local.set $2 (local.get $1))
-                (local.set $1 (local.get $4))
+                (local.set $1 (local.get $3))
                 (br $__loop_1)
               )
             )
@@ -82,7 +82,7 @@
     (call $fn_trac_Lgl (ptr.data $g_alloc_a8e15f605e71e0f9adb68bed591a3106) (i32.const 6) (local.get $3))
     (call $fn_trac_0ps (ptr.data $g_alloc_16ed8eacd08657a14856cae9c441c776) (i32.const 7) (i64.const 2147483647))
     (call $fn_trac_SF0 (ptr.data $g_alloc_d975bacbd8c26838f5cb26807b831b6b) (i32.const 5) (f64.mul (f64.convert_i32_s (local.get $0)) (f64.const 0.5)))
-    (i32.add (local.get $3) (i32.add (local.get $2) (i32.add (local.get $0) (local.get $1))))
+    (i32.add (i32.add (i32.add (local.get $0) (local.get $1)) (local.get $2)) (local.get $3))
   )
   (func $fn_sat_E4q (param $0 f64) (param $1 f64) (result i64)
     (i64.add (i64.extend_i32_s (i32.trunc_sat_f64_s (local.get $0))) (i64.extend_i32_u (i32.trunc_sat_f64_u (local.get $1))))

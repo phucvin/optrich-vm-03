@@ -10,7 +10,7 @@
     (ptr.free (local.get $0))
   )
   (func $fn_trap_b5R (result i32)
-    (call_ref (type $__sig_0) (i32.const 10) (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 (ptr.from_i64 (i64.const 777))))))
+    (call_ref (type $__sig_0) (i32.const 10) (funcref.from_i32 (i32.const 777)))
   )
   (func $fn_trap_1LU (result i32)
     (ptr.read_i32 (ptr.from_i64 (i64.const 4290672328704)) (i32.const 0))

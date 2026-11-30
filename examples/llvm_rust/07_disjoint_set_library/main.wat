@@ -75,6 +75,6 @@
     )
     (call $fn_trac_iUK (ptr.data $g_alloc_1b2f10f69ce73648616295f18da675ee) (i32.const 10))
     (ptr.frame_free (local.get $0))
-    (i32.add (local.get $2) (i32.mul (local.get $10) (i32.const 10)))
+    (i32.add (i32.mul (local.get $10) (i32.const 10)) (local.get $2))
   )
 )

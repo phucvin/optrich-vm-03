@@ -21,9 +21,12 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wpedantic"
 #include "ir/effects.h"
+#include "ir/iteration.h"
 #include "parser/wat-parser.h"
 #include "pass.h"
 #include "support/colors.h"
+#include "wasm-builder.h"
+#include "wasm-traversal.h"
 #include "wasm.h"
 #pragma GCC diagnostic pop
 #endif
@@ -332,6 +335,7 @@ bool isI32Const(const SExpr& e, std::string_view val) {
 struct LowerCtx {
     std::vector<SExpr> dataNodes;
     std::vector<std::string> dataNames;
+    std::unordered_map<std::string, std::string> dataBytes; // "$name" -> raw bytes
     std::unordered_map<std::string, OpSig> typeSigs;
     std::vector<SExpr> typeNodes;
     std::set<std::string> usedShims;
@@ -534,6 +538,9 @@ SExpr lowerModule(const SExpr& mod, LowerCtx& ctx) {
             ctx.typeNodes.push_back(item);
         } else if (head == "data" && item.list.size() >= 2) {
             ctx.dataNames.push_back(item.list[1].text);
+            if (item.list.size() >= 3 && item.list[2].isString()) {
+                ctx.dataBytes[item.list[1].text] = item.list[2].text;
+            }
             ctx.dataNodes.push_back(item);
         } else if (head == "global" && item.list.size() >= 3) {
             std::string gname = item.list[1].text;
@@ -1315,6 +1322,1030 @@ SExpr liftModule(const SExpr& optMod, const LowerCtx& ctx) {
     return mkList(std::move(outMod));
 }
 
+#ifdef SEGMEM_USE_LIBBINARYEN
+
+// ---- Phase 2 Custom Binaryen IR Passes ----
+
+static bool isPtrReadShim(wasm::Name n) {
+    return n.str.rfind("__op_ptr_read_", 0) == 0;
+}
+
+static bool isPtrWriteShim(wasm::Name n) {
+    return n.str.rfind("__op_ptr_write_", 0) == 0;
+}
+
+static bool isCallRefShim(wasm::Name n) {
+    return n.str.rfind("__op_call_ref_", 0) == 0;
+}
+
+static bool getI32Const(wasm::Expression* e, uint32_t& out) {
+    if (auto* c = e ? e->dynCast<wasm::Const>() : nullptr) {
+        if (c->value.type == wasm::Type::i32) {
+            out = static_cast<uint32_t>(c->value.geti32());
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool getI64Const(wasm::Expression* e, int64_t& out) {
+    if (auto* c = e ? e->dynCast<wasm::Const>() : nullptr) {
+        if (c->value.type == wasm::Type::i64) {
+            out = c->value.geti64();
+            return true;
+        }
+    }
+    return false;
+}
+
+static void collectWrittenLocals(wasm::Expression* expr, std::unordered_set<wasm::Index>& out) {
+    if (!expr) return;
+    struct Scanner : public wasm::PostWalker<Scanner> {
+        std::unordered_set<wasm::Index>& out;
+        explicit Scanner(std::unordered_set<wasm::Index>& o) : out(o) {}
+        void visitLocalSet(wasm::LocalSet* curr) { out.insert(curr->index); }
+    };
+    Scanner s(out);
+    s.walk(expr);
+}
+
+static bool blockHasBranchTo(wasm::Expression* expr, wasm::Name target) {
+    if (!expr || !target.is()) return false;
+    struct Scanner : public wasm::PostWalker<Scanner> {
+        wasm::Name target;
+        bool found = false;
+        explicit Scanner(wasm::Name t) : target(t) {}
+        void visitBreak(wasm::Break* curr) {
+            if (curr->name == target) found = true;
+        }
+        void visitSwitch(wasm::Switch* curr) {
+            if (curr->default_ == target) found = true;
+            for (auto t : curr->targets) {
+                if (t == target) found = true;
+            }
+        }
+    };
+    Scanner s(target);
+    s.walk(expr);
+    return s.found;
+}
+
+static wasm::Name ensureWriteShim(wasm::Module& mod,
+                                  const wasm::PassOptions& opts,
+                                  const char* opName,
+                                  const char* shimName,
+                                  wasm::Type valType) {
+    wasm::Name name(shimName);
+    if (!mod.getFunctionOrNull(name)) {
+        auto fn = std::make_unique<wasm::Function>();
+        fn->name = name;
+        fn->module = "__segmem";
+        fn->base = opName;
+        fn->type = wasm::HeapType(wasm::Signature(
+            wasm::Type({wasm::Type(wasm::HeapType::eq, wasm::Nullable), wasm::Type::i32, valType}),
+            wasm::Type::none));
+        mod.addFunction(std::move(fn));
+        if (opts.funcEffectsMap) {
+            wasm::EffectAnalyzer eff(opts, mod);
+            eff.writesMemory = true;
+            eff.trap = true;
+            opts.funcEffectsMap->emplace(name, eff);
+        }
+    }
+    return name;
+}
+
+// Match (call $__op_ptr_from_i64 (i64.extend_i32_u (call $__op_funcref_to_i32 (ref.func $f))))
+static wasm::Name matchPtrFromRefFunc(wasm::Expression* e) {
+    auto* c1 = e ? e->dynCast<wasm::Call>() : nullptr;
+    if (!c1 || c1->target != "__op_ptr_from_i64" || c1->operands.size() != 1) return wasm::Name();
+    auto* ext = c1->operands[0]->dynCast<wasm::Unary>();
+    if (!ext || ext->op != wasm::UnaryOp::ExtendUInt32) return wasm::Name();
+    auto* c2 = ext->value->dynCast<wasm::Call>();
+    if (!c2 || c2->target != "__op_funcref_to_i32" || c2->operands.size() != 1) return wasm::Name();
+    auto* rf = c2->operands[0]->dynCast<wasm::RefFunc>();
+    return rf ? rf->func : wasm::Name();
+}
+
+// ---- Pass 1: SegMemOffsetFoldPass ----
+// Folds ptr.add into ptr.read_*/ptr.write_* and nested ptr.add, both directly
+// and across single-def / scoped local aliases ($tmp = ptr.add($base, c)).
+
+struct SegMemOffsetFoldPass : public wasm::Pass {
+    struct PtrAlias {
+        wasm::Index base;
+        uint32_t offset;
+        bool operator==(const PtrAlias& o) const { return base == o.base && offset == o.offset; }
+    };
+    using AliasEnv = std::unordered_map<wasm::Index, PtrAlias>;
+
+    static void invalidate(AliasEnv& env, wasm::Index local) {
+        env.erase(local);
+        for (auto it = env.begin(); it != env.end();) {
+            if (it->second.base == local) {
+                it = env.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    static void invalidateSet(AliasEnv& env, const std::unordered_set<wasm::Index>& locals) {
+        for (wasm::Index l : locals) invalidate(env, l);
+    }
+
+    static AliasEnv intersect(const AliasEnv& a, const AliasEnv& b) {
+        AliasEnv res;
+        for (const auto& [k, v] : a) {
+            auto it = b.find(k);
+            if (it != b.end() && it->second == v) {
+                res.emplace(k, v);
+            }
+        }
+        return res;
+    }
+
+    wasm::Expression* walkExpr(wasm::Expression* expr,
+                               wasm::Function* func,
+                               wasm::Builder& builder,
+                               AliasEnv& env) {
+        if (!expr) return nullptr;
+
+        if (auto* blk = expr->dynCast<wasm::Block>()) {
+            bool hasBr = blockHasBranchTo(blk, blk->name);
+            AliasEnv preEnv;
+            std::unordered_set<wasm::Index> written;
+            if (hasBr) {
+                preEnv = env;
+                collectWrittenLocals(blk, written);
+            }
+            for (auto& child : blk->list) {
+                child = walkExpr(child, func, builder, env);
+            }
+            if (hasBr) {
+                env = std::move(preEnv);
+                invalidateSet(env, written);
+            }
+            return blk;
+        }
+
+        if (auto* iff = expr->dynCast<wasm::If>()) {
+            iff->condition = walkExpr(iff->condition, func, builder, env);
+            AliasEnv trueEnv = env;
+            AliasEnv falseEnv = env;
+            iff->ifTrue = walkExpr(iff->ifTrue, func, builder, trueEnv);
+            if (iff->ifFalse) {
+                iff->ifFalse = walkExpr(iff->ifFalse, func, builder, falseEnv);
+            }
+            if (iff->ifTrue->type == wasm::Type::unreachable && iff->ifFalse) {
+                env = std::move(falseEnv);
+            } else if (iff->ifFalse && iff->ifFalse->type == wasm::Type::unreachable) {
+                env = std::move(trueEnv);
+            } else {
+                env = intersect(trueEnv, falseEnv);
+            }
+            return iff;
+        }
+
+        if (auto* lp = expr->dynCast<wasm::Loop>()) {
+            std::unordered_set<wasm::Index> written;
+            collectWrittenLocals(lp->body, written);
+            invalidateSet(env, written);
+            AliasEnv loopEnv = env;
+            lp->body = walkExpr(lp->body, func, builder, loopEnv);
+            invalidateSet(env, written);
+            return lp;
+        }
+
+        if (auto* ls = expr->dynCast<wasm::LocalSet>()) {
+            ls->value = walkExpr(ls->value, func, builder, env);
+            invalidate(env, ls->index);
+            // Check if value is (__op_ptr_add (local.get $base) (i32.const c))
+            if (auto* call = ls->value->dynCast<wasm::Call>()) {
+                uint32_t c = 0;
+                if (call->target == "__op_ptr_add" && call->operands.size() == 2 &&
+                    getI32Const(call->operands[1], c)) {
+                    if (auto* lg = call->operands[0]->dynCast<wasm::LocalGet>()) {
+                        if (lg->index != ls->index) {
+                            auto it = env.find(lg->index);
+                            if (it != env.end() && it->second.base != ls->index) {
+                                env[ls->index] = {it->second.base, it->second.offset + c};
+                            } else {
+                                env[ls->index] = {lg->index, c};
+                            }
+                        }
+                    }
+                }
+            }
+            return ls;
+        }
+
+        if (auto* call = expr->dynCast<wasm::Call>()) {
+            for (auto& op : call->operands) {
+                op = walkExpr(op, func, builder, env);
+            }
+
+            // 1) (__op_ptr_add p 0) -> p
+            // 2) (__op_ptr_add (__op_ptr_add p c1) c2) -> (__op_ptr_add p (c1+c2))
+            // 3) (__op_ptr_add (local.get $tmp) c2) where $tmp = $base + c1 -> (__op_ptr_add $base (c1+c2))
+            if (call->target == "__op_ptr_add" && call->operands.size() == 2) {
+                uint32_t c2 = 0;
+                if (getI32Const(call->operands[1], c2)) {
+                    if (c2 == 0) {
+                        return call->operands[0];
+                    }
+                    if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                        uint32_t c1 = 0;
+                        if (inner->target == "__op_ptr_add" && inner->operands.size() == 2 &&
+                            getI32Const(inner->operands[1], c1)) {
+                            call->operands[0] = inner->operands[0];
+                            call->operands[1] = builder.makeConst(wasm::Literal(static_cast<int32_t>(c1 + c2)));
+                            if (c1 + c2 == 0) return call->operands[0];
+                        }
+                    } else if (auto* lg = call->operands[0]->dynCast<wasm::LocalGet>()) {
+                        if (auto it = env.find(lg->index); it != env.end()) {
+                            uint32_t total = it->second.offset + c2;
+                            call->operands[0] = builder.makeLocalGet(it->second.base, func->getLocalType(it->second.base));
+                            call->operands[1] = builder.makeConst(wasm::Literal(static_cast<int32_t>(total)));
+                            if (total == 0) return call->operands[0];
+                        }
+                    }
+                }
+                return call;
+            }
+
+            // 4) Fold ptr.add into ptr.read_* / ptr.write_*
+            bool isRead = isPtrReadShim(call->target) && call->operands.size() == 2;
+            bool isWrite = isPtrWriteShim(call->target) && call->operands.size() == 3;
+            if (isRead || isWrite) {
+                uint32_t c2 = 0;
+                bool offIsConst = getI32Const(call->operands[1], c2);
+
+                // Direct: (__op_ptr_read/write (__op_ptr_add p off) c2 ...)
+                if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                    if (inner->target == "__op_ptr_add" && inner->operands.size() == 2) {
+                        uint32_t c1 = 0;
+                        if (offIsConst && getI32Const(inner->operands[1], c1)) {
+                            call->operands[0] = inner->operands[0];
+                            call->operands[1] = builder.makeConst(wasm::Literal(static_cast<int32_t>(c1 + c2)));
+                            return call;
+                        }
+                        if (offIsConst && c2 == 0) {
+                            call->operands[0] = inner->operands[0];
+                            call->operands[1] = inner->operands[1];
+                            return call;
+                        }
+                    }
+                }
+
+                // Local alias: (__op_ptr_read/write (local.get $tmp) c2 ...)
+                if (offIsConst) {
+                    if (auto* lg = call->operands[0]->dynCast<wasm::LocalGet>()) {
+                        if (auto it = env.find(lg->index); it != env.end()) {
+                            call->operands[0] = builder.makeLocalGet(it->second.base, func->getLocalType(it->second.base));
+                            call->operands[1] = builder.makeConst(wasm::Literal(static_cast<int32_t>(it->second.offset + c2)));
+                            return call;
+                        }
+                    }
+
+                    // Local tee: (__op_ptr_read/write (local.tee $tmp (__op_ptr_add (local.get $base) c1)) c2 [val])
+                    if (auto* tee = call->operands[0]->dynCast<wasm::LocalSet>()) {
+                        if (tee->isTee()) {
+                            if (auto* inner = tee->value->dynCast<wasm::Call>()) {
+                                uint32_t c1 = 0;
+                                if (inner->target == "__op_ptr_add" && inner->operands.size() == 2 &&
+                                    getI32Const(inner->operands[1], c1)) {
+                                    if (auto* baseLg = inner->operands[0]->dynCast<wasm::LocalGet>()) {
+                                        // Ensure $base is not modified by write's value operand.
+                                        bool safe = true;
+                                        if (isWrite) {
+                                            std::unordered_set<wasm::Index> valWritten;
+                                            collectWrittenLocals(call->operands[2], valWritten);
+                                            if (valWritten.count(baseLg->index)) safe = false;
+                                        }
+                                        if (safe) {
+                                            wasm::Index baseIdx = baseLg->index;
+                                            wasm::Index tmpIdx = tee->index;
+                                            auto* setStmt = builder.makeLocalSet(tmpIdx, tee->value);
+                                            call->operands[0] = builder.makeLocalGet(baseIdx, func->getLocalType(baseIdx));
+                                            call->operands[1] = builder.makeConst(wasm::Literal(static_cast<int32_t>(c1 + c2)));
+                                            return builder.makeBlock({setStmt, call});
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return call;
+        }
+
+        for (wasm::Expression*& child : wasm::ChildIterator(expr)) {
+            child = walkExpr(child, func, builder, env);
+        }
+        return expr;
+    }
+
+    void run(wasm::Module* module) override {
+        wasm::Builder builder(*module);
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body) continue;
+            AliasEnv env;
+            fn->body = walkExpr(fn->body, fn.get(), builder, env);
+        }
+    }
+};
+
+// ---- Pass 2: SegMemPeepholePass ----
+// 1. i32.wrap_i64(i64.extend_i32_u/s $x) local equivalence
+// 2. ptr.to_i64 / ptr.from_i64 & funcref.to_i32 / funcref.from_i32 inverse cancellation
+//    (including cross-local ref.func roundtrips and single-def if-i64 carrier retyping)
+// 3. call_ref(ref.func $f) devirtualization -> (call $f ...)
+// 4. Small constant ptr.fill (<= 24B) & ptr.copy from ptr.data (<= 8B) expansion
+
+struct SegMemPeepholePass : public wasm::Pass {
+    const std::unordered_map<std::string, std::string>& dataBytesByGlobal; // "__pdata_..." -> bytes
+    const wasm::PassOptions& passOptions;
+
+    SegMemPeepholePass(const std::unordered_map<std::string, std::string>& db,
+                       const wasm::PassOptions& opts)
+        : dataBytesByGlobal(db), passOptions(opts) {}
+
+    struct Env {
+        std::unordered_map<wasm::Index, wasm::Index> extToSrc;     // i64 ext local -> i32 src local
+        std::unordered_map<wasm::Index, wasm::Name> ptrToRefFunc;  // ptr local -> ref.func name
+    };
+
+    static void invalidate(Env& env, wasm::Index local) {
+        env.extToSrc.erase(local);
+        for (auto it = env.extToSrc.begin(); it != env.extToSrc.end();) {
+            if (it->second == local) it = env.extToSrc.erase(it);
+            else ++it;
+        }
+        env.ptrToRefFunc.erase(local);
+    }
+
+    static void invalidateSet(Env& env, const std::unordered_set<wasm::Index>& locals) {
+        for (wasm::Index l : locals) invalidate(env, l);
+    }
+
+    static Env intersect(const Env& a, const Env& b) {
+        Env res;
+        for (const auto& [k, v] : a.extToSrc) {
+            auto it = b.extToSrc.find(k);
+            if (it != b.extToSrc.end() && it->second == v) res.extToSrc.emplace(k, v);
+        }
+        for (const auto& [k, v] : a.ptrToRefFunc) {
+            auto it = b.ptrToRefFunc.find(k);
+            if (it != b.ptrToRefFunc.end() && it->second == v) res.ptrToRefFunc.emplace(k, v);
+        }
+        return res;
+    }
+
+    // Helper: split dst into (baseExpr, baseOffset, needsTmpLocal)
+    struct DstInfo {
+        wasm::Expression* baseExpr;
+        uint32_t baseOff;
+        bool isSimple; // local.get or global.get (can be safely duplicated)
+    };
+
+    static DstInfo analyzeDst(wasm::Expression* dst) {
+        if (auto* add = dst->dynCast<wasm::Call>()) {
+            uint32_t c = 0;
+            if (add->target == "__op_ptr_add" && add->operands.size() == 2 &&
+                getI32Const(add->operands[1], c)) {
+                auto* b = add->operands[0];
+                if (b->is<wasm::LocalGet>() || b->is<wasm::GlobalGet>()) {
+                    return {b, c, true};
+                }
+            }
+        }
+        if (dst->is<wasm::LocalGet>() || dst->is<wasm::GlobalGet>()) {
+            return {dst, 0, true};
+        }
+        return {dst, 0, false};
+    }
+
+    static wasm::Expression* cloneSimple(wasm::Expression* simple, wasm::Builder& builder) {
+        if (auto* lg = simple->dynCast<wasm::LocalGet>()) {
+            return builder.makeLocalGet(lg->index, lg->type);
+        }
+        if (auto* gg = simple->dynCast<wasm::GlobalGet>()) {
+            return builder.makeGlobalGet(gg->name, gg->type);
+        }
+        return simple;
+    }
+
+    wasm::Expression* expandConstWrites(wasm::Expression* dst,
+                                        const std::vector<uint8_t>& bytes,
+                                        wasm::Module& mod,
+                                        wasm::Function* func,
+                                        wasm::Builder& builder) {
+        DstInfo info = analyzeDst(dst);
+        std::vector<wasm::Expression*> stmts;
+        wasm::Expression* baseRef = info.baseExpr;
+        wasm::Index tmpIdx = 0;
+        bool usedTmp = false;
+        if (!info.isSimple) {
+            tmpIdx = wasm::Builder::addVar(func, wasm::Type(wasm::HeapType::eq, wasm::Nullable));
+            stmts.push_back(builder.makeLocalSet(tmpIdx, dst));
+            usedTmp = true;
+        }
+        auto getBase = [&]() -> wasm::Expression* {
+            if (usedTmp) {
+                return builder.makeLocalGet(tmpIdx, wasm::Type(wasm::HeapType::eq, wasm::Nullable));
+            }
+            return cloneSimple(baseRef, builder);
+        };
+
+        // Partition into chunks of 8, 4, 2, 1 bytes; emit highest offset first
+        // so any OOB trap on dst fires before mutating lower bytes.
+        struct Chunk { uint32_t off; uint32_t width; };
+        std::vector<Chunk> chunks;
+        uint32_t pos = 0;
+        uint32_t n = static_cast<uint32_t>(bytes.size());
+        while (pos < n) {
+            uint32_t rem = n - pos;
+            uint32_t w = (rem >= 8) ? 8 : (rem >= 4) ? 4 : (rem >= 2) ? 2 : 1;
+            chunks.push_back({pos, w});
+            pos += w;
+        }
+        for (size_t i = chunks.size(); i-- > 0;) {
+            uint32_t off = chunks[i].off;
+            uint32_t w = chunks[i].width;
+            wasm::Expression* offExpr = builder.makeConst(wasm::Literal(static_cast<int32_t>(info.baseOff + off)));
+            if (w == 8) {
+                uint64_t v = 0;
+                for (uint32_t b = 0; b < 8; ++b) v |= static_cast<uint64_t>(bytes[off + b]) << (b * 8);
+                wasm::Name shim = ensureWriteShim(mod, passOptions, "ptr.write_i64", "__op_ptr_write_i64", wasm::Type::i64);
+                stmts.push_back(builder.makeCall(shim, {getBase(), offExpr, builder.makeConst(wasm::Literal(static_cast<int64_t>(v)))}, wasm::Type::none));
+            } else if (w == 4) {
+                uint32_t v = 0;
+                for (uint32_t b = 0; b < 4; ++b) v |= static_cast<uint32_t>(bytes[off + b]) << (b * 8);
+                wasm::Name shim = ensureWriteShim(mod, passOptions, "ptr.write_i32", "__op_ptr_write_i32", wasm::Type::i32);
+                stmts.push_back(builder.makeCall(shim, {getBase(), offExpr, builder.makeConst(wasm::Literal(static_cast<int32_t>(v)))}, wasm::Type::none));
+            } else if (w == 2) {
+                uint32_t v = static_cast<uint32_t>(bytes[off]) | (static_cast<uint32_t>(bytes[off + 1]) << 8);
+                wasm::Name shim = ensureWriteShim(mod, passOptions, "ptr.write_u16", "__op_ptr_write_u16", wasm::Type::i32);
+                stmts.push_back(builder.makeCall(shim, {getBase(), offExpr, builder.makeConst(wasm::Literal(static_cast<int32_t>(v)))}, wasm::Type::none));
+            } else {
+                uint32_t v = bytes[off];
+                wasm::Name shim = ensureWriteShim(mod, passOptions, "ptr.write_u8", "__op_ptr_write_u8", wasm::Type::i32);
+                stmts.push_back(builder.makeCall(shim, {getBase(), offExpr, builder.makeConst(wasm::Literal(static_cast<int32_t>(v)))}, wasm::Type::none));
+            }
+        }
+        return (stmts.size() == 1) ? stmts[0] : builder.makeBlock(stmts);
+    }
+
+    wasm::Expression* walkExpr(wasm::Expression* expr,
+                               wasm::Module& mod,
+                               wasm::Function* func,
+                               wasm::Builder& builder,
+                               Env& env) {
+        if (!expr) return nullptr;
+
+        if (auto* blk = expr->dynCast<wasm::Block>()) {
+            bool hasBr = blockHasBranchTo(blk, blk->name);
+            Env preEnv;
+            std::unordered_set<wasm::Index> written;
+            if (hasBr) {
+                preEnv = env;
+                collectWrittenLocals(blk, written);
+            }
+            for (auto& child : blk->list) {
+                child = walkExpr(child, mod, func, builder, env);
+            }
+            if (hasBr) {
+                env = std::move(preEnv);
+                invalidateSet(env, written);
+            }
+            return blk;
+        }
+
+        if (auto* iff = expr->dynCast<wasm::If>()) {
+            iff->condition = walkExpr(iff->condition, mod, func, builder, env);
+            Env trueEnv = env;
+            Env falseEnv = env;
+            iff->ifTrue = walkExpr(iff->ifTrue, mod, func, builder, trueEnv);
+            if (iff->ifFalse) {
+                iff->ifFalse = walkExpr(iff->ifFalse, mod, func, builder, falseEnv);
+            }
+            if (iff->ifTrue->type == wasm::Type::unreachable && iff->ifFalse) {
+                env = std::move(falseEnv);
+            } else if (iff->ifFalse && iff->ifFalse->type == wasm::Type::unreachable) {
+                env = std::move(trueEnv);
+            } else {
+                env = intersect(trueEnv, falseEnv);
+            }
+            return iff;
+        }
+
+        if (auto* lp = expr->dynCast<wasm::Loop>()) {
+            std::unordered_set<wasm::Index> written;
+            collectWrittenLocals(lp->body, written);
+            invalidateSet(env, written);
+            Env loopEnv = env;
+            lp->body = walkExpr(lp->body, mod, func, builder, loopEnv);
+            invalidateSet(env, written);
+            return lp;
+        }
+
+        if (auto* ls = expr->dynCast<wasm::LocalSet>()) {
+            ls->value = walkExpr(ls->value, mod, func, builder, env);
+            invalidate(env, ls->index);
+            // Track $ext = i64.extend_i32_u/s($src)
+            if (auto* u = ls->value->dynCast<wasm::Unary>()) {
+                if (u->op == wasm::UnaryOp::ExtendUInt32 || u->op == wasm::UnaryOp::ExtendSInt32) {
+                    if (auto* lg = u->value->dynCast<wasm::LocalGet>()) {
+                        env.extToSrc[ls->index] = lg->index;
+                    } else if (auto* innerTee = u->value->dynCast<wasm::LocalSet>()) {
+                        if (innerTee->isTee()) {
+                            env.extToSrc[ls->index] = innerTee->index;
+                        }
+                    }
+                }
+            }
+            // Track $p = ptr.from_i64(i64.extend_i32_u(funcref.to_i32(ref.func $f)))
+            if (wasm::Name fnName = matchPtrFromRefFunc(ls->value); fnName.is()) {
+                env.ptrToRefFunc[ls->index] = fnName;
+            }
+            return ls;
+        }
+
+        if (auto* u = expr->dynCast<wasm::Unary>()) {
+            u->value = walkExpr(u->value, mod, func, builder, env);
+            if (u->op == wasm::UnaryOp::WrapInt64) {
+                // Direct: i32.wrap_i64(i64.extend_i32_u/s(x)) -> x
+                if (auto* inner = u->value->dynCast<wasm::Unary>()) {
+                    if (inner->op == wasm::UnaryOp::ExtendUInt32 ||
+                        inner->op == wasm::UnaryOp::ExtendSInt32) {
+                        return inner->value;
+                    }
+                }
+                // Local equivalence: i32.wrap_i64(local.get $ext) -> local.get $src
+                if (auto* lg = u->value->dynCast<wasm::LocalGet>()) {
+                    if (auto it = env.extToSrc.find(lg->index); it != env.extToSrc.end()) {
+                        return builder.makeLocalGet(it->second, func->getLocalType(it->second));
+                    }
+                }
+            }
+            return u;
+        }
+
+        if (auto* call = expr->dynCast<wasm::Call>()) {
+            for (auto& op : call->operands) {
+                op = walkExpr(op, mod, func, builder, env);
+            }
+
+            // Direct inverse cancellations
+            if (call->operands.size() == 1) {
+                if (call->target == "__op_ptr_to_i64") {
+                    if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                        if (inner->target == "__op_ptr_from_i64" && inner->operands.size() == 1) {
+                            return inner->operands[0];
+                        }
+                    }
+                } else if (call->target == "__op_ptr_from_i64") {
+                    if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                        if (inner->target == "__op_ptr_to_i64" && inner->operands.size() == 1) {
+                            return inner->operands[0];
+                        }
+                    }
+                } else if (call->target == "__op_funcref_to_i32") {
+                    if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                        if (inner->target == "__op_funcref_from_i32" && inner->operands.size() == 1) {
+                            return inner->operands[0];
+                        }
+                    }
+                } else if (call->target == "__op_funcref_from_i32") {
+                    if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
+                        if (inner->target == "__op_funcref_to_i32" && inner->operands.size() == 1) {
+                            return inner->operands[0];
+                        }
+                    }
+                    // Cross-local: funcref.from_i32(i32.wrap_i64(ptr.to_i64(local.get $p)))
+                    // where $p = ptr.from_i64(i64.extend_i32_u(funcref.to_i32(ref.func $f)))
+                    if (auto* wrap = call->operands[0]->dynCast<wasm::Unary>()) {
+                        if (wrap->op == wasm::UnaryOp::WrapInt64) {
+                            if (auto* toI64 = wrap->value->dynCast<wasm::Call>()) {
+                                if (toI64->target == "__op_ptr_to_i64" && toI64->operands.size() == 1) {
+                                    if (auto* lg = toI64->operands[0]->dynCast<wasm::LocalGet>()) {
+                                        if (auto it = env.ptrToRefFunc.find(lg->index); it != env.ptrToRefFunc.end()) {
+                                            if (auto* targetFn = mod.getFunctionOrNull(it->second)) {
+                                                return builder.makeRefFunc(targetFn->name, targetFn->type);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Devirtualize: (call $__op_call_ref_<sig> args... (ref.func $f)) -> (call $f args...)
+            if (isCallRefShim(call->target) && !call->operands.empty()) {
+                if (auto* rf = call->operands.back()->dynCast<wasm::RefFunc>()) {
+                    if (auto* targetFn = mod.getFunctionOrNull(rf->func)) {
+                        std::vector<wasm::Expression*> directArgs;
+                        directArgs.reserve(call->operands.size() - 1);
+                        for (size_t i = 0; i + 1 < call->operands.size(); ++i) {
+                            directArgs.push_back(call->operands[i]);
+                        }
+                        return builder.makeCall(targetFn->name, directArgs, targetFn->getResults(), call->isReturn);
+                    }
+                }
+            }
+
+            // Small constant ptr.fill (<= 24B)
+            if (call->target == "__op_ptr_fill" && call->operands.size() == 3) {
+                uint32_t byteVal = 0, len = 0;
+                if (getI32Const(call->operands[1], byteVal) &&
+                    getI32Const(call->operands[2], len) &&
+                    len > 0 && len <= 24) {
+                    std::vector<uint8_t> bytes(len, static_cast<uint8_t>(byteVal & 0xFFu));
+                    return expandConstWrites(call->operands[0], bytes, mod, func, builder);
+                }
+            }
+
+            // Small constant ptr.copy from ptr.data (<= 8B)
+            if (call->target == "__op_ptr_copy" && call->operands.size() == 3) {
+                uint32_t len = 0;
+                if (getI32Const(call->operands[2], len) && len > 0 && len <= 8) {
+                    if (auto* gg = call->operands[1]->dynCast<wasm::GlobalGet>()) {
+                        auto it = dataBytesByGlobal.find(std::string(gg->name.str));
+                        if (it != dataBytesByGlobal.end() && len <= it->second.size()) {
+                            std::vector<uint8_t> bytes(len);
+                            for (uint32_t i = 0; i < len; ++i) {
+                                bytes[i] = static_cast<uint8_t>(it->second[i]);
+                            }
+                            return expandConstWrites(call->operands[0], bytes, mod, func, builder);
+                        }
+                    }
+                }
+            }
+
+            return call;
+        }
+
+        for (wasm::Expression*& child : wasm::ChildIterator(expr)) {
+            child = walkExpr(child, mod, func, builder, env);
+        }
+        return expr;
+    }
+
+    // Retype single-def i64 locals carrying (if (result i64) (ptr.to_i64 p) (i64.const c))
+    // whose only uses are (call $__op_ptr_from_i64 (local.get $x)).
+    static void retypeIfPtrCarriers(wasm::Module& mod, wasm::Function* func, wasm::Builder& builder) {
+        if (!mod.getFunctionOrNull("__op_ptr_from_i64")) return;
+
+        struct UseScanner : public wasm::PostWalker<UseScanner> {
+            std::unordered_map<wasm::Index, uint32_t> defCount;
+            std::unordered_map<wasm::Index, wasm::LocalSet*> singleDef;
+            std::unordered_map<wasm::Index, uint32_t> getCount;
+            std::unordered_map<wasm::Index, uint32_t> fromI64GetCount;
+
+            void visitLocalSet(wasm::LocalSet* curr) {
+                if (curr->isTee()) {
+                    defCount[curr->index] += 2; // skip tees
+                    return;
+                }
+                if (++defCount[curr->index] == 1) {
+                    singleDef[curr->index] = curr;
+                }
+            }
+            void visitLocalGet(wasm::LocalGet* curr) {
+                getCount[curr->index]++;
+            }
+            void visitCall(wasm::Call* curr) {
+                if (curr->target == "__op_ptr_from_i64" && curr->operands.size() == 1) {
+                    if (auto* lg = curr->operands[0]->dynCast<wasm::LocalGet>()) {
+                        fromI64GetCount[lg->index]++;
+                    }
+                }
+            }
+        };
+
+        UseScanner scan;
+        scan.walk(func->body);
+
+        auto unwrapTailExpr = [](wasm::Expression* arm) -> wasm::Expression** {
+            if (auto* blk = arm->dynCast<wasm::Block>()) {
+                if (!blk->list.empty()) return &blk->list.back();
+            }
+            return nullptr;
+        };
+
+        auto isPtrToI64OrConst = [](wasm::Expression* e, bool& isPtrToI64) -> bool {
+            isPtrToI64 = false;
+            if (!e) return false;
+            if (auto* c = e->dynCast<wasm::Call>()) {
+                if (c->target == "__op_ptr_to_i64" && c->operands.size() == 1) {
+                    isPtrToI64 = true;
+                    return true;
+                }
+            }
+            int64_t dummy = 0;
+            return getI64Const(e, dummy);
+        };
+
+        std::unordered_map<wasm::Index, wasm::Index> replacedToPtrLocal;
+
+        for (const auto& [idx, defs] : scan.defCount) {
+            if (defs != 1) continue;
+            if (func->getLocalType(idx) != wasm::Type::i64) continue;
+            uint32_t gets = scan.getCount[idx];
+            if (gets == 0 || gets != scan.fromI64GetCount[idx]) continue;
+
+            wasm::LocalSet* def = scan.singleDef[idx];
+            auto* iff = def->value->dynCast<wasm::If>();
+            if (!iff || !iff->ifFalse || iff->type != wasm::Type::i64) continue;
+
+            // Check both arms (either direct expression or last expr of an untargeted block)
+            auto checkArm = [&](wasm::Expression*& arm, wasm::Expression**& tailSlot, bool& isPtr) -> bool {
+                if (auto* blk = arm->dynCast<wasm::Block>()) {
+                    if (blockHasBranchTo(blk, blk->name)) return false;
+                    tailSlot = unwrapTailExpr(blk);
+                    if (!tailSlot) return false;
+                    return isPtrToI64OrConst(*tailSlot, isPtr);
+                }
+                tailSlot = &arm;
+                return isPtrToI64OrConst(arm, isPtr);
+            };
+
+            wasm::Expression** trueTail = nullptr;
+            wasm::Expression** falseTail = nullptr;
+            bool trueIsPtr = false, falseIsPtr = false;
+            if (!checkArm(iff->ifTrue, trueTail, trueIsPtr)) continue;
+            if (!checkArm(iff->ifFalse, falseTail, falseIsPtr)) continue;
+            if (!trueIsPtr && !falseIsPtr) continue;
+
+            wasm::Type eqrefTy(wasm::HeapType::eq, wasm::Nullable);
+            auto convertTail = [&](wasm::Expression** slot, bool isPtr) {
+                if (isPtr) {
+                    *slot = (*slot)->cast<wasm::Call>()->operands[0];
+                } else {
+                    *slot = builder.makeCall("__op_ptr_from_i64", {*slot}, eqrefTy);
+                }
+            };
+            convertTail(trueTail, trueIsPtr);
+            convertTail(falseTail, falseIsPtr);
+            if (auto* tb = iff->ifTrue->dynCast<wasm::Block>()) tb->finalize();
+            if (auto* fb = iff->ifFalse->dynCast<wasm::Block>()) fb->finalize();
+            iff->finalize();
+
+            wasm::Index newLocal = wasm::Builder::addVar(func, eqrefTy);
+            def->index = newLocal;
+            def->finalize();
+            replacedToPtrLocal[idx] = newLocal;
+        }
+
+        if (!replacedToPtrLocal.empty()) {
+            struct Replacer : public wasm::PostWalker<Replacer> {
+                const std::unordered_map<wasm::Index, wasm::Index>& map;
+                wasm::Builder& builder;
+                Replacer(const std::unordered_map<wasm::Index, wasm::Index>& m, wasm::Builder& b)
+                    : map(m), builder(b) {}
+                void visitCall(wasm::Call* curr) {
+                    if (curr->target == "__op_ptr_from_i64" && curr->operands.size() == 1) {
+                        if (auto* lg = curr->operands[0]->dynCast<wasm::LocalGet>()) {
+                            if (auto it = map.find(lg->index); it != map.end()) {
+                                replaceCurrent(builder.makeLocalGet(
+                                    it->second, wasm::Type(wasm::HeapType::eq, wasm::Nullable)));
+                            }
+                        }
+                    }
+                }
+            };
+            Replacer rep(replacedToPtrLocal, builder);
+            rep.walk(func->body);
+        }
+    }
+
+    void run(wasm::Module* module) override {
+        wasm::Builder builder(*module);
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body) continue;
+            Env env;
+            fn->body = walkExpr(fn->body, *module, fn.get(), builder, env);
+            retypeIfPtrCarriers(*module, fn.get(), builder);
+        }
+    }
+};
+
+// ---- Pass 3: SegMemNonNullFlowPass ----
+// Dominator-based non-null propagation for eqref locals across ptr.is_null
+// branches and ptr.read_*/ptr.write_*/ptr.len dereferences.
+
+struct SegMemNonNullFlowPass : public wasm::Pass {
+    using NonNullSet = std::unordered_set<wasm::Index>;
+
+    static NonNullSet intersect(const NonNullSet& a, const NonNullSet& b) {
+        NonNullSet res;
+        for (wasm::Index x : a) {
+            if (b.count(x)) res.insert(x);
+        }
+        return res;
+    }
+
+    static bool isExprKnownNonNull(wasm::Expression* e, const NonNullSet& nonNull) {
+        if (!e) return false;
+        if (auto* lg = e->dynCast<wasm::LocalGet>()) {
+            return nonNull.count(lg->index) > 0;
+        }
+        if (auto* gg = e->dynCast<wasm::GlobalGet>()) {
+            return gg->name.str.rfind("__pdata_", 0) == 0;
+        }
+        if (matchPtrFromRefFunc(e).is()) {
+            return true;
+        }
+        if (auto* c = e->dynCast<wasm::Call>()) {
+            if (c->target == "__op_ptr_from_i64" && c->operands.size() == 1) {
+                int64_t v = 0;
+                if (getI64Const(c->operands[0], v) && v != 0) return true;
+            }
+        }
+        return false;
+    }
+
+    // Extract local index from (ref.is_null (local.get/tee $x))
+    static bool extractIsNullLocal(wasm::Expression* cond, wasm::Index& outIdx, bool& negated) {
+        negated = false;
+        if (auto* u = cond->dynCast<wasm::Unary>()) {
+            if (u->op == wasm::UnaryOp::EqZInt32) {
+                cond = u->value;
+                negated = true;
+            }
+        }
+        if (auto* rn = cond->dynCast<wasm::RefIsNull>()) {
+            if (auto* lg = rn->value->dynCast<wasm::LocalGet>()) {
+                outIdx = lg->index;
+                return true;
+            }
+            if (auto* ls = rn->value->dynCast<wasm::LocalSet>()) {
+                if (ls->isTee()) {
+                    outIdx = ls->index;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    wasm::Expression* walkExpr(wasm::Expression* expr,
+                               wasm::Function* func,
+                               wasm::Builder& builder,
+                               NonNullSet& nonNull) {
+        if (!expr) return nullptr;
+
+        if (auto* blk = expr->dynCast<wasm::Block>()) {
+            bool hasBr = blockHasBranchTo(blk, blk->name);
+            NonNullSet preSet;
+            std::unordered_set<wasm::Index> written;
+            if (hasBr) {
+                preSet = nonNull;
+                collectWrittenLocals(blk, written);
+            }
+            for (auto& child : blk->list) {
+                // Check for (br_if $b (ref.is_null $x)) BEFORE walking simplifies it away
+                wasm::Index brNullIdx = 0;
+                bool brHasNullCheck = false;
+                if (auto* br = child->dynCast<wasm::Break>()) {
+                    if (br->condition) {
+                        bool neg = false;
+                        if (extractIsNullLocal(br->condition, brNullIdx, neg) && !neg) {
+                            brHasNullCheck = true;
+                        }
+                    }
+                }
+                // Check for (if (ref.is_null $x) (then <unreachable>))
+                wasm::Index ifNullIdx = 0;
+                bool ifTrapsOnNull = false;
+                if (auto* iff = child->dynCast<wasm::If>()) {
+                    bool neg = false;
+                    if (!iff->ifFalse && iff->ifTrue->type == wasm::Type::unreachable &&
+                        extractIsNullLocal(iff->condition, ifNullIdx, neg) && !neg) {
+                        ifTrapsOnNull = true;
+                    }
+                }
+
+                child = walkExpr(child, func, builder, nonNull);
+
+                if (brHasNullCheck) nonNull.insert(brNullIdx);
+                if (ifTrapsOnNull) nonNull.insert(ifNullIdx);
+            }
+            if (hasBr) {
+                // Keep pre-block facts not overwritten in block, plus any facts valid on fallthrough
+                // only if no branch could have bypassed them; conservatively keep preSet \ written.
+                NonNullSet next;
+                for (wasm::Index x : preSet) {
+                    if (!written.count(x)) next.insert(x);
+                }
+                nonNull = std::move(next);
+            }
+            return blk;
+        }
+
+        if (auto* iff = expr->dynCast<wasm::If>()) {
+            wasm::Index condLocal = 0;
+            bool negated = false;
+            bool hasNullCond = extractIsNullLocal(iff->condition, condLocal, negated);
+
+            iff->condition = walkExpr(iff->condition, func, builder, nonNull);
+
+            NonNullSet trueSet = nonNull;
+            NonNullSet falseSet = nonNull;
+            if (hasNullCond) {
+                if (negated) trueSet.insert(condLocal);
+                else falseSet.insert(condLocal);
+            }
+
+            iff->ifTrue = walkExpr(iff->ifTrue, func, builder, trueSet);
+            if (iff->ifFalse) {
+                iff->ifFalse = walkExpr(iff->ifFalse, func, builder, falseSet);
+            }
+
+            if (iff->ifTrue->type == wasm::Type::unreachable) {
+                nonNull = std::move(falseSet);
+            } else if (iff->ifFalse && iff->ifFalse->type == wasm::Type::unreachable) {
+                nonNull = std::move(trueSet);
+            } else {
+                nonNull = intersect(trueSet, falseSet);
+            }
+            return iff;
+        }
+
+        if (auto* lp = expr->dynCast<wasm::Loop>()) {
+            std::unordered_set<wasm::Index> written;
+            collectWrittenLocals(lp->body, written);
+            for (wasm::Index l : written) nonNull.erase(l);
+            NonNullSet loopSet = nonNull;
+            lp->body = walkExpr(lp->body, func, builder, loopSet);
+            for (wasm::Index l : written) nonNull.erase(l);
+            return lp;
+        }
+
+        if (auto* ls = expr->dynCast<wasm::LocalSet>()) {
+            ls->value = walkExpr(ls->value, func, builder, nonNull);
+            if (isExprKnownNonNull(ls->value, nonNull)) {
+                nonNull.insert(ls->index);
+            } else {
+                nonNull.erase(ls->index);
+            }
+            return ls;
+        }
+
+        if (auto* rn = expr->dynCast<wasm::RefIsNull>()) {
+            rn->value = walkExpr(rn->value, func, builder, nonNull);
+            if (isExprKnownNonNull(rn->value, nonNull)) {
+                // Pure expressions (local.get, global.get, ptr.from_i64(const), ref.func chain)
+                return builder.makeConst(wasm::Literal(int32_t(0)));
+            }
+            if (auto* tee = rn->value->dynCast<wasm::LocalSet>()) {
+                if (tee->isTee() && nonNull.count(tee->index)) {
+                    auto* setStmt = builder.makeLocalSet(tee->index, tee->value);
+                    return builder.makeBlock({setStmt, builder.makeConst(wasm::Literal(int32_t(0)))});
+                }
+            }
+            return rn;
+        }
+
+        if (auto* call = expr->dynCast<wasm::Call>()) {
+            for (auto& op : call->operands) {
+                op = walkExpr(op, func, builder, nonNull);
+            }
+            // Dereference implies base pointer is non-null (null handle traps).
+            if ((isPtrReadShim(call->target) || isPtrWriteShim(call->target) ||
+                 call->target == "__op_ptr_len") && !call->operands.empty()) {
+                wasm::Expression* base = call->operands[0];
+                if (auto* lg = base->dynCast<wasm::LocalGet>()) {
+                    nonNull.insert(lg->index);
+                } else if (auto* tee = base->dynCast<wasm::LocalSet>()) {
+                    if (tee->isTee()) nonNull.insert(tee->index);
+                }
+            }
+            return call;
+        }
+
+        for (wasm::Expression*& child : wasm::ChildIterator(expr)) {
+            child = walkExpr(child, func, builder, nonNull);
+        }
+        return expr;
+    }
+
+    void run(wasm::Module* module) override {
+        wasm::Builder builder(*module);
+        for (auto& fn : module->functions) {
+            if (fn->imported() || !fn->body) continue;
+            NonNullSet nonNull;
+            fn->body = walkExpr(fn->body, fn.get(), builder, nonNull);
+        }
+    }
+};
+
+#endif // SEGMEM_USE_LIBBINARYEN
+
 } // namespace
 
 std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view optLevel) {
@@ -1440,13 +2471,32 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     }
 
     if (passOptions.optimizeLevel > 0 || passOptions.shrinkLevel > 0) {
+        std::unordered_map<std::string, std::string> dataBytesByGlobal;
+        for (const auto& [dname, bytes] : ctx.dataBytes) {
+            dataBytesByGlobal["__pdata_" + stripDollar(dname)] = bytes;
+        }
+
         wasm::PassRunner runner(&wasmMod, passOptions);
+        if (passOptions.optimizeLevel >= 2) {
+            runner.add(std::make_unique<SegMemOffsetFoldPass>());
+            runner.add(std::make_unique<SegMemPeepholePass>(dataBytesByGlobal, passOptions));
+            runner.add(std::make_unique<SegMemNonNullFlowPass>());
+        }
         runner.addDefaultOptimizationPasses();
         if (passOptions.optimizeLevel >= 2) {
+            runner.add(std::make_unique<SegMemNonNullFlowPass>());
+            runner.add(std::make_unique<SegMemPeepholePass>(dataBytesByGlobal, passOptions));
+            runner.add(std::make_unique<SegMemOffsetFoldPass>());
             runner.add("licm");
+            runner.add("inlining-optimizing");
+            runner.add("optimize-instructions");
+            runner.add("simplify-locals");
+            runner.add("coalesce-locals");
+            runner.add("dce");
             runner.add("vacuum");
             runner.add("remove-unused-brs");
             runner.add("optimize-instructions");
+            runner.add("remove-unused-module-elements");
         }
         runner.run();
     }

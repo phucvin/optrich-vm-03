@@ -1,4 +1,4 @@
-before: live_blocks=34 live_bytes=685 total_allocs=34 total_frees=0 peak_blocks=34 peak_bytes=685 total_bytes=685
+before: live_blocks=31 live_bytes=674 total_allocs=31 total_frees=0 peak_blocks=31 peak_bytes=674 total_bytes=674
 effect.total: 50
 init.total: 50
 init.bonus: 0
@@ -21,5 +21,5 @@ arena.slots_after_scope: 11
 arena.free_after_scope: 4
 arena.slots_after_reuse: 11
 arena.free_after_reuse: 3
-after_drop: live_blocks=34 live_bytes=685 total_allocs=103 total_frees=69 peak_blocks=80 peak_bytes=3522 total_bytes=4743
+after_drop: live_blocks=31 live_bytes=674 total_allocs=100 total_frees=69 peak_blocks=77 peak_bytes=3511 total_bytes=4732
 return: 100

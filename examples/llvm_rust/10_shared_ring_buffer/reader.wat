@@ -29,7 +29,7 @@
           )
         )
         (ptr.write_u8 (local.get $1) (i32.wrap_i64 (local.get $3)) (local.get $6))
-        (br_if $__loop_1 (i64.ne (local.tee $3 (i64.add (local.get $3) (i64.const 1))) (local.get $2)))
+        (br_if $__loop_1 (i64.ne (local.get $2) (local.tee $3 (i64.add (local.get $3) (i64.const 1)))))
       )
     )
     (local.get $2)
