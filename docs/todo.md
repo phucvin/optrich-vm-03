@@ -14,9 +14,9 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Bit/funnel shifts & byte-swaps (`llvm.bswap.*`, `llvm.bitreverse.*`, `llvm.fshl.*`, `llvm.fshr.*`).
   * Additional float/`libm` intrinsics (`llvm.fma.*`, `llvm.copysign.*`, `llvm.minnum.*`/`maxnum.*`, `llvm.round.*`, `llvm.rint.*`, and host-forwarded transcendentals `sin`/`cos`/`exp`/`log`/`pow`).
 * **Small SIMD vector scalarization (`<2 x i32>`, `<4 x i32>`, `<2 x i64>`, etc.):** Lex, parse, and scalarize fixed-width LLVM vector types and `insertelement`/`extractelement`/`shufflevector` so `-O2`/`-O3` auto-vectorized IR compiles without passing `-fno-vectorize -fno-slp-vectorize`.
-* **Rust `liballoc` slow-path helpers:** Standalone `--crate-type=lib` Rust crates inline `Vec::push`'s fast path but emit external calls to pre-monomorphized `liballoc` symbols (`alloc::raw_vec::RawVecInner::grow_one`, `finish_grow`, `handle_error`/`capacity_overflow`). Either:
-  * Synthesize builtin/stub WAT helpers in `llvm2wat` that double capacity via `ptr.alloc`/`ptr.realloc` and update `RawVecInner { cap, ptr }` in place (trapping on overflow/OOM), or
-  * Link the relevant `liballoc.rlib` LLVM bitcode before lowering so arbitrary `Vec::push` growth works without pre-sizing (`Vec::with_capacity`).
+* **Rust `liballoc` slow-path helpers & shared runtime module** (see [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md) for full context and implementation plan): Standalone `--crate-type=lib` Rust crates either emit external calls to pre-monomorphized `liballoc` symbols (`alloc::raw_vec::RawVecInner::grow_one`, `finish_grow`, `handle_error`/`capacity_overflow`) or duplicate 50+ lines of `RawVec` growth logic (and accidental `grow~*` exports) in every `-O` module. Either:
+  * Factor common `alloc`/`core` helpers into a shared `rust_alloc` / `rust_core` Wasm/WAT module imported by user modules (recommended; detailed in [`shared-rust-runtime-module.md`](shared-rust-runtime-module.md)), or
+  * Synthesize inline/local WAT helpers in `llvm2wat` or link `liballoc.rlib` bitcode before lowering so arbitrary `Vec::push` growth works without pre-sizing (`Vec::with_capacity`).
 
 ### 2. Additional Language Frontends
 * **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `ptr.alloc`/`ptr.free`, plus Zig ↔ Rust/C zero-copy slice interop.
