@@ -59,16 +59,17 @@ Compile with standard `rustc --target wasm32-unknown-unknown` (or `clang` / `zig
 
 ---
 
-### Why "Compile as `wasm32` IR, Convert Pointers to `i64` in Wasm" Is Not Viable
+## 2. Early Rejected Options
 
-You can represent SSA pointers as 64-bit `i64` / `ptr` values in Wasm locals, params, and returns, **but it breaks as soon as a pointer is stored in memory or cast to `usize`**. Compiling with `wasm32-unknown-unknown --emit=llvm-ir` while keeping 64-bit `ptr` inside `llvm2wat` fails for four structural reasons:
+### Rejected A: Compile as `wasm32` IR, Convert Pointers to `i64` in Wasm
+
+You can represent SSA pointers as 64-bit `i64` / `ptr` values in Wasm locals, params, and returns, **but it breaks as soon as a pointer is stored in memory or cast to `usize`**. Compiling with `wasm32-unknown-unknown --emit=llvm-ir` while keeping 64-bit `ptr` inside `llvm2wat` fails for three structural reasons:
 
 1. **Baked-in struct layouts & allocation sizes:** `rustc` and `clang` lower `sizeof(T)`, `alignof(T)`, struct field byte offsets (opaque-pointer `gep i8`), `Vec` element strides, and `memcpy` byte counts *before* `llvm2wat` sees the IR.
    * For example, for `struct Node { next: *mut Node, val: i32 }`, `rustc` computes `size_of::<Node>() == 8`, places `next` at `+0` and `val` at `+4`, and emits `malloc(8)` + `gep i8, ptr %node, 4`. Writing an 8-byte `i64` pointer at `+0` overwrites `val` at bytes `4..7`. Similarly, for `Vec<T>` (12 bytes: `ptr` at `+0`, `cap` at `+4`, `len` at `+8`), writing an 8-byte pointer at `+0` clobbers `cap`.
    * Inflating struct layouts in `llvm2wat` is not reliable because LLVM opaque pointers + `-O2` fold field accesses into raw byte offsets (`gep i8, ..., 4`) and constant-fold `sizeof` / `memcpy` lengths into plain `i32` constants.
 2. **`ptrtoint` / `usize` casts truncate the upper 32 bits:** `p as usize` (used throughout `core`/`alloc` for alignment checks, `NonNull`, `Rc`, `HashMap`, `BTreeMap`) emits `ptrtoint ptr %p to i32`, dropping the upper 32-bit `segment_id`.
 3. **LLVM `-O2` lowers pointer moves to `i32` loads/stores:** Passes like SROA, GVN, and `memcpy`-opt frequently lower copying a 4-byte pointer field into `load i32` + `store i32`. Those accesses no longer appear as pointer operations to `llvm2wat`.
-4. **Hybrid `32-bit usize` + `64-bit ptr`:** Rust's `core`/`alloc` assumes `size_of::<usize>() == size_of::<*const u8>()`, so `rustc` cannot target that combination today (and any custom target JSON still requires nightly `-Z build-std`).
 
 #### Theoretical Workarounds (and Why They Fall Short)
 
@@ -79,7 +80,17 @@ You can represent SSA pointers as 64-bit `i64` / `ptr` values in Wasm locals, pa
 
 ---
 
-## 2. Summary Comparison
+### Rejected B: Target `wasm64` in `rustc`, but Use `i32` Instead of `usize` for Size/Index
+
+This is **not supported in upstream `rustc`** (not even on nightly or via a custom target JSON):
+
+* **LLVM supports it, `rustc` does not:** LLVM's `datalayout` can separate pointer width from index width (`p:64:64:64:32` — 64-bit pointers with 32-bit GEP indices, as used by CHERI/Morello). However, upstream `rustc` has only a single `target-pointer-width` setting that governs **both** `sizeof(*const T)` and `sizeof(usize)`.
+* **`core`/`alloc` assume `size_of::<usize>() == size_of::<*const u8>()`:** Slice fat pointers (`&[T]`), `Vec` (`len`/`cap`), `Layout::size()`, `ptr::add(usize)`, and internal assertions/transmutes in `core` hardcode `usize` as pointer-sized. Forcing `target-pointer-width: "32"` with `p:64:64` in a custom target JSON triggers compiler/layout failures (decoupling `usize` from pointer width has only been prototyped in out-of-tree research forks such as CHERI Rust, and a custom target JSON would still require nightly `-Z build-std`).
+* **Partial mitigation on `wasm64` today:** Guest code can still use `u32`/`i32` explicitly for custom structs, arena/DSU indices, and FFI lengths (`Vec<u32>` instead of `Vec<usize>`, `fn process(p: *const i32, len: u32)`), though standard `&[T]` / `Vec<T>` / `String` will continue to store 64-bit `usize` metadata and emit 64-bit bounds checks.
+
+---
+
+## 3. Summary Comparison
 
 | Dimension | Current (`wasm64` + 64-bit `ptr`) | Option 1: 32-bit Packed `ptr` | Option 2: 32-bit Virtual Space | Option 3: `wasm32` Linear-in-Segment |
 | :--- | :--- | :--- | :--- | :--- |
@@ -97,7 +108,7 @@ You can represent SSA pointers as 64-bit `i64` / `ptr` values in Wasm locals, pa
 
 ---
 
-## 3. Documentation Update Checklist (Post-Implementation)
+## 4. Documentation Update Checklist (Post-Implementation)
 
 If one of the options above is implemented, update the following docs in order of priority:
 
