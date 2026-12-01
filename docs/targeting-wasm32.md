@@ -34,7 +34,7 @@ Keep the existing `LLVM IR → llvm2wat → SegMem` pipeline, change `LlvmModule
 
 ---
 
-### Option 2a: 32-Bit Software Virtual Address Space (Page Table / Software TLB) *(Planned First Direction)*
+### Option 2a: 32-Bit Software Virtual Address Space (Page Table / Software TLB)
 
 Keep the `LLVM IR → llvm2wat` pipeline, but treat a 32-bit `ptr` as a flat 32-bit guest virtual address rather than fixed `(segment_id, offset)` bitfields. `ptr.alloc(size)` carves out a non-overlapping range in the 4 GiB software virtual address space (each `Block` still holds its own host `uint8_t* data`), and `MemoryStore` resolves each address to its owning `Block` via a 2-level page table / radix tree + software TLB cache.
 
@@ -121,29 +121,34 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 | **Memory access speed** | Fast (`blocks[p >> 32]`) | Fast (`blocks[p >> k]`) | Slower (TLB / page-table lookup) | **Fastest** (`base + p + off`, 0 branches) | Fast (single `$mem` base) |
 | **Struct / `usize` footprint** | 8 B ptr & `usize` | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** |
 
-**Decision / Next Step:**
-* **Try Option 2a first** if preserving fine-grained per-allocation OOB/UAF trapping is a hard requirement: prototype the software TLB + page-table lookup and benchmark it against the `wasm64` baseline.
-* **Consider Option 2b** if maximum JIT/interpreter speed + zero-copy cross-module `wasm32` sharing is prioritized over per-allocation OOB/UAF trapping (keeping whole-sandbox host safety, page-0 null traps, and `PROT_READ` statics).
-* **Fallback to Option 1** only if per-allocation bounds are required and Option 2a's lookup cost proves too high on memory-bound loops.
+**Decision / Direction:**
+* **Implement all three (`Option 1`, `Option 2a`, `Option 2b`) behind a runtime `MemoryMode` selector** (e.g., `RuntimeConfig::memoryMode` / `--mem-mode=packed|vaddr|mmap`).
+* Because all three share the **exact same `wasm32-unknown-unknown` guest ABI and `.wasm` binary format**, the choice of memory backend is a pure runtime decision:
+  * **Identical guest bytecode:** Every `ptr` (`0x6E`) is an opaque 32-bit value manipulated via the same `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.add`, `ptr.read_*`, `ptr.write_*`, `ptr.to_i32`, `ptr.from_i32`, etc.); `funcref` IDs (`1..N`) live in segment 0 (`packed`) or guard page 0 (`vaddr`/`mmap`), so `Option<fn()>` niches and trap-on-data-deref behave identically; valid Rust/C pointer arithmetic (`p2 - p1`, alignment masks `(p + 7) & ~7`, ordering) works across all three.
+  * **Zero-overhead runtime dispatch:** The interpreter specializes a templated hot loop (`execLoop<MemoryMode>()`) with no per-access branch or virtual call, and the AArch64 baseline JIT switches on `MemoryMode` once **at JIT compile time** to emit the tailored inline fast path.
+  * **Runtime behavioral tradeoffs only:** `packed` trades allocation/segment capacity for fast O(1) `blocks[p >> k]` safety on constrained/32-bit hosts; `vaddr` provides full 4 GiB capacity + per-allocation OOB/UAF traps for untrusted plugins and debugging; `mmap` provides maximum throughput with whole-sandbox + guard-page + `PROT_READ`-static safety on 64-bit hosts. *(For uniform zero-copy host buffers across all three modes, provide a `rt.allocShared(size)` API in addition to `attachExternal`.)*
+  * **Apples-to-apples benchmarking:** Allows direct A/B/C benchmarks of `packed` vs. `vaddr` vs. `mmap` on the exact same `.wasm` binaries against the `wasm64` baseline.
 
 ---
 
-## 4. Implementation Plan (Option 2a Prototype; Option 2b Notes)
+## 4. Implementation Plan (Unified `wasm32` ISA + Runtime-Selectable Backends)
 
-1. **Virtual Address Space & `MemoryStore` Lookup (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`):**
-   * Partition the 32-bit guest address space: reserve page 0 (`0x0000_0000..0x0000_FFFF`) as null/guard + `funcref` ID space (so function pointers remain non-zero for `Option<fn()>` niches and trap immediately if dereferenced as data), a heap/data region, and a dedicated contiguous LIFO region for `ptr.frame_alloc` stack frames.
-   * **Option 2a:** Assign each `ptr.alloc(size)` / static `(data ...)` segment a non-overlapping software virtual range `[base, base + size)` with exact byte-level bounds stored per `Block` (recycled via size-classed free lists on `ptr.free`), and resolve addresses via a 2-level page table + small software TLB / MRU cache.
-   * **Option 2b alternative:** Reserve a 4 GiB (+ guard pages) `mmap` region with `MAP_NORESERVE` / `PROT_NONE`, back `ptr.alloc` / `ptr.free` / `ptr.realloc` with an out-of-band TLSF allocator, place static `(data ...)` in a `PROT_READ` sub-region, and add a `SIGSEGV` → `TrapError` handler (plus `rt.allocShared` or a high-bit slow path for external buffers).
+1. **Pluggable `MemoryMode` Backends (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`):**
+   * Introduce `enum class MemoryMode { Packed32, SoftVAddr, MmapTlsf }` (configurable on `Runtime` and via CLI `--mem-mode=packed|vaddr|mmap`).
+   * **Common invariant:** Reserve low addresses (`0x0000_0000..0x0000_FFFF` / segment 0) for null + `funcref` IDs so function pointers remain non-zero for `Option<fn()>` niches and trap immediately if dereferenced as data.
+   * **`Packed32` (Option 1):** 32-bit packed `(segment_id, offset)` (e.g., `12+20` or `16+16`) over `blocks_[id]` with existing LIFO `freeList_` reuse and `ptr.frame_alloc` arena.
+   * **`SoftVAddr` (Option 2a):** 32-bit software virtual address space with dedicated contiguous `ptr.frame_alloc` window, per-`Block` `[base, base + size)` ranges, size-classed free lists, and a 2-level page table + direct-mapped software TLB / MRU cache.
+   * **`MmapTlsf` (Option 2b):** 4 GiB (+ guard pages) `mmap` reservation (`MAP_NORESERVE` / `PROT_NONE`), out-of-band O(1) TLSF allocator, `PROT_READ` sub-region for static `(data ...)`, `SIGSEGV` → `TrapError` handler, and `rt.allocShared` (or high-bit slow path) for host-shared buffers.
 2. **VM, Binary Codec, JIT & Binaryen Bridge (`src/vm.cpp`, `src/compiler.cpp`, `src/wasm_binary.cpp`, `src/jit.cpp`, `src/binaryen_opt.cpp`):**
-   * Switch `ptr` (`0x6E`) to 32-bit (`ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`, `ptr.add` as 32-bit wrapping add).
-   * Wire `MemoryStore`'s lookup into interpreter fast paths and AArch64 baseline JIT inline fast paths (Option 2a: software TLB + direct-bounds `ptr.frame_alloc` fast path; Option 2b: direct `base + ptr + off` host load/store).
+   * Switch `ptr` (`0x6E`) to 32-bit (`ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`).
+   * Specialize interpreter hot loop (`execLoop<MemoryMode>()`) and compile-time AArch64 JIT codegen for all three fast paths (`blocks[p >> k]`, software TLB + frame-arena direct check, and direct `base + ptr + off` load/store).
    * Update Binaryen shim signatures in `src/binaryen_opt.cpp` for 32-bit `ptr` casts.
 3. **LLVM IR Frontend (`src/llvm_parser.cpp`, `src/llvm2wat.cpp`):**
    * Derive pointer size/alignment (`4` vs. `8`) from LLVM `target datalayout` (or switch `typeSize(Ptr)`/`typeAlign(Ptr)` to `4`).
    * Update `ptrtoint`/`inttoptr` (`i32`), `funcref` packing (`i32`), static relocations (`ptr.write_i32`), and `ptr.alloc` size lowering.
-4. **Regenerate Examples & A/B Benchmark (`scripts/regen_ll.sh`, `examples/`):**
-   * Switch `scripts/regen_ll.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, and regenerate `.ll` / `.wat` snapshots.
-   * Run `make test`, `make examples`, and A/B benchmarks (`make bench`, `make bench-llvm2wat`, `make bench-lang`) against the `wasm64` baseline to evaluate lookup overhead vs. 32-bit `usize`/footprint/size savings.
+4. **Regenerate Examples & A/B/C Benchmark (`scripts/regen_ll.sh`, `examples/`):**
+   * Switch `scripts/regen_ll.sh` and `benchmarks/lang_compare/run.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, and regenerate `.ll` / `.wat` snapshots.
+   * Run `make test`, `make examples`, `make test-asan`, and A/B/C benchmarks (`make bench`, `make bench-llvm2wat`, `make bench-lang`) across `packed`, `vaddr`, and `mmap` against the `wasm64` baseline (tracking interpreter/JIT latency, `.wasm` sizes, and peak guest memory).
 5. **Update Documentation:** Complete the checklist in §5.
 
 ---
