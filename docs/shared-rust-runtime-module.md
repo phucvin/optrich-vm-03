@@ -1,9 +1,12 @@
-# Shared Rust Runtime Module (`rust_alloc` / `rust_core`)
+# Shared Rust Runtime Module (`rust_alloc` / `rust_core`) *(Needs More Work)*
 
-This document describes the design, current implementation, and future roadmap for factoring common Rust `alloc`/`core` slow-path helpers (such as `RawVecInner::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow`) out of compiled Rust modules into **shared SegMem Wasm/WAT runtime modules** that user modules import and call.
+> [!WARNING]
+> **Status: Needs More Work.** While initial prototypes for Phases 1–8 have been implemented, Rust `std` support and shared `core`/`alloc`/`std` module factoring are **not yet at the desired state** and need further design and implementation work in the future (especially around separating `std` collection/runtime code cleanly from user modules, Binaryen compatibility, and broader `std` coverage).
+
+This document describes the design, current prototype implementation, and future roadmap for factoring common Rust `alloc`/`core` slow-path helpers (such as `RawVecInner::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow`) out of compiled Rust modules into **shared SegMem Wasm/WAT runtime modules** that user modules import and call.
 
 > [!NOTE]
-> **Current Status:** **Phases 1–8 are implemented** across `llvm2wat`, `Runtime`, `segmem`, and `scripts/build_std_shards.sh`, targeting 32-bit `wasm32-unknown-unknown` (`RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`) with stateless symbol shortening, two-phase cyclic module linking, `i128` + SIMD vector scalarization + full intrinsics, `--mono-cache-dir` generic extraction, `--shard-std-dir` `core`/`alloc`/`std` sharding, and the `std_pal` host PAL enabling full standard Rust (`Vec`, `String`, `BTreeMap`, `HashMap`, zero `#![no_std]`) in ~18 KB `.wasm` user modules.
+> **Prototype Snapshot:** Phases 1–8 prototypes exist across `llvm2wat`, `Runtime`, `segmem`, and `scripts/build_std_shards.sh`, targeting 32-bit `wasm32-unknown-unknown` (`RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`) with stateless symbol shortening, two-phase cyclic module linking, `i128` + SIMD vector scalarization + intrinsics, `--mono-cache-dir` generic extraction, `--shard-std-dir` `core`/`alloc`/`std` sharding, and the `std_pal` host PAL (`examples/llvm_rust_std/01_std_collections/main.rs`).
 
 ---
 

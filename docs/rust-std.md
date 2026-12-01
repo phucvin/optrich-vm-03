@@ -1,6 +1,9 @@
-# Running Full Rust `std` on SegMem VM
+# Running Full Rust `std` on SegMem VM *(Experimental — Needs More Work)*
 
-`segmem-vm-01` supports compiling and running **full standard Rust (`std`)**—without `#![no_std]`—including `Vec`, `String`, `BTreeMap`, `HashMap`, and host I/O, clock, and RNG primitives. Rust code is compiled with standard `rustc --target wasm32-unknown-unknown`, lowered from LLVM IR to SegMem Wasm bytecode (`0x6E` `ptr` + `0xF0` memory opcodes) by `llvm2wat`, and executed in both the computed-goto VM interpreter and the AArch64 baseline `--jit`.
+> [!WARNING]
+> **Status: Experimental / Needs More Work.** Full Rust `std` support is currently an early prototype and is **not yet at the desired state**. Key gaps still need future work (e.g., cleaner separation of `std`/`alloc`/`core` collections from user modules, fixing Binaryen optimization compatibility so `--no-binaryen` is not required, and broader `std` surface coverage beyond `Vec`/`String`/`BTreeMap`/`HashMap` + `std_pal`).
+
+`segmem-vm-01` has experimental support for compiling and running **standard Rust (`std`)**—without `#![no_std]`—including `Vec`, `String`, `BTreeMap`, `HashMap`, and host I/O, clock, and RNG primitives. Rust code is compiled with standard `rustc --target wasm32-unknown-unknown`, lowered from LLVM IR to SegMem Wasm bytecode (`0x6E` `ptr` + `0xF0` memory opcodes) by `llvm2wat`, and executed in both the computed-goto VM interpreter and the AArch64 baseline `--jit`.
 
 ---
 
