@@ -34,17 +34,35 @@ Keep the existing `LLVM IR → llvm2wat → SegMem` pipeline, change `LlvmModule
 
 ---
 
-### Option 2: 32-Bit Segmented Virtual Address Space (Software Page Table / Radix Tree) *(Planned First Direction)*
+### Option 2a: 32-Bit Software Virtual Address Space (Page Table / Software TLB) *(Planned First Direction)*
 
-Keep the `LLVM IR → llvm2wat` pipeline, but treat a 32-bit `ptr` as a flat 32-bit guest virtual address rather than fixed `(segment_id, offset)` bitfields. `ptr.alloc(size)` carves out a non-overlapping range in the 4 GiB address space, and `MemoryStore` resolves each address to its owning `Block` via a radix tree, 2-level page table, or software TLB cache.
+Keep the `LLVM IR → llvm2wat` pipeline, but treat a 32-bit `ptr` as a flat 32-bit guest virtual address rather than fixed `(segment_id, offset)` bitfields. `ptr.alloc(size)` carves out a non-overlapping range in the 4 GiB software virtual address space (each `Block` still holds its own host `uint8_t* data`), and `MemoryStore` resolves each address to its owning `Block` via a 2-level page table / radix tree + software TLB cache.
 
 * **Positive impacts:**
   * **Stable Rust (`wasm32-unknown-unknown`)** + **zero-copy cross-module `&[T]` / `&mut T`**.
+  * **Preserves fine-grained per-allocation bounds & UAF traps** as well as zero-copy host `attachExternal` buffers and full host-OS portability (no `mmap` or `SIGSEGV` handlers).
   * **No artificial 64 KiB / 1 MiB per-allocation cap:** Supports both millions of tiny allocations and large multi-megabyte buffers within 4 GiB total.
   * **Natural pointer arithmetic:** `ptr.add` becomes plain `i32.add`; `ptrtoint`, `inttoptr`, and pointer subtraction (`p2 - p1`) work natively.
 * **Negative impacts:**
-  * **Slower every-access lookup:** Loses direct O(1) `blocks[p >> 32]` array indexing. Every `ptr.read_*` / `ptr.write_*` must walk a page table / radix tree or probe a software TLB to enforce per-allocation bounds, adding overhead in both the interpreter and JIT.
+  * **Slower every-access lookup:** Loses direct O(1) `blocks[p >> 32]` array indexing. Every `ptr.read_*` / `ptr.write_*` must probe a software TLB or walk a page table to enforce per-allocation bounds, adding overhead in both the interpreter and JIT.
   * **Fragmentation & UAF reuse tradeoffs:** Long-running workloads must reuse freed virtual ranges, which weakens deterministic UAF trapping unless quarantine/guard policies are added.
+
+---
+
+### Option 2b: Shared 4 GiB `mmap` Arena + Guard Pages + Out-of-Band TLSF Allocator
+
+Keep the `LLVM IR → llvm2wat` pipeline and a single VM-managed 32-bit address space shared across all modules, but back the 4 GiB region with a single OS `mmap` reservation (`MAP_NORESERVE` / `PROT_NONE`, committed on demand) flanked by guard pages (page 0 for null/`funcref` traps and an upper guard region at 4 GiB). `ptr` is a 32-bit byte offset from the arena base, and `ptr.alloc` / `ptr.free` / `ptr.realloc` are served by an O(1) **TLSF** (Two-Level Segregated Fit) allocator with **out-of-band** metadata in host memory so guest overflows cannot corrupt the allocator.
+
+* **Positive impacts:**
+  * **Fastest possible memory access (faster than current `wasm64`):** `ptr.read_*` / `ptr.write_*` compiles to a direct host load/store `*(T*)(base + ptr + off)` — **1–2 instructions in the AArch64 JIT with zero branches and zero table lookups**.
+  * **Stable Rust (`wasm32-unknown-unknown`)** + **zero-copy cross-module `&[T]` / `&mut T`:** Because all modules share the single VM-managed TLSF arena, raw pointers and slices pass across module boundaries without wrappers or copying.
+  * **O(1) deterministic allocation up to 4 GiB:** Low fragmentation via TLSF, with no 64 KiB / 4K-segment limits.
+  * **Full 4-byte pointer / `usize` footprint & `.wasm` size wins** (`Vec` 12 B, `&[T]` 8 B, no `i32.wrap_i64`).
+  * **Read-only static data still traps:** Static `(data ...)` segments can be placed in a page-aligned `PROT_READ` sub-region of the `mmap`.
+* **Negative impacts:**
+  * **Loses per-allocation OOB and UAF trapping:** Whole-sandbox host safety, page-0 null/`funcref` traps, and `PROT_READ` static-data traps are preserved, but an out-of-bounds write in allocation A can silently overwrite adjacent allocation B, and reading a freed pointer will not trap (existing trap tests like `06_trap_use_after_free` and `07_trap_oob_overflow` would change semantics unless a checked mode is retained).
+  * **Zero-copy `attachExternal` changes:** Arbitrary host `uint8_t*` buffers cannot live inside the fixed 4 GiB `mmap` without copying; the host either allocates shared buffers *from* the VM arena (`rt.allocShared`) or uses a high-bit/range slow path.
+  * **Platform & signal-handler complexity:** Converting guard-page `SIGSEGV` faults into clean C++ `TrapError` exceptions requires a signal handler (or a 1-instruction range check), and reserving 4–8 GiB of virtual address space requires a 64-bit host OS (not directly usable on 32-bit or browser Wasm hosts without a fallback).
 
 ---
 
@@ -94,36 +112,38 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 
 ## 3. Summary Comparison
 
-| Dimension | Current (`wasm64` + 64-bit `ptr`) | Option 1: 32-bit Packed `ptr` | Option 2: 32-bit Virtual Space | Option 3: `wasm32` Linear-in-Segment |
-| :--- | :--- | :--- | :--- | :--- |
-| **Rust toolchain** | Nightly + `-Z build-std` | **Stable `wasm32`** | **Stable `wasm32`** | **Stable `wasm32`** (any lang) |
-| **Zero-copy `&[T]` across modules** | Yes | Yes | Yes | No (needs wrappers/copying) |
-| **Per-alloc bounds & UAF traps** | Strong (LIFO reuse; 4B quarantine cap) | Same LIFO reuse; smaller quarantine cap | Moderate (addr reuse) | No (whole-memory bounds only) |
-| **Max alloc / live segments** | 4 GiB / 4B live | Tight (e.g., 64 KiB / 65K live) | Up to 4 GiB total | 4 GiB per module |
-| **Memory access speed** | Fast (`blocks[p >> 32]`) | Fast (`blocks[p >> k]`) | Slower (radix/TLB lookup) | Fast (single `$mem` base) |
-| **Struct / `usize` footprint** | 8 B ptr & `usize` | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** |
+| Dimension | Current (`wasm64` + 64-bit `ptr`) | Option 1: 32-bit Packed `ptr` | Option 2a: 32-bit Software VAddr | Option 2b: 4 GiB `mmap` + TLSF | Option 3: `wasm32` Linear-in-Segment |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Rust toolchain** | Nightly + `-Z build-std` | **Stable `wasm32`** | **Stable `wasm32`** | **Stable `wasm32`** | **Stable `wasm32`** (any lang) |
+| **Zero-copy `&[T]` across modules** | Yes | Yes | Yes | Yes | No (needs wrappers/copying) |
+| **Per-alloc bounds & UAF traps** | Strong (LIFO reuse; 4B quarantine cap) | Same LIFO reuse; smaller quarantine cap | Moderate (addr reuse) | No (whole-sandbox + guard pages only) | No (whole-memory bounds only) |
+| **Max alloc / live segments** | 4 GiB / 4B live | Tight (e.g., 64 KiB / 65K live) | Up to 4 GiB total | Up to 4 GiB total | 4 GiB per module |
+| **Memory access speed** | Fast (`blocks[p >> 32]`) | Fast (`blocks[p >> k]`) | Slower (TLB / page-table lookup) | **Fastest** (`base + p + off`, 0 branches) | Fast (single `$mem` base) |
+| **Struct / `usize` footprint** | 8 B ptr & `usize` | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** | **4 B ptr & `usize`** |
 
 **Decision / Next Step:**
-* **Try Option 2 first:** It is the only path that achieves **stable `wasm32-unknown-unknown` Rust** while preserving unrestricted zero-copy cross-module `&[T]`/`&mut T` sharing and arbitrary allocation sizes. We will prototype Option 2 and benchmark its software-TLB / page-table lookup cost against the current `wasm64` baseline before considering Option 1 as a fallback.
+* **Try Option 2a first** if preserving fine-grained per-allocation OOB/UAF trapping is a hard requirement: prototype the software TLB + page-table lookup and benchmark it against the `wasm64` baseline.
+* **Consider Option 2b** if maximum JIT/interpreter speed + zero-copy cross-module `wasm32` sharing is prioritized over per-allocation OOB/UAF trapping (keeping whole-sandbox host safety, page-0 null traps, and `PROT_READ` statics).
+* **Fallback to Option 1** only if per-allocation bounds are required and Option 2a's lookup cost proves too high on memory-bound loops.
 
 ---
 
-## 4. Implementation Plan (Option 2 Prototype)
+## 4. Implementation Plan (Option 2a Prototype; Option 2b Notes)
 
 1. **Virtual Address Space & `MemoryStore` Lookup (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`):**
    * Partition the 32-bit guest address space: reserve page 0 (`0x0000_0000..0x0000_FFFF`) as null/guard + `funcref` ID space (so function pointers remain non-zero for `Option<fn()>` niches and trap immediately if dereferenced as data), a heap/data region, and a dedicated contiguous LIFO region for `ptr.frame_alloc` stack frames.
-   * Assign each `ptr.alloc(size)` / static `(data ...)` segment a non-overlapping virtual range `[base, base + size)` with exact byte-level bounds stored per `Block` (and recycled via size-classed free lists on `ptr.free`).
-   * Implement fast address-to-block resolution using a 2-level page table / page directory + small software TLB (or MRU cache) so common sequential/struct accesses avoid full tree walks while preserving exact per-allocation bounds and UAF traps.
+   * **Option 2a:** Assign each `ptr.alloc(size)` / static `(data ...)` segment a non-overlapping software virtual range `[base, base + size)` with exact byte-level bounds stored per `Block` (recycled via size-classed free lists on `ptr.free`), and resolve addresses via a 2-level page table + small software TLB / MRU cache.
+   * **Option 2b alternative:** Reserve a 4 GiB (+ guard pages) `mmap` region with `MAP_NORESERVE` / `PROT_NONE`, back `ptr.alloc` / `ptr.free` / `ptr.realloc` with an out-of-band TLSF allocator, place static `(data ...)` in a `PROT_READ` sub-region, and add a `SIGSEGV` → `TrapError` handler (plus `rt.allocShared` or a high-bit slow path for external buffers).
 2. **VM, Binary Codec, JIT & Binaryen Bridge (`src/vm.cpp`, `src/compiler.cpp`, `src/wasm_binary.cpp`, `src/jit.cpp`, `src/binaryen_opt.cpp`):**
    * Switch `ptr` (`0x6E`) to 32-bit (`ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`, `ptr.add` as 32-bit wrapping add).
-   * Wire `MemoryStore`'s virtual-address lookup into interpreter fast paths and AArch64 baseline JIT inline fast paths (plus a fast direct-bounds path for the contiguous `ptr.frame_alloc` region).
+   * Wire `MemoryStore`'s lookup into interpreter fast paths and AArch64 baseline JIT inline fast paths (Option 2a: software TLB + direct-bounds `ptr.frame_alloc` fast path; Option 2b: direct `base + ptr + off` host load/store).
    * Update Binaryen shim signatures in `src/binaryen_opt.cpp` for 32-bit `ptr` casts.
 3. **LLVM IR Frontend (`src/llvm_parser.cpp`, `src/llvm2wat.cpp`):**
    * Derive pointer size/alignment (`4` vs. `8`) from LLVM `target datalayout` (or switch `typeSize(Ptr)`/`typeAlign(Ptr)` to `4`).
    * Update `ptrtoint`/`inttoptr` (`i32`), `funcref` packing (`i32`), static relocations (`ptr.write_i32`), and `ptr.alloc` size lowering.
 4. **Regenerate Examples & A/B Benchmark (`scripts/regen_ll.sh`, `examples/`):**
    * Switch `scripts/regen_ll.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, and regenerate `.ll` / `.wat` snapshots.
-   * Run `make test`, `make examples`, and A/B benchmarks (`make bench`, `make bench-llvm2wat`) against the `wasm64` baseline to evaluate lookup overhead vs. 32-bit `usize`/footprint savings.
+   * Run `make test`, `make examples`, and A/B benchmarks (`make bench`, `make bench-llvm2wat`, `make bench-lang`) against the `wasm64` baseline to evaluate lookup overhead vs. 32-bit `usize`/footprint/size savings.
 5. **Update Documentation:** Complete the checklist in §5.
 
 ---
@@ -134,17 +154,17 @@ If one of the options above is implemented, update the following docs in order o
 
 ### Core Docs & Site (Must Update)
 * [`README.md`](../README.md) — Project overview, target triple (`wasm64-unknown-unknown` → `wasm32-unknown-unknown`), and pointer model summary.
-* [`docs/architecture.md`](architecture.md) — `ptr` (`0x6E`) representation (32-bit packed split or 32-bit virtual address space), `MemoryStore` lookup/bounds/UAF semantics, and `ptr.to_i32`/`ptr.from_i32` (if replacing `i64` casts).
+* [`docs/architecture.md`](architecture.md) — `ptr` (`0x6E`) representation (32-bit packed split, 32-bit software virtual space, or 4 GiB `mmap` + TLSF), `MemoryStore` lookup/bounds/UAF semantics, and `ptr.to_i32`/`ptr.from_i32` (if replacing `i64` casts).
 * [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) — Compiler commands (`rustc --target wasm32-unknown-unknown`, `clang --target=wasm32-unknown-unknown`, `zig -target wasm32-freestanding`), removal of nightly/`-Z build-std` sysroot instructions, and pointer lowering notes.
 * [`docs/faq.md`](faq.md) — *"Why does `segmem-vm-01` target `wasm64-unknown-unknown`..."*, unified `ptr` description, and `MemoryStore` / performance answers.
 * [`docs/multi-language-compilation.md`](multi-language-compilation.md) — Language/target matrix and pointer-width rationale.
 * [`examples/llvm_rust/README.md`](../examples/llvm_rust/README.md) — `.ll` generation instructions (`make regen-ll` / target triple).
 * [`site/index.html`](../site/index.html) — Landing page / playground copy referencing `wasm64`, 64-bit `ptr`, and `ptr.to_i64`.
 
-### Technical Deep-Dives & Walkthroughs (Update for Options 1 & 2)
+### Technical Deep-Dives & Walkthroughs (Update for Options 1, 2a & 2b)
 * [`docs/pointer-consideration.md`](pointer-consideration.md) — Add a section documenting the 64-bit → 32-bit `ptr` change, capacity/UAF tradeoffs, and A/B benchmarks.
 * [`docs/binaryen-optimization.md`](binaryen-optimization.md) & [`docs/binaryen-optimization-opportunities.md`](binaryen-optimization-opportunities.md) — Update `ptr` shim signatures (`i64` → `i32` if changed) and remove/revise `i32.wrap_i64` items that disappear with 32-bit `usize`.
-* [`docs/memory-access-performance.md`](memory-access-performance.md) — Update per-access unpacking / lookup cost (especially for Option 2's page table / radix tree / software TLB).
+* [`docs/memory-access-performance.md`](memory-access-performance.md) — Update per-access unpacking / lookup cost (Option 2a's page table / software TLB or Option 2b's `mmap` guard-page fast path).
 * [`docs/segmented-memory-proposal.md`](segmented-memory-proposal.md) — Update the proposed `ptr` bit-width and semantics.
 * [`walkthrough/07_disjoint_set_library.md`](../walkthrough/07_disjoint_set_library.md) — Refresh `.ll`/`.wat` snippets and `usize` (`i64` → `i32`) explanations after regenerating examples.
 
