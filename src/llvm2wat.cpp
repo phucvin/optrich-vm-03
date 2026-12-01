@@ -442,24 +442,177 @@ bool isIgnoredDecl(std::string_view name) {
 
 // Returns true if `name` is a Rust v0 mangled symbol whose defining crate (first `Cs<hash>_`
 // crate root in the path) is `core` (`4core`) or `alloc` (`5alloc`).
-bool isRustStdDefiningCrate(std::string_view name) {
-    if (!name.starts_with("_R")) return false;
+struct RustV0SymbolInfo {
+    bool valid = false;
+    std::string definingCrate;
+    std::string topSubmodule;
+    std::string canonicalSymbol;
+    bool hasClosure = false;
+};
+
+static bool isBase62Char(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+// Parse a Rust v0 mangled symbol (`_R...`) to extract its defining crate,
+// top-level submodule (for std/core/alloc sharding), canonical symbol (with any
+// trailing instantiating-crate suffix stripped), and whether it contains a closure.
+static RustV0SymbolInfo parseRustV0Symbol(std::string_view name) {
+    RustV0SymbolInfo info;
+    if (!name.starts_with("_R")) return info;
+
+    // 1. Find the first crate root `Cs<base62>_<len><ident>` -> definingCrate
+    size_t firstCrateEnd = std::string_view::npos;
     for (size_t i = 2; i + 4 < name.size(); ++i) {
         if (name[i] == 'C' && name[i + 1] == 's') {
             size_t j = i + 2;
-            while (j < name.size() &&
-                   ((name[j] >= '0' && name[j] <= '9') ||
-                    (name[j] >= 'a' && name[j] <= 'z') ||
-                    (name[j] >= 'A' && name[j] <= 'Z'))) {
-                ++j;
-            }
+            while (j < name.size() && isBase62Char(name[j])) ++j;
             if (j > i + 2 && j < name.size() && name[j] == '_') {
-                std::string_view crateIdent = name.substr(j + 1);
-                return crateIdent.starts_with("4core") || crateIdent.starts_with("5alloc");
+                size_t k = j + 1;
+                size_t len = 0;
+                size_t dstart = k;
+                while (k < name.size() && name[k] >= '0' && name[k] <= '9') {
+                    len = len * 10 + static_cast<size_t>(name[k] - '0');
+                    ++k;
+                }
+                if (k > dstart && len > 0 && k + len <= name.size()) {
+                    info.valid = true;
+                    info.definingCrate = std::string(name.substr(k, len));
+                    firstCrateEnd = k + len;
+                    break;
+                }
             }
         }
     }
-    return false;
+    if (!info.valid) return info;
+
+    // Extract top-level submodule immediately following the defining crate root
+    if (firstCrateEnd < name.size() && name[firstCrateEnd] >= '1' && name[firstCrateEnd] <= '9') {
+        size_t k = firstCrateEnd;
+        size_t len = 0;
+        while (k < name.size() && name[k] >= '0' && name[k] <= '9') {
+            len = len * 10 + static_cast<size_t>(name[k] - '0');
+            ++k;
+        }
+        if (len > 0 && k + len <= name.size()) {
+            info.topSubmodule = std::string(name.substr(k, len));
+        }
+    }
+
+    // 2. Detect anonymous closures / coroutines (`NC` followed by a path tag)
+    for (size_t i = 2; i + 2 < name.size(); ++i) {
+        if (name[i] == 'N' && name[i + 1] == 'C') {
+            char next = name[i + 2];
+            if (next == 'N' || next == 'C' || next == 'M' || next == 'X' ||
+                next == 'Y' || next == 'I' || next == 'B' || next == 's' || next == 'v') {
+                info.hasClosure = true;
+                break;
+            }
+        }
+    }
+
+    // 3. Strip trailing instantiating-crate suffix (`Cs<base62>_<len><crate>` or `B<base62>_`)
+    std::string_view canon = name;
+    // Case A: trailing `Cs<base62>_<len><ident>` where `<len>` matches remaining bytes exactly
+    size_t lastCs = canon.rfind("Cs");
+    if (lastCs != std::string_view::npos && lastCs >= firstCrateEnd) {
+        size_t j = lastCs + 2;
+        while (j < canon.size() && isBase62Char(canon[j])) ++j;
+        if (j > lastCs + 2 && j < canon.size() && canon[j] == '_') {
+            size_t k = j + 1;
+            size_t len = 0;
+            size_t dstart = k;
+            while (k < canon.size() && canon[k] >= '0' && canon[k] <= '9') {
+                len = len * 10 + static_cast<size_t>(canon[k] - '0');
+                ++k;
+            }
+            if (k > dstart && len > 0 && k + len == canon.size()) {
+                canon = canon.substr(0, lastCs);
+            }
+        }
+    }
+    // Case B: trailing backref `B<base62>_`
+    if (canon == name && canon.size() > 4 && canon.back() == '_') {
+        size_t bpos = canon.rfind('B', canon.size() - 2);
+        if (bpos != std::string_view::npos && bpos >= firstCrateEnd) {
+            bool allB62 = (bpos + 1 < canon.size() - 1);
+            for (size_t k = bpos + 1; k + 1 < canon.size(); ++k) {
+                if (!isBase62Char(canon[k])) { allB62 = false; break; }
+            }
+            if (allB62) {
+                canon = canon.substr(0, bpos);
+            }
+        }
+    }
+    info.canonicalSymbol = std::string(canon);
+    return info;
+}
+
+static std::string makeMonoModuleName(const std::string& definingCrate,
+                                      const std::string& canonicalSym) {
+    uint64_t h = 14695981039346656037ULL;
+    for (unsigned char c : canonicalSym) {
+        h ^= c;
+        h *= 1099511628211ULL;
+    }
+    h ^= h >> 30;
+    h *= 0xbf58476d1ce4e5b9ULL;
+    h ^= h >> 27;
+    h *= 0x94d049bb133111ebULL;
+    h ^= h >> 31;
+    static constexpr char kB62[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    std::string hstr;
+    for (int i = 0; i < 8; ++i) {
+        hstr.push_back(kB62[h % 62]);
+        h /= 62;
+    }
+    std::string crateSan;
+    for (char c : definingCrate) {
+        if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') crateSan.push_back(c);
+    }
+    if (crateSan.empty()) crateSan = "crate";
+    return "mono_" + crateSan + "_" + hstr;
+}
+
+// Phase 7/8: Map a Rust v0 `core`/`alloc`/`std` symbol to its subsystem shard module name.
+static std::string stdShardModuleForSymbol(std::string_view name) {
+    auto info = parseRustV0Symbol(name);
+    if (!info.valid) return {};
+    if (info.definingCrate != "core" && info.definingCrate != "alloc" && info.definingCrate != "std") {
+        return {};
+    }
+    std::string sub = info.topSubmodule;
+    if (info.definingCrate == "core") {
+        if (sub == "fmt" || sub == "str" || sub == "num" || sub == "unicode" ||
+            sub == "char" || sub == "mem" || sub == "slice" || sub == "io" || sub == "net") {
+            return "rust_core_" + sub;
+        }
+        return "rust_core_misc";
+    }
+    if (info.definingCrate == "alloc") {
+        if (sub == "string" || sub == "str" || sub == "ffi" || sub == "fmt" ||
+            sub == "wtf8" || sub == "io" || sub == "boxed" || sub == "vec" ||
+            sub == "collections" || sub == "rc" || sub == "sync") {
+            return "rust_alloc_" + sub;
+        }
+        return "rust_alloc_misc";
+    }
+    // std
+    if (sub == "io" || sub == "fmt" || sub == "sys" || sub == "sync" ||
+        sub == "panicking" || sub == "rt" || sub == "thread" || sub == "time" ||
+        sub == "collections" || sub == "hash" || sub == "env" || sub == "fs" ||
+        sub == "path" || sub == "ffi" || sub == "net" || sub == "os") {
+        return "rust_std_" + sub;
+    }
+    return "rust_std_misc";
+}
+
+bool isRustStdDefiningCrate(std::string_view name) {
+    auto info = parseRustV0Symbol(name);
+    return info.valid &&
+           (info.definingCrate == "core" ||
+            info.definingCrate == "alloc" ||
+            info.definingCrate == "std");
 }
 
 bool isRawVecSymbol(std::string_view name) {
@@ -530,7 +683,7 @@ public:
 
     bool shouldInternalize(const LlvmFunction& fn) const {
         return fn.isInternal ||
-               ((opts_.internalizeStd || opts_.sharedRustRuntime) && isRustStdDefiningCrate(fn.name));
+               (opts_.internalizeStd && isRustStdDefiningCrate(fn.name));
     }
 
     // Extract constant element size (in bytes) from a locally defined RawVec helper.
@@ -593,6 +746,14 @@ public:
                         if (auto c = constIntValue(inst.callArgs[3]); c && *c > 0) return *c;
                     } else if (inst.callArgs.size() == 5) {
                         if (auto c = constIntValue(inst.callArgs[4]); c && *c > 0) return *c;
+                    } else if (inst.callArgs.size() == 3) {
+                        // Dead-arg-eliminated 3-param grow_amortized(self, len, elem_size)
+                        // when elem_size is NOT constant in the callee body.
+                        auto it = funcMap_.find(cname);
+                        if (it != funcMap_.end() && !it->second->isDecl) {
+                            if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
+                            if (auto c = constIntValue(inst.callArgs[2]); c && *c > 0) return *c;
+                        }
                     }
                     if (auto it = funcMap_.find(cname); it != funcMap_.end() && !it->second->isDecl) {
                         if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
@@ -600,6 +761,12 @@ public:
                 } else if (isRawVecFinishGrow(cname)) {
                     if (inst.callArgs.size() >= 5) {
                         if (auto c = constIntValue(inst.callArgs[4]); c && *c > 0) return *c;
+                    } else if (inst.callArgs.size() == 4) {
+                        auto it = funcMap_.find(cname);
+                        if (it != funcMap_.end() && !it->second->isDecl) {
+                            if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
+                            if (auto c = constIntValue(inst.callArgs[3]); c && *c > 0) return *c;
+                        }
                     }
                     if (auto it = funcMap_.find(cname); it != funcMap_.end() && !it->second->isDecl) {
                         if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
@@ -627,15 +794,120 @@ public:
                 } else if (isRawVecGrowAmortized(fn.name)) {
                     auto sz = extractRawVecElemSize(fn);
                     if (sz) rawVecAmortizedElemSize_[fn.name] = *sz;
-                    if (shouldInternalize(fn) && (fn.params.size() >= 4 || sz.has_value())) {
+                    if (shouldInternalize(fn) && (fn.params.size() >= 3 || sz.has_value())) {
                         skippedRawVecDefs_.insert(fn.name);
                     }
                 } else if (isRawVecFinishGrow(fn.name)) {
                     auto sz = extractRawVecElemSize(fn);
                     if (sz) rawVecFinishGrowElemSize_[fn.name] = *sz;
-                    if (shouldInternalize(fn) && (fn.params.size() >= 5 || sz.has_value())) {
+                    if (shouldInternalize(fn) && (fn.params.size() >= 4 || sz.has_value())) {
                         skippedRawVecDefs_.insert(fn.name);
                     }
+                }
+            }
+        }
+
+        // 0b. Phase 6: Demand-driven generic specialization extraction (--mono-cache-dir)
+        if (!opts_.monoCacheDir.empty()) {
+            std::filesystem::create_directories(opts_.monoCacheDir);
+            for (const auto& fn : mod_.functions) {
+                if (fn.isDecl) continue;
+                if (skippedRawVecDefs_.count(fn.name)) continue;
+
+                auto v0 = parseRustV0Symbol(fn.name);
+                if (!v0.valid || v0.hasClosure) continue;
+                if (!opts_.moduleName.empty() && v0.definingCrate == opts_.moduleName) continue;
+
+                // Count IR instructions across all basic blocks
+                uint32_t instCount = 0;
+                bool dependsOnPrivateInternal = false;
+                for (const auto& blk : fn.blocks) {
+                    instCount += static_cast<uint32_t>(blk.insts.size());
+                    for (const auto& inst : blk.insts) {
+                        if (inst.op == LlvmOp::Call && !inst.callee.isLocal && inst.callee.constant &&
+                            inst.callee.constant->kind == LlvmConst::Kind::GlobalRef) {
+                            std::string cname = resolveAlias(inst.callee.constant->strVal);
+                            if (cname == fn.name) continue;
+                            if (cname.starts_with("llvm.") || isIgnoredDecl(cname) ||
+                                isRawVecSymbol(cname) ||
+                                cname.find("___rust_alloc") != std::string::npos ||
+                                cname.find("___rust_realloc") != std::string::npos ||
+                                cname.find("___rust_dealloc") != std::string::npos ||
+                                cname == "memcmp" || cname == "malloc" || cname == "free" ||
+                                cname == "realloc" || cname == "calloc") {
+                                continue;
+                            }
+                            auto it = funcMap_.find(cname);
+                            if (it != funcMap_.end() && !it->second->isDecl && shouldInternalize(*it->second)) {
+                                dependsOnPrivateInternal = true;
+                            }
+                        }
+                    }
+                }
+                if (instCount < opts_.monoMinInsts || dependsOnPrivateInternal) continue;
+
+                std::string monoMod = makeMonoModuleName(v0.definingCrate, v0.canonicalSymbol);
+                monoImports_[fn.name] = {monoMod, v0.canonicalSymbol};
+                skippedMonoDefs_.insert(fn.name);
+
+                std::filesystem::path cachePath = std::filesystem::path(opts_.monoCacheDir) / (monoMod + ".wasm");
+                if (!std::filesystem::exists(cachePath)) {
+                    // Cache miss: build standalone minimal LlvmModule for this specialization
+                    LlvmModule subMod;
+                    subMod.namedTypes = mod_.namedTypes;
+                    subMod.globals = mod_.globals;
+                    subMod.aliases = mod_.aliases;
+                    for (const auto& other : mod_.functions) {
+                        if (other.name == fn.name) {
+                            LlvmFunction extracted = fn;
+                            extracted.name = v0.canonicalSymbol;
+                            extracted.isInternal = false;
+                            // Rewrite self-recursive calls to canonicalSymbol
+                            for (auto& blk : extracted.blocks) {
+                                for (auto& inst : blk.insts) {
+                                    if (inst.op == LlvmOp::Call && !inst.callee.isLocal &&
+                                        inst.callee.constant &&
+                                        inst.callee.constant->kind == LlvmConst::Kind::GlobalRef &&
+                                        inst.callee.constant->strVal == fn.name) {
+                                        auto nc = std::make_shared<LlvmConst>(*inst.callee.constant);
+                                        nc->strVal = v0.canonicalSymbol;
+                                        inst.callee.constant = std::move(nc);
+                                    }
+                                }
+                            }
+                            subMod.functions.push_back(std::move(extracted));
+                        } else {
+                            LlvmFunction decl = other;
+                            decl.isDecl = true;
+                            decl.blocks.clear();
+                            subMod.functions.push_back(std::move(decl));
+                        }
+                    }
+
+                    Llvm2WatOptions subOpts = opts_;
+                    subOpts.monoCacheDir.clear();
+                    subOpts.moduleName = monoMod;
+                    subOpts.internalizeStd = false; // must export extracted canonicalSymbol!
+                    if (!opts_.moduleName.empty()) {
+                        for (const auto& other : mod_.functions) {
+                            if (other.name != fn.name && !other.isDecl && !shouldInternalize(other)) {
+                                subOpts.importMap[other.name] = opts_.moduleName;
+                            }
+                        }
+                    }
+
+                    auto wasmBytes = compileLlvmToWasm(subMod, subOpts);
+                    std::filesystem::path tmpPath = cachePath;
+                    tmpPath += ".tmp";
+                    {
+                        std::ofstream out(tmpPath, std::ios::binary);
+                        if (!out) {
+                            throw CompileError("llvm2wat: cannot write mono cache file: " + cachePath.string());
+                        }
+                        out.write(reinterpret_cast<const char*>(wasmBytes.data()),
+                                  static_cast<std::streamsize>(wasmBytes.size()));
+                    }
+                    std::filesystem::rename(tmpPath, cachePath);
                 }
             }
         }
@@ -646,7 +918,15 @@ public:
         for (const auto& fn : mod_.functions) {
             if (fn.isDecl) continue;
             if (skippedRawVecDefs_.count(fn.name)) continue;
-            funcBodies.push_back(compileFunction(fn));
+            if (skippedMonoDefs_.count(fn.name)) continue;
+            std::string fb = compileFunction(fn);
+            if (opts_.warnLocalStd && isRustStdDefiningCrate(fn.name)) {
+                size_t lines = static_cast<size_t>(std::count(fb.begin(), fb.end(), '\n'));
+                std::fprintf(stderr, "[warn-local-std] %s: local std/core/alloc fn '%s' (%zu WAT lines)\n",
+                             opts_.moduleName.empty() ? "<module>" : opts_.moduleName.c_str(),
+                             fn.name.c_str(), lines);
+            }
+            funcBodies.push_back(std::move(fb));
         }
 
         // 2. Transitive reachability of globals (skip dead panic-location strings)
@@ -678,7 +958,7 @@ public:
             relocs_.resize(beforeRelocs);
         }
         for (const auto& g : mod_.globals) {
-            if (!g.isExternDecl && liveGlobals.count(g.name)) {
+            if (liveGlobals.count(g.name)) {
                 serializeGlobal(g);
             }
         }
@@ -731,19 +1011,33 @@ public:
             out << "  (import \"" << rustAllocMod << "\" \"" << formatSymbol("raw_vec_finish_grow")
                 << "\" (func $__rust_alloc_finish_grow (param ptr i32 i32) (result ptr)))\n";
         }
+        if (needStdPalFillRandom_) {
+            out << "  (import \"std_pal\" \"" << formatSymbol("fill_random")
+                << "\" (func $__std_pal_fill_random (param ptr i32) (result i32)))\n";
+        }
         for (const auto& fn : mod_.functions) {
-            if (!fn.isDecl) continue;
+            bool isMonoImp = skippedMonoDefs_.count(fn.name) > 0;
+            if (!fn.isDecl && !isMonoImp) continue;
             if (isIgnoredDecl(fn.name)) continue;
             if (!referencedDecls_.count(fn.name)) continue;
 
             std::string impMod = opts_.defaultImportModule;
-            if (!fn.importModule.empty()) {
-                impMod = fn.importModule;
+            std::string impField;
+            if (isMonoImp) {
+                const auto& mi = monoImports_.at(fn.name);
+                impMod = mi.first;
+                impField = formatSymbol(mi.second);
             } else {
-                auto it = opts_.importMap.find(fn.name);
-                if (it != opts_.importMap.end()) impMod = it->second;
+                if (!fn.importModule.empty()) {
+                    impMod = fn.importModule;
+                } else if (auto it = opts_.importMap.find(fn.name); it != opts_.importMap.end()) {
+                    impMod = it->second;
+                } else if (opts_.routeStdShards) {
+                    std::string shard = stdShardModuleForSymbol(fn.name);
+                    if (!shard.empty()) impMod = shard;
+                }
+                impField = formatSymbol(fn.importName.empty() ? fn.name : fn.importName);
             }
-            std::string impField = formatSymbol(fn.importName.empty() ? fn.name : fn.importName);
 
             out << "  (import \"" << impMod << "\" \"" << impField << "\" (func " << watFuncId(fn.name);
             WatSig sig = lowerFuncSig(fn);
@@ -787,6 +1081,36 @@ public:
             out << "  (start $__segmem_init)\n";
         }
 
+        // 3e2. On-demand 128-bit unsigned div/rem helper
+        if (needUdivRem128_) {
+            out << "  (func $__segmem_udivrem128 (param $n_lo i64) (param $n_hi i64) (param $d_lo i64) (param $d_hi i64) (result i64 i64 i64 i64)\n"
+                << "    (local $q_lo i64) (local $q_hi i64) (local $r_lo i64) (local $r_hi i64) (local $i i32) (local $bit i64)\n"
+                << "    (if (i32.and (i64.eqz (local.get $d_lo)) (i64.eqz (local.get $d_hi))) (then (unreachable)))\n"
+                << "    (local.set $i (i32.const 128))\n"
+                << "    (block $done\n"
+                << "      (loop $loop\n"
+                << "        (br_if $done (i32.eqz (local.get $i)))\n"
+                << "        (local.set $i (i32.sub (local.get $i) (i32.const 1)))\n"
+                << "        (local.set $bit (i64.shr_u (local.get $n_hi) (i64.const 63)))\n"
+                << "        (local.set $n_hi (i64.or (i64.shl (local.get $n_hi) (i64.const 1)) (i64.shr_u (local.get $n_lo) (i64.const 63))))\n"
+                << "        (local.set $n_lo (i64.shl (local.get $n_lo) (i64.const 1)))\n"
+                << "        (local.set $r_hi (i64.or (i64.shl (local.get $r_hi) (i64.const 1)) (i64.shr_u (local.get $r_lo) (i64.const 63))))\n"
+                << "        (local.set $r_lo (i64.or (i64.shl (local.get $r_lo) (i64.const 1)) (local.get $bit)))\n"
+                << "        (local.set $q_hi (i64.or (i64.shl (local.get $q_hi) (i64.const 1)) (i64.shr_u (local.get $q_lo) (i64.const 63))))\n"
+                << "        (local.set $q_lo (i64.shl (local.get $q_lo) (i64.const 1)))\n"
+                << "        (if (i32.or (i64.gt_u (local.get $r_hi) (local.get $d_hi))\n"
+                << "                    (i32.and (i64.eq (local.get $r_hi) (local.get $d_hi))\n"
+                << "                             (i64.ge_u (local.get $r_lo) (local.get $d_lo))))\n"
+                << "          (then\n"
+                << "            (local.set $r_hi (i64.sub (i64.sub (local.get $r_hi) (local.get $d_hi))\n"
+                << "                                      (i64.extend_i32_u (i64.lt_u (local.get $r_lo) (local.get $d_lo)))))\n"
+                << "            (local.set $r_lo (i64.sub (local.get $r_lo) (local.get $d_lo)))\n"
+                << "            (local.set $q_lo (i64.or (local.get $q_lo) (i64.const 1)))))\n"
+                << "        (br $loop)))\n"
+                << "    (local.get $q_lo) (local.get $q_hi) (local.get $r_lo) (local.get $r_hi)\n"
+                << "  )\n";
+        }
+
         // 3f. Defined functions
         for (const auto& fb : funcBodies) {
             out << fb;
@@ -826,7 +1150,8 @@ private:
                 return {"f64"};
             case LlvmType::Kind::Ptr:
                 return {"ptr"};
-            case LlvmType::Kind::Array: {
+            case LlvmType::Kind::Array:
+            case LlvmType::Kind::Vector: {
                 auto elemSlots = flattenType(*t.elem);
                 std::vector<std::string> out;
                 out.reserve(elemSlots.size() * t.arrayLen);
@@ -869,7 +1194,7 @@ private:
     }
 
     void markFuncReferenced(const std::string& name) {
-        if (!definedFuncSet_.count(name) && !isIgnoredDecl(name)) {
+        if ((!definedFuncSet_.count(name) || skippedMonoDefs_.count(name)) && !isIgnoredDecl(name)) {
             referencedDecls_.insert(name);
         }
     }
@@ -940,9 +1265,11 @@ private:
         }
 
         if (c->kind == LlvmConst::Kind::Int) {
-            uint64_t v = static_cast<uint64_t>(c->intVal);
+            uint64_t lo = static_cast<uint64_t>(c->intVal);
+            uint64_t hi = static_cast<uint64_t>(c->intValHi);
             for (uint32_t i = 0; i < sz; ++i) {
-                out.push_back(static_cast<uint8_t>((v >> (i * 8)) & 0xFF));
+                uint64_t word = (i < 8) ? lo : hi;
+                out.push_back(static_cast<uint8_t>((word >> ((i % 8) * 8)) & 0xFF));
             }
             return;
         }
@@ -981,7 +1308,7 @@ private:
         }
 
         if (c->kind == LlvmConst::Kind::Aggregate) {
-            if (t.kind == LlvmType::Kind::Array) {
+            if (t.kind == LlvmType::Kind::Array || t.kind == LlvmType::Kind::Vector) {
                 for (const auto& el : c->elems) {
                     serializeConst(globalName, *t.elem, el.get(), out);
                 }
@@ -1157,6 +1484,10 @@ private:
                 int32_t v = static_cast<int32_t>(c->intVal);
                 return {"(i32.const " + std::to_string(v) + ")"};
             }
+            if (t.kind == LlvmType::Kind::Int && t.intBits > 64) {
+                return {"(i64.const " + std::to_string(c->intVal) + ")",
+                        "(i64.const " + std::to_string(c->intValHi) + ")"};
+            }
             return {"(i64.const " + std::to_string(c->intVal) + ")"};
         }
 
@@ -1199,7 +1530,7 @@ private:
 
         if (c->kind == LlvmConst::Kind::Aggregate) {
             std::vector<std::string> out;
-            if (t.kind == LlvmType::Kind::Array) {
+            if (t.kind == LlvmType::Kind::Array || t.kind == LlvmType::Kind::Vector) {
                 for (const auto& el : c->elems) {
                     auto es = evalConst(*t.elem, el.get());
                     out.insert(out.end(), es.begin(), es.end());
@@ -1261,6 +1592,13 @@ private:
 
         switch (t.kind) {
             case LlvmType::Kind::Int: {
+                if (t.intBits > 64) {
+                    body << ind << "(local.set " << dstLocals[slotIdx++] << " (ptr.read_i64 "
+                         << hExpr << " " << addr(byteDelta) << "))\n";
+                    body << ind << "(local.set " << dstLocals[slotIdx++] << " (ptr.read_i64 "
+                         << hExpr << " " << addr(byteDelta + 8) << "))\n";
+                    return;
+                }
                 std::string op;
                 if (t.intBits <= 8) op = "ptr.read_u8";
                 else if (t.intBits <= 16) op = "ptr.read_u16";
@@ -1283,7 +1621,8 @@ private:
                 body << ind << "(local.set " << dstLocals[slotIdx++] << " (ptr.read_ptr "
                      << hExpr << " " << addr(byteDelta) << "))\n";
                 return;
-            case LlvmType::Kind::Array: {
+            case LlvmType::Kind::Array:
+            case LlvmType::Kind::Vector: {
                 uint32_t esz = mod_.typeSize(*t.elem);
                 for (uint64_t i = 0; i < t.arrayLen; ++i) {
                     emitLoad(*t.elem, hExpr, offExpr, byteDelta + static_cast<uint32_t>(i) * esz,
@@ -1320,6 +1659,13 @@ private:
 
         switch (t.kind) {
             case LlvmType::Kind::Int: {
+                if (t.intBits > 64) {
+                    body << ind << "(ptr.write_i64 " << hExpr << " " << addr(byteDelta) << " "
+                         << valExprs[slotIdx++] << ")\n";
+                    body << ind << "(ptr.write_i64 " << hExpr << " " << addr(byteDelta + 8) << " "
+                         << valExprs[slotIdx++] << ")\n";
+                    return;
+                }
                 std::string op;
                 if (t.intBits <= 8) op = "ptr.write_u8";
                 else if (t.intBits <= 16) op = "ptr.write_u16";
@@ -1341,7 +1687,8 @@ private:
                 body << ind << "(ptr.write_ptr " << hExpr << " " << addr(byteDelta) << " "
                      << valExprs[slotIdx++] << ")\n";
                 return;
-            case LlvmType::Kind::Array: {
+            case LlvmType::Kind::Array:
+            case LlvmType::Kind::Vector: {
                 uint32_t esz = mod_.typeSize(*t.elem);
                 for (uint64_t i = 0; i < t.arrayLen; ++i) {
                     emitStore(*t.elem, valExprs, slotIdx, hExpr, offExpr,
@@ -1615,6 +1962,13 @@ private:
                                        : "(i32.const 1)";
                         szExpr   = "(i32.const " + std::to_string(itSz->second) + ")";
                         matched  = true;
+                    } else if (inst.callArgs.size() == 3) {
+                        // Dead-arg-eliminated 3-param (self, len, elem_size) with additional == 1
+                        selfExpr = evalValue(ctx, inst.callArgs[0])[0];
+                        lenExpr  = toI32Arg(inst.callArgs[1]);
+                        addExpr  = "(i32.const 1)";
+                        szExpr   = toI32Arg(inst.callArgs[2]);
+                        matched  = true;
                     }
                 }
                 if (matched) {
@@ -1644,6 +1998,13 @@ private:
                     capExpr  = toI32Arg(inst.callArgs[2]);
                     szExpr   = toI32Arg(inst.callArgs[4]);
                     matched  = true;
+                } else if (inst.callArgs.size() == 4) {
+                    // Dead-arg-eliminated (sret, self, cap, elem_size)
+                    sretExpr = evalValue(ctx, inst.callArgs[0])[0];
+                    selfExpr = evalValue(ctx, inst.callArgs[1])[0];
+                    capExpr  = toI32Arg(inst.callArgs[2]);
+                    szExpr   = toI32Arg(inst.callArgs[3]);
+                    matched  = true;
                 } else if (inst.callArgs.size() == 3) {
                     if (auto itSz = rawVecFinishGrowElemSize_.find(directName);
                         itSz != rawVecFinishGrowElemSize_.end()) {
@@ -1666,6 +2027,31 @@ private:
                     return;
                 }
             }
+        }
+
+        // 2c. Phase 8: Rust std PAL shims (`hashmap_random_keys`, `hashbrown::Fallibility`)
+        if (isDirect && directName.find("19hashmap_random_keys") != std::string::npos &&
+            inst.callArgs.size() == 1) {
+            needStdPalFillRandom_ = true;
+            auto sret = evalValue(ctx, inst.callArgs[0])[0];
+            body << ind << "(drop (call $__std_pal_fill_random " << sret << " (i32.const 16)))\n";
+            return;
+        }
+        if (isDirect && directName.find("9hashbrown") != std::string::npos &&
+            directName.find("11Fallibility") != std::string::npos &&
+            (directName.find("9alloc_err") != std::string::npos ||
+             directName.find("17capacity_overflow") != std::string::npos)) {
+            // Infallible (arg0 == 0) traps; Fallible (arg0 != 0) returns error tuple
+            auto fallible = evalValue(ctx, inst.callArgs[0])[0];
+            body << ind << "(if (i32.eqz " << fallible << ") (then (unreachable)))\n";
+            if (!inst.result.empty()) {
+                auto dst = ctx.valLocals.at(inst.result);
+                auto dstTys = flattenType(*inst.resultType);
+                for (size_t i = 0; i < dst.size(); ++i) {
+                    body << ind << "(local.set " << dst[i] << " (" << dstTys[i] << ".const 0))\n";
+                }
+            }
+            return;
         }
 
         // 3. Builtin allocators & memory ops
@@ -1860,6 +2246,32 @@ private:
             return true;
         }
 
+        // Three-way integer comparison: llvm.scmp.iR.iT, llvm.ucmp.iR.iT -> -1 / 0 / +1
+        if (name.starts_with("llvm.scmp.") || name.starts_with("llvm.ucmp.")) {
+            bool isSigned = name.starts_with("llvm.scmp.");
+            const LlvmType& opT = mod_.resolveType(*inst.callArgs[0].type);
+            const LlvmType& resT = mod_.resolveType(*inst.resultType);
+            bool op64 = (opT.intBits > 32);
+            bool res64 = (resT.intBits > 32);
+            std::string ot = op64 ? "i64" : "i32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            auto b = evalValue(ctx, inst.callArgs[1])[0];
+            if (!op64 && opT.intBits < 32) {
+                a = isSigned ? extendSigned(opT, a) : maskUnsigned(opT, a);
+                b = isSigned ? extendSigned(opT, b) : maskUnsigned(opT, b);
+            }
+            std::string ta = ctx.allocTemp(ot), tb = ctx.allocTemp(ot);
+            body << ind << "(local.set " << ta << " " << a << ")\n";
+            body << ind << "(local.set " << tb << " " << b << ")\n";
+            std::string gt = ot + (isSigned ? ".gt_s" : ".gt_u");
+            std::string lt = ot + (isSigned ? ".lt_s" : ".lt_u");
+            std::string diff = "(i32.sub (" + gt + " (local.get " + ta + ") (local.get " + tb + ")) ("
+                             + lt + " (local.get " + ta + ") (local.get " + tb + ")))";
+            if (res64) diff = "(i64.extend_i32_s " + diff + ")";
+            body << ind << "(local.set " << dst[0] << " " << diff << ")\n";
+            return true;
+        }
+
         // umax / smax / umin / smin
         if (name.starts_with("llvm.umax.") || name.starts_with("llvm.smax.") ||
             name.starts_with("llvm.umin.") || name.starts_with("llvm.smin.")) {
@@ -1932,31 +2344,273 @@ private:
                      << t << ".xor (local.get " << ta << ") (local.get " << dst[0] << "))) (" << t << ".const 0)))\n";
                 return true;
             }
+            if (name.starts_with("llvm.smul.with.overflow.")) {
+                if (!is64) {
+                    // Use i64 exact product to detect signed 32-bit overflow cleanly
+                    std::string p64 = ctx.allocTemp("i64");
+                    body << ind << "(local.set " << p64 << " (i64.mul (i64.extend_i32_s (local.get " << ta
+                         << ")) (i64.extend_i32_s (local.get " << tb << "))))\n";
+                    body << ind << "(local.set " << dst[0] << " (i32.wrap_i64 (local.get " << p64 << ")))\n";
+                    body << ind << "(local.set " << dst[1] << " (i64.ne (local.get " << p64
+                         << ") (i64.extend_i32_s (local.get " << dst[0] << "))))\n";
+                } else {
+                    body << ind << "(local.set " << dst[0] << " (i64.mul (local.get " << ta << ") (local.get " << tb << ")))\n";
+                    // overflow iff (ta == INT64_MIN && tb == -1) || (ta != 0 && dst /_s ta != tb)
+                    body << ind << "(if (i64.eqz (local.get " << ta << "))\n";
+                    body << ind << "  (then (local.set " << dst[1] << " (i32.const 0)))\n";
+                    body << ind << "  (else (if (i32.and (i64.eq (local.get " << ta << ") (i64.const -9223372036854775808)) (i64.eq (local.get " << tb << ") (i64.const -1)))\n";
+                    body << ind << "    (then (local.set " << dst[1] << " (i32.const 1)))\n";
+                    body << ind << "    (else (local.set " << dst[1] << " (i64.ne (i64.div_s (local.get " << dst[0] << ") (local.get " << ta << ")) (local.get " << tb << ")))))))\n";
+                }
+                return true;
+            }
         }
 
-        // Bit counting: ctlz, cttz, ctpop
+        // Saturating arithmetic: uadd.sat, usub.sat, sadd.sat, ssub.sat
+        if (name.starts_with("llvm.uadd.sat.") || name.starts_with("llvm.usub.sat.") ||
+            name.starts_with("llvm.sadd.sat.") || name.starts_with("llvm.ssub.sat.")) {
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            uint32_t bits = rt.intBits;
+            bool is64 = (bits > 32);
+            std::string t = is64 ? "i64" : "i32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            auto b = evalValue(ctx, inst.callArgs[1])[0];
+            std::string ta = ctx.allocTemp(t), tb = ctx.allocTemp(t), tr = ctx.allocTemp(t);
+            if (!is64 && bits < 32) {
+                bool isSigned = name.starts_with("llvm.s");
+                a = isSigned ? extendSigned(rt, a) : maskUnsigned(rt, a);
+                b = isSigned ? extendSigned(rt, b) : maskUnsigned(rt, b);
+            }
+            body << ind << "(local.set " << ta << " " << a << ")\n";
+            body << ind << "(local.set " << tb << " " << b << ")\n";
+            if (name.starts_with("llvm.uadd.sat.")) {
+                if (!is64 && bits < 32) {
+                    uint32_t maxU = (1u << bits) - 1u;
+                    body << ind << "(local.set " << tr << " (i32.add (local.get " << ta << ") (local.get " << tb << ")))\n";
+                    body << ind << "(local.set " << dst[0] << " (select (i32.const " << maxU << ") (local.get " << tr
+                         << ") (i32.gt_u (local.get " << tr << ") (i32.const " << maxU << "))))\n";
+                } else {
+                    std::string maxLit = is64 ? "(i64.const -1)" : "(i32.const -1)";
+                    body << ind << "(local.set " << tr << " (" << t << ".add (local.get " << ta << ") (local.get " << tb << ")))\n";
+                    body << ind << "(local.set " << dst[0] << " (select " << maxLit << " (local.get " << tr
+                         << ") (" << t << ".lt_u (local.get " << tr << ") (local.get " << ta << "))))\n";
+                }
+                return true;
+            }
+            if (name.starts_with("llvm.usub.sat.")) {
+                body << ind << "(local.set " << dst[0] << " (select (" << t << ".sub (local.get " << ta << ") (local.get " << tb
+                     << ")) (" << t << ".const 0) (" << t << ".ge_u (local.get " << ta << ") (local.get " << tb << "))))\n";
+                return true;
+            }
+            if (name.starts_with("llvm.sadd.sat.") || name.starts_with("llvm.ssub.sat.")) {
+                bool isAdd = name.starts_with("llvm.sadd.sat.");
+                std::string op = isAdd ? "add" : "sub";
+                if (!is64 && bits < 32) {
+                    int32_t minS = -(1 << (bits - 1));
+                    int32_t maxS = (1 << (bits - 1)) - 1;
+                    body << ind << "(local.set " << tr << " (i32." << op << " (local.get " << ta << ") (local.get " << tb << ")))\n";
+                    body << ind << "(local.set " << tr << " (select (i32.const " << maxS << ") (local.get " << tr
+                         << ") (i32.gt_s (local.get " << tr << ") (i32.const " << maxS << "))))\n";
+                    body << ind << "(local.set " << dst[0] << " (select (i32.const " << minS << ") (local.get " << tr
+                         << ") (i32.lt_s (local.get " << tr << ") (i32.const " << minS << "))))\n";
+                } else {
+                    std::string minLit = is64 ? "(i64.const -9223372036854775808)" : "(i32.const -2147483648)";
+                    std::string maxLit = is64 ? "(i64.const 9223372036854775807)"  : "(i32.const 2147483647)";
+                    body << ind << "(local.set " << tr << " (" << t << "." << op << " (local.get " << ta << ") (local.get " << tb << ")))\n";
+                    std::string ov = isAdd
+                        ? "(" + t + ".lt_s (" + t + ".and (" + t + ".xor (local.get " + ta + ") (local.get " + tr + ")) (" + t + ".xor (local.get " + tb + ") (local.get " + tr + "))) (" + t + ".const 0))"
+                        : "(" + t + ".lt_s (" + t + ".and (" + t + ".xor (local.get " + ta + ") (local.get " + tb + ")) (" + t + ".xor (local.get " + ta + ") (local.get " + tr + "))) (" + t + ".const 0))";
+                    std::string satVal = "(select " + minLit + " " + maxLit + " (" + t + ".lt_s (local.get " + ta + ") (" + t + ".const 0)))";
+                    body << ind << "(local.set " << dst[0] << " (select " << satVal << " (local.get " << tr << ") " << ov << "))\n";
+                }
+                return true;
+            }
+        }
+
+        // Integer abs: llvm.abs.iN(val, is_int_min_poison)
+        if (name.starts_with("llvm.abs.")) {
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            bool is64 = (rt.intBits > 32);
+            std::string t = is64 ? "i64" : "i32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            if (!is64 && rt.intBits < 32) a = extendSigned(rt, a);
+            std::string ta = ctx.allocTemp(t);
+            body << ind << "(local.set " << ta << " " << a << ")\n";
+            body << ind << "(local.set " << dst[0] << " (select (" << t << ".sub (" << t << ".const 0) (local.get " << ta
+                 << ")) (local.get " << ta << ") (" << t << ".lt_s (local.get " << ta << ") (" << t << ".const 0))))\n";
+            return true;
+        }
+
+        // Byte-swap: llvm.bswap.{i16,i32,i64,i128}
+        if (name.starts_with("llvm.bswap.")) {
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            auto av = evalValue(ctx, inst.callArgs[0]);
+            auto emitBswap64 = [&](const std::string& v, const std::string& outLoc) {
+                std::string x = ctx.allocTemp("i64");
+                body << ind << "(local.set " << x << " " << v << ")\n";
+                body << ind << "(local.set " << x << " (i64.or (i64.shl (i64.and (local.get " << x
+                     << ") (i64.const 71777214294589695)) (i64.const 8)) (i64.and (i64.shr_u (local.get " << x
+                     << ") (i64.const 8)) (i64.const 71777214294589695))))\n";
+                body << ind << "(local.set " << x << " (i64.or (i64.shl (i64.and (local.get " << x
+                     << ") (i64.const 281470681808895)) (i64.const 16)) (i64.and (i64.shr_u (local.get " << x
+                     << ") (i64.const 16)) (i64.const 281470681808895))))\n";
+                body << ind << "(local.set " << outLoc << " (i64.rotl (local.get " << x << ") (i64.const 32)))\n";
+            };
+            if (rt.intBits == 16) {
+                std::string x = ctx.allocTemp("i32");
+                body << ind << "(local.set " << x << " " << av[0] << ")\n";
+                body << ind << "(local.set " << dst[0] << " (i32.or (i32.shl (i32.and (local.get " << x
+                     << ") (i32.const 255)) (i32.const 8)) (i32.and (i32.shr_u (local.get " << x << ") (i32.const 8)) (i32.const 255))))\n";
+            } else if (rt.intBits == 32) {
+                std::string x = ctx.allocTemp("i32");
+                body << ind << "(local.set " << x << " " << av[0] << ")\n";
+                body << ind << "(local.set " << x << " (i32.or (i32.shl (i32.and (local.get " << x
+                     << ") (i32.const 16711935)) (i32.const 8)) (i32.and (i32.shr_u (local.get " << x << ") (i32.const 8)) (i32.const 16711935))))\n";
+                body << ind << "(local.set " << dst[0] << " (i32.rotl (local.get " << x << ") (i32.const 16)))\n";
+            } else if (rt.intBits == 64) {
+                emitBswap64(av[0], dst[0]);
+            } else if (rt.intBits == 128) {
+                std::string tlo = ctx.allocTemp("i64"), thi = ctx.allocTemp("i64");
+                emitBswap64(av[1], tlo);
+                emitBswap64(av[0], thi);
+                body << ind << "(local.set " << dst[0] << " (local.get " << tlo << "))\n";
+                body << ind << "(local.set " << dst[1] << " (local.get " << thi << "))\n";
+            }
+            return true;
+        }
+
+        // Bit-reverse: llvm.bitreverse.{i8,i16,i32,i64}
+        if (name.starts_with("llvm.bitreverse.")) {
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            bool is64 = (rt.intBits > 32);
+            std::string t = is64 ? "i64" : "i32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            std::string x = ctx.allocTemp(t), r = ctx.allocTemp(t), i = ctx.allocTemp("i32");
+            body << ind << "(local.set " << x << " " << a << ")\n";
+            body << ind << "(local.set " << r << " (" << t << ".const 0))\n";
+            body << ind << "(local.set " << i << " (i32.const " << rt.intBits << "))\n";
+            body << ind << "(block $br_done (loop $br_loop\n";
+            body << ind << "  (br_if $br_done (i32.eqz (local.get " << i << ")))\n";
+            body << ind << "  (local.set " << i << " (i32.sub (local.get " << i << ") (i32.const 1)))\n";
+            body << ind << "  (local.set " << r << " (" << t << ".or (" << t << ".shl (local.get " << r << ") (" << t << ".const 1)) ("
+                 << t << ".and (local.get " << x << ") (" << t << ".const 1))))\n";
+            body << ind << "  (local.set " << x << " (" << t << ".shr_u (local.get " << x << ") (" << t << ".const 1)))\n";
+            body << ind << "  (br $br_loop)))\n";
+            body << ind << "(local.set " << dst[0] << " (local.get " << r << "))\n";
+            return true;
+        }
+
+        // Funnel shifts: llvm.fshl.{i8,i16,i32,i64}, llvm.fshr.{i8,i16,i32,i64}
+        if (name.starts_with("llvm.fshl.") || name.starts_with("llvm.fshr.")) {
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            bool isLeft = name.starts_with("llvm.fshl.");
+            uint32_t bits = rt.intBits;
+            bool is64 = (bits > 32);
+            std::string t = is64 ? "i64" : "i32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            auto b = evalValue(ctx, inst.callArgs[1])[0];
+            auto s = evalValue(ctx, inst.callArgs[2])[0];
+            if (!is64 && bits < 32) {
+                a = maskUnsigned(rt, a);
+                b = maskUnsigned(rt, b);
+            }
+            std::string ta = ctx.allocTemp(t), tb = ctx.allocTemp(t), ts = ctx.allocTemp(t);
+            body << ind << "(local.set " << ta << " " << a << ")\n";
+            body << ind << "(local.set " << tb << " " << b << ")\n";
+            body << ind << "(local.set " << ts << " (" << t << ".rem_u " << s << " (" << t << ".const " << bits << ")))\n";
+            if (isLeft) {
+                body << ind << "(if (" << t << ".eqz (local.get " << ts << "))\n";
+                body << ind << "  (then (local.set " << dst[0] << " (local.get " << ta << ")))\n";
+                body << ind << "  (else (local.set " << dst[0] << " (" << t << ".or (" << t << ".shl (local.get " << ta << ") (local.get " << ts
+                     << ")) (" << t << ".shr_u (local.get " << tb << ") (" << t << ".sub (" << t << ".const " << bits << ") (local.get " << ts << ")))))))\n";
+            } else {
+                body << ind << "(if (" << t << ".eqz (local.get " << ts << "))\n";
+                body << ind << "  (then (local.set " << dst[0] << " (local.get " << tb << ")))\n";
+                body << ind << "  (else (local.set " << dst[0] << " (" << t << ".or (" << t << ".shr_u (local.get " << tb << ") (local.get " << ts
+                     << ")) (" << t << ".shl (local.get " << ta << ") (" << t << ".sub (" << t << ".const " << bits << ") (local.get " << ts << ")))))))\n";
+            }
+            if (!is64 && bits < 32) {
+                body << ind << "(local.set " << dst[0] << " " << maskUnsigned(rt, "(local.get " + dst[0] + ")") << ")\n";
+            }
+            return true;
+        }
+
+        // Bit counting: ctlz, cttz, ctpop (i8, i16, i32, i64, i128)
         if (name.starts_with("llvm.ctlz.") || name.starts_with("llvm.cttz.") || name.starts_with("llvm.ctpop.")) {
-            bool is64 = name.ends_with(".i64");
+            const LlvmType& rt = mod_.resolveType(*inst.resultType);
+            auto av = evalValue(ctx, inst.callArgs[0]);
+            if (rt.intBits > 64) {
+                std::string alo = ctx.allocTemp("i64"), ahi = ctx.allocTemp("i64");
+                body << ind << "(local.set " << alo << " " << av[0] << ")\n";
+                body << ind << "(local.set " << ahi << " " << av[1] << ")\n";
+                if (name.starts_with("llvm.ctlz.")) {
+                    body << ind << "(local.set " << dst[0] << " (select (i64.add (i64.const 64) (i64.clz (local.get " << alo
+                         << "))) (i64.clz (local.get " << ahi << ")) (i64.eqz (local.get " << ahi << "))))\n";
+                } else if (name.starts_with("llvm.cttz.")) {
+                    body << ind << "(local.set " << dst[0] << " (select (i64.add (i64.const 64) (i64.ctz (local.get " << ahi
+                         << "))) (i64.ctz (local.get " << alo << ")) (i64.eqz (local.get " << alo << "))))\n";
+                } else {
+                    body << ind << "(local.set " << dst[0] << " (i64.add (i64.popcnt (local.get " << alo
+                         << ")) (i64.popcnt (local.get " << ahi << "))))\n";
+                }
+                body << ind << "(local.set " << dst[1] << " (i64.const 0))\n";
+                return true;
+            }
+            bool is64 = (rt.intBits > 32);
             std::string t = is64 ? "i64" : "i32";
             std::string op = name.starts_with("llvm.ctlz.") ? "clz" :
                              name.starts_with("llvm.cttz.") ? "ctz" : "popcnt";
-            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            std::string a = av[0];
+            if (!is64 && rt.intBits < 32) {
+                a = maskUnsigned(rt, a);
+                if (op == "clz") {
+                    body << ind << "(local.set " << dst[0] << " (i32.sub (i32.clz " << a << ") (i32.const " << (32 - rt.intBits) << ")))\n";
+                    return true;
+                }
+                if (op == "ctz") {
+                    body << ind << "(local.set " << dst[0] << " (i32.ctz (i32.or " << a << " (i32.const " << (1u << rt.intBits) << "))))\n";
+                    return true;
+                }
+            }
             body << ind << "(local.set " << dst[0] << " (" << t << "." << op << " " << a << "))\n";
             return true;
         }
 
-        // Float unary intrinsics
+        // Float unary & binary intrinsics
         if (name.starts_with("llvm.sqrt.") || name.starts_with("llvm.fabs.") ||
             name.starts_with("llvm.floor.") || name.starts_with("llvm.ceil.") ||
-            name.starts_with("llvm.trunc.")) {
+            name.starts_with("llvm.trunc.") || name.starts_with("llvm.rint.") ||
+            name.starts_with("llvm.nearbyint.") || name.starts_with("llvm.round.")) {
             bool isF64 = name.ends_with(".f64");
             std::string t = isF64 ? "f64" : "f32";
             std::string op = name.starts_with("llvm.sqrt.") ? "sqrt" :
                              name.starts_with("llvm.fabs.") ? "abs" :
                              name.starts_with("llvm.floor.") ? "floor" :
-                             name.starts_with("llvm.ceil.") ? "ceil" : "trunc";
+                             name.starts_with("llvm.ceil.") ? "ceil" :
+                             name.starts_with("llvm.trunc.") ? "trunc" : "nearest";
             auto a = evalValue(ctx, inst.callArgs[0])[0];
             body << ind << "(local.set " << dst[0] << " (" << t << "." << op << " " << a << "))\n";
+            return true;
+        }
+        if (name.starts_with("llvm.copysign.") || name.starts_with("llvm.minnum.") ||
+            name.starts_with("llvm.maxnum.") || name.starts_with("llvm.minimum.") ||
+            name.starts_with("llvm.maximum.")) {
+            bool isF64 = name.ends_with(".f64");
+            std::string t = isF64 ? "f64" : "f32";
+            std::string op = name.starts_with("llvm.copysign.") ? "copysign" :
+                             (name.starts_with("llvm.minnum.") || name.starts_with("llvm.minimum.")) ? "min" : "max";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            auto b = evalValue(ctx, inst.callArgs[1])[0];
+            body << ind << "(local.set " << dst[0] << " (" << t << "." << op << " " << a << " " << b << "))\n";
+            return true;
+        }
+        if (name.starts_with("llvm.fma.")) {
+            bool isF64 = name.ends_with(".f64");
+            std::string t = isF64 ? "f64" : "f32";
+            auto a = evalValue(ctx, inst.callArgs[0])[0];
+            auto b = evalValue(ctx, inst.callArgs[1])[0];
+            auto c = evalValue(ctx, inst.callArgs[2])[0];
+            body << ind << "(local.set " << dst[0] << " (" << t << ".add (" << t << ".mul " << a << " " << b << ") " << c << "))\n";
             return true;
         }
 
@@ -2243,6 +2897,159 @@ private:
             case LlvmOp::Or:
             case LlvmOp::Xor: {
                 const LlvmType& t = mod_.resolveType(*inst.resultType);
+                // Vector scalarization
+                if (t.kind == LlvmType::Kind::Vector) {
+                    const LlvmType& et = mod_.resolveType(*t.elem);
+                    bool is64 = (et.intBits > 32);
+                    std::string pfx = is64 ? "i64." : "i32.";
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto bv = evalValue(ctx, inst.operands[1]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        std::string a = av[i], b = bv[i], op;
+                        switch (inst.op) {
+                            case LlvmOp::Add:  op = "add"; break;
+                            case LlvmOp::Sub:  op = "sub"; break;
+                            case LlvmOp::Mul:  op = "mul"; break;
+                            case LlvmOp::UDiv: op = "div_u"; a = maskUnsigned(et, a); b = maskUnsigned(et, b); break;
+                            case LlvmOp::SDiv: op = "div_s"; a = extendSigned(et, a); b = extendSigned(et, b); break;
+                            case LlvmOp::URem: op = "rem_u"; a = maskUnsigned(et, a); b = maskUnsigned(et, b); break;
+                            case LlvmOp::SRem: op = "rem_s"; a = extendSigned(et, a); b = extendSigned(et, b); break;
+                            case LlvmOp::Shl:  op = "shl"; break;
+                            case LlvmOp::LShr: op = "shr_u"; a = maskUnsigned(et, a); b = maskUnsigned(et, b); break;
+                            case LlvmOp::AShr: op = "shr_s"; a = extendSigned(et, a); b = maskUnsigned(et, b); break;
+                            case LlvmOp::And:  op = "and"; break;
+                            case LlvmOp::Or:   op = "or"; break;
+                            case LlvmOp::Xor:  op = "xor"; break;
+                            default: break;
+                        }
+                        std::string res = "(" + pfx + op + " " + a + " " + b + ")";
+                        if (!is64 && et.intBits == 1) res = maskUnsigned(et, res);
+                        body << ind << "(local.set " << dst[i] << " " << res << ")\n";
+                    }
+                    return;
+                }
+                // Full i128 lowering (represented as 2 i64 slots: [lo, hi])
+                if (t.intBits > 64) {
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto bv = evalValue(ctx, inst.operands[1]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    std::string alo = ctx.allocTemp("i64"), ahi = ctx.allocTemp("i64");
+                    std::string blo = ctx.allocTemp("i64"), bhi = ctx.allocTemp("i64");
+                    body << ind << "(local.set " << alo << " " << av[0] << ")\n";
+                    body << ind << "(local.set " << ahi << " " << av[1] << ")\n";
+                    body << ind << "(local.set " << blo << " " << bv[0] << ")\n";
+                    body << ind << "(local.set " << bhi << " " << bv[1] << ")\n";
+                    if (inst.op == LlvmOp::And || inst.op == LlvmOp::Or || inst.op == LlvmOp::Xor) {
+                        std::string op = (inst.op == LlvmOp::And) ? "and" : (inst.op == LlvmOp::Or) ? "or" : "xor";
+                        body << ind << "(local.set " << dst[0] << " (i64." << op << " (local.get " << alo << ") (local.get " << blo << ")))\n";
+                        body << ind << "(local.set " << dst[1] << " (i64." << op << " (local.get " << ahi << ") (local.get " << bhi << ")))\n";
+                    } else if (inst.op == LlvmOp::Add) {
+                        body << ind << "(local.set " << dst[0] << " (i64.add (local.get " << alo << ") (local.get " << blo << ")))\n";
+                        body << ind << "(local.set " << dst[1] << " (i64.add (i64.add (local.get " << ahi << ") (local.get " << bhi
+                             << ")) (i64.extend_i32_u (i64.lt_u (local.get " << dst[0] << ") (local.get " << alo << ")))))\n";
+                    } else if (inst.op == LlvmOp::Sub) {
+                        body << ind << "(local.set " << dst[0] << " (i64.sub (local.get " << alo << ") (local.get " << blo << ")))\n";
+                        body << ind << "(local.set " << dst[1] << " (i64.sub (i64.sub (local.get " << ahi << ") (local.get " << bhi
+                             << ")) (i64.extend_i32_u (i64.lt_u (local.get " << alo << ") (local.get " << blo << ")))))\n";
+                    } else if (inst.op == LlvmOp::Mul) {
+                        // 64x64 -> 128 product of (alo, blo) + cross terms (alo*bhi + ahi*blo)
+                        std::string a0 = ctx.allocTemp("i64"), a1 = ctx.allocTemp("i64");
+                        std::string b0 = ctx.allocTemp("i64"), b1 = ctx.allocTemp("i64");
+                        std::string p00 = ctx.allocTemp("i64"), p01 = ctx.allocTemp("i64");
+                        std::string p10 = ctx.allocTemp("i64"), p11 = ctx.allocTemp("i64");
+                        std::string mid = ctx.allocTemp("i64");
+                        body << ind << "(local.set " << a0 << " (i64.and (local.get " << alo << ") (i64.const 4294967295)))\n";
+                        body << ind << "(local.set " << a1 << " (i64.shr_u (local.get " << alo << ") (i64.const 32)))\n";
+                        body << ind << "(local.set " << b0 << " (i64.and (local.get " << blo << ") (i64.const 4294967295)))\n";
+                        body << ind << "(local.set " << b1 << " (i64.shr_u (local.get " << blo << ") (i64.const 32)))\n";
+                        body << ind << "(local.set " << p00 << " (i64.mul (local.get " << a0 << ") (local.get " << b0 << ")))\n";
+                        body << ind << "(local.set " << p01 << " (i64.mul (local.get " << a0 << ") (local.get " << b1 << ")))\n";
+                        body << ind << "(local.set " << p10 << " (i64.mul (local.get " << a1 << ") (local.get " << b0 << ")))\n";
+                        body << ind << "(local.set " << p11 << " (i64.mul (local.get " << a1 << ") (local.get " << b1 << ")))\n";
+                        body << ind << "(local.set " << mid << " (i64.add (i64.shr_u (local.get " << p00 << ") (i64.const 32)) (i64.and (local.get " << p01 << ") (i64.const 4294967295))))\n";
+                        body << ind << "(local.set " << mid << " (i64.add (local.get " << mid << ") (i64.and (local.get " << p10 << ") (i64.const 4294967295))))\n";
+                        body << ind << "(local.set " << dst[0] << " (i64.mul (local.get " << alo << ") (local.get " << blo << ")))\n";
+                        body << ind << "(local.set " << dst[1] << " (i64.add (i64.add (i64.add (local.get " << p11
+                             << ") (i64.shr_u (local.get " << p01 << ") (i64.const 32))) (i64.add (i64.shr_u (local.get " << p10
+                             << ") (i64.const 32)) (i64.shr_u (local.get " << mid << ") (i64.const 32)))) (i64.add (i64.mul (local.get "
+                             << alo << ") (local.get " << bhi << ")) (i64.mul (local.get " << ahi << ") (local.get " << blo << ")))))\n";
+                    } else if (inst.op == LlvmOp::Shl) {
+                        std::string sh = ctx.allocTemp("i64");
+                        body << ind << "(local.set " << sh << " (i64.and (local.get " << blo << ") (i64.const 127)))\n";
+                        body << ind << "(if (i64.eqz (local.get " << sh << "))\n";
+                        body << ind << "  (then (local.set " << dst[0] << " (local.get " << alo << ")) (local.set " << dst[1] << " (local.get " << ahi << ")))\n";
+                        body << ind << "  (else (if (i64.lt_u (local.get " << sh << ") (i64.const 64))\n";
+                        body << ind << "    (then (local.set " << dst[0] << " (i64.shl (local.get " << alo << ") (local.get " << sh << ")))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.or (i64.shl (local.get " << ahi << ") (local.get " << sh << ")) (i64.shr_u (local.get " << alo << ") (i64.sub (i64.const 64) (local.get " << sh << "))))))\n";
+                        body << ind << "    (else (local.set " << dst[0] << " (i64.const 0))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.shl (local.get " << alo << ") (i64.sub (local.get " << sh << ") (i64.const 64))))))))\n";
+                    } else if (inst.op == LlvmOp::LShr) {
+                        std::string sh = ctx.allocTemp("i64");
+                        body << ind << "(local.set " << sh << " (i64.and (local.get " << blo << ") (i64.const 127)))\n";
+                        body << ind << "(if (i64.eqz (local.get " << sh << "))\n";
+                        body << ind << "  (then (local.set " << dst[0] << " (local.get " << alo << ")) (local.set " << dst[1] << " (local.get " << ahi << ")))\n";
+                        body << ind << "  (else (if (i64.lt_u (local.get " << sh << ") (i64.const 64))\n";
+                        body << ind << "    (then (local.set " << dst[0] << " (i64.or (i64.shr_u (local.get " << alo << ") (local.get " << sh << ")) (i64.shl (local.get " << ahi << ") (i64.sub (i64.const 64) (local.get " << sh << ")))))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.shr_u (local.get " << ahi << ") (local.get " << sh << "))))\n";
+                        body << ind << "    (else (local.set " << dst[0] << " (i64.shr_u (local.get " << ahi << ") (i64.sub (local.get " << sh << ") (i64.const 64))))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.const 0))))))\n";
+                    } else if (inst.op == LlvmOp::AShr) {
+                        std::string sh = ctx.allocTemp("i64");
+                        body << ind << "(local.set " << sh << " (i64.and (local.get " << blo << ") (i64.const 127)))\n";
+                        body << ind << "(if (i64.eqz (local.get " << sh << "))\n";
+                        body << ind << "  (then (local.set " << dst[0] << " (local.get " << alo << ")) (local.set " << dst[1] << " (local.get " << ahi << ")))\n";
+                        body << ind << "  (else (if (i64.lt_u (local.get " << sh << ") (i64.const 64))\n";
+                        body << ind << "    (then (local.set " << dst[0] << " (i64.or (i64.shr_u (local.get " << alo << ") (local.get " << sh << ")) (i64.shl (local.get " << ahi << ") (i64.sub (i64.const 64) (local.get " << sh << ")))))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.shr_s (local.get " << ahi << ") (local.get " << sh << "))))\n";
+                        body << ind << "    (else (local.set " << dst[0] << " (i64.shr_s (local.get " << ahi << ") (i64.sub (local.get " << sh << ") (i64.const 64))))\n";
+                        body << ind << "          (local.set " << dst[1] << " (i64.shr_s (local.get " << ahi << ") (i64.const 63)))))))\n";
+                    } else if (inst.op == LlvmOp::UDiv || inst.op == LlvmOp::URem) {
+                        needUdivRem128_ = true;
+                        std::string qlo = ctx.allocTemp("i64"), qhi = ctx.allocTemp("i64");
+                        std::string rlo = ctx.allocTemp("i64"), rhi = ctx.allocTemp("i64");
+                        body << ind << "(call $__segmem_udivrem128 (local.get " << alo << ") (local.get " << ahi
+                             << ") (local.get " << blo << ") (local.get " << bhi << "))\n";
+                        body << ind << "(local.set " << rhi << ") (local.set " << rlo << ") (local.set " << qhi << ") (local.set " << qlo << ")\n";
+                        if (inst.op == LlvmOp::UDiv) {
+                            body << ind << "(local.set " << dst[0] << " (local.get " << qlo << "))\n";
+                            body << ind << "(local.set " << dst[1] << " (local.get " << qhi << "))\n";
+                        } else {
+                            body << ind << "(local.set " << dst[0] << " (local.get " << rlo << "))\n";
+                            body << ind << "(local.set " << dst[1] << " (local.get " << rhi << "))\n";
+                        }
+                    } else if (inst.op == LlvmOp::SDiv || inst.op == LlvmOp::SRem) {
+                        needUdivRem128_ = true;
+                        std::string negA = ctx.allocTemp("i32"), negB = ctx.allocTemp("i32");
+                        std::string qlo = ctx.allocTemp("i64"), qhi = ctx.allocTemp("i64");
+                        std::string rlo = ctx.allocTemp("i64"), rhi = ctx.allocTemp("i64");
+                        body << ind << "(local.set " << negA << " (i64.lt_s (local.get " << ahi << ") (i64.const 0)))\n";
+                        body << ind << "(local.set " << negB << " (i64.lt_s (local.get " << bhi << ") (i64.const 0)))\n";
+                        body << ind << "(if (local.get " << negA << ") (then\n";
+                        body << ind << "  (local.set " << ahi << " (i64.sub (i64.sub (i64.const 0) (local.get " << ahi << ")) (i64.extend_i32_u (i64.ne (local.get " << alo << ") (i64.const 0)))))\n";
+                        body << ind << "  (local.set " << alo << " (i64.sub (i64.const 0) (local.get " << alo << ")))))\n";
+                        body << ind << "(if (local.get " << negB << ") (then\n";
+                        body << ind << "  (local.set " << bhi << " (i64.sub (i64.sub (i64.const 0) (local.get " << bhi << ")) (i64.extend_i32_u (i64.ne (local.get " << blo << ") (i64.const 0)))))\n";
+                        body << ind << "  (local.set " << blo << " (i64.sub (i64.const 0) (local.get " << blo << ")))))\n";
+                        body << ind << "(call $__segmem_udivrem128 (local.get " << alo << ") (local.get " << ahi
+                             << ") (local.get " << blo << ") (local.get " << bhi << "))\n";
+                        body << ind << "(local.set " << rhi << ") (local.set " << rlo << ") (local.set " << qhi << ") (local.set " << qlo << ")\n";
+                        if (inst.op == LlvmOp::SDiv) {
+                            body << ind << "(if (i32.xor (local.get " << negA << ") (local.get " << negB << ")) (then\n";
+                            body << ind << "  (local.set " << qhi << " (i64.sub (i64.sub (i64.const 0) (local.get " << qhi << ")) (i64.extend_i32_u (i64.ne (local.get " << qlo << ") (i64.const 0)))))\n";
+                            body << ind << "  (local.set " << qlo << " (i64.sub (i64.const 0) (local.get " << qlo << ")))))\n";
+                            body << ind << "(local.set " << dst[0] << " (local.get " << qlo << "))\n";
+                            body << ind << "(local.set " << dst[1] << " (local.get " << qhi << "))\n";
+                        } else {
+                            body << ind << "(if (local.get " << negA << ") (then\n";
+                            body << ind << "  (local.set " << rhi << " (i64.sub (i64.sub (i64.const 0) (local.get " << rhi << ")) (i64.extend_i32_u (i64.ne (local.get " << rlo << ") (i64.const 0)))))\n";
+                            body << ind << "  (local.set " << rlo << " (i64.sub (i64.const 0) (local.get " << rlo << ")))))\n";
+                            body << ind << "(local.set " << dst[0] << " (local.get " << rlo << "))\n";
+                            body << ind << "(local.set " << dst[1] << " (local.get " << rhi << "))\n";
+                        }
+                    }
+                    return;
+                }
                 bool is64 = (t.intBits > 32);
                 std::string pfx = is64 ? "i64." : "i32.";
                 std::string a = evalValue(ctx, inst.operands[0])[0];
@@ -2280,11 +3087,23 @@ private:
             case LlvmOp::FSub:
             case LlvmOp::FMul:
             case LlvmOp::FDiv: {
-                bool isF64 = (inst.resultType->kind == LlvmType::Kind::Double);
-                std::string pfx = isF64 ? "f64." : "f32.";
+                const LlvmType& rt = mod_.resolveType(*inst.resultType);
                 std::string op = (inst.op == LlvmOp::FAdd) ? "add" :
                                  (inst.op == LlvmOp::FSub) ? "sub" :
                                  (inst.op == LlvmOp::FMul) ? "mul" : "div";
+                if (rt.kind == LlvmType::Kind::Vector) {
+                    bool isF64 = (mod_.resolveType(*rt.elem).kind == LlvmType::Kind::Double);
+                    std::string pfx = isF64 ? "f64." : "f32.";
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto bv = evalValue(ctx, inst.operands[1]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        body << ind << "(local.set " << dst[i] << " (" << pfx << op << " " << av[i] << " " << bv[i] << "))\n";
+                    }
+                    return;
+                }
+                bool isF64 = (rt.kind == LlvmType::Kind::Double);
+                std::string pfx = isF64 ? "f64." : "f32.";
                 auto a = evalValue(ctx, inst.operands[0])[0];
                 auto b = evalValue(ctx, inst.operands[1])[0];
                 ctx.emitPureScalar(inst.result, "(" + pfx + op + " " + a + " " + b + ")",
@@ -2293,7 +3112,18 @@ private:
             }
 
             case LlvmOp::FNeg: {
-                bool isF64 = (inst.resultType->kind == LlvmType::Kind::Double);
+                const LlvmType& rt = mod_.resolveType(*inst.resultType);
+                if (rt.kind == LlvmType::Kind::Vector) {
+                    bool isF64 = (mod_.resolveType(*rt.elem).kind == LlvmType::Kind::Double);
+                    std::string pfx = isF64 ? "f64." : "f32.";
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        body << ind << "(local.set " << dst[i] << " (" << pfx << "neg " << av[i] << "))\n";
+                    }
+                    return;
+                }
+                bool isF64 = (rt.kind == LlvmType::Kind::Double);
                 std::string pfx = isF64 ? "f64." : "f32.";
                 auto a = evalValue(ctx, inst.operands[0])[0];
                 ctx.emitPureScalar(inst.result, "(" + pfx + "neg " + a + ")",
@@ -2304,6 +3134,62 @@ private:
             case LlvmOp::ICmp: {
                 const LlvmType& t = mod_.resolveType(*inst.operands[0].type);
                 uint32_t curBlock = ctx.blockIndex.at(bb.label);
+                if (t.kind == LlvmType::Kind::Vector) {
+                    const LlvmType& et = mod_.resolveType(*t.elem);
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto bv = evalValue(ctx, inst.operands[1]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    bool isSigned = (inst.pred == "slt" || inst.pred == "sle" ||
+                                     inst.pred == "sgt" || inst.pred == "sge");
+                    std::string op = (inst.pred == "eq")  ? "eq" :
+                                     (inst.pred == "ne")  ? "ne" :
+                                     (inst.pred == "slt") ? "lt_s" :
+                                     (inst.pred == "sle") ? "le_s" :
+                                     (inst.pred == "sgt") ? "gt_s" :
+                                     (inst.pred == "sge") ? "ge_s" :
+                                     (inst.pred == "ult") ? "lt_u" :
+                                     (inst.pred == "ule") ? "le_u" :
+                                     (inst.pred == "ugt") ? "gt_u" : "ge_u";
+                    bool is64 = (et.kind == LlvmType::Kind::Int && et.intBits > 32);
+                    std::string pfx = (et.kind == LlvmType::Kind::Ptr) ? "ptr." : (is64 ? "i64." : "i32.");
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        std::string a = av[i], b = bv[i];
+                        if (et.kind == LlvmType::Kind::Int && !is64 && et.intBits < 32) {
+                            a = isSigned ? extendSigned(et, a) : maskUnsigned(et, a);
+                            b = isSigned ? extendSigned(et, b) : maskUnsigned(et, b);
+                        }
+                        body << ind << "(local.set " << dst[i] << " (" << pfx << op << " " << a << " " << b << "))\n";
+                    }
+                    return;
+                }
+                if (t.kind == LlvmType::Kind::Int && t.intBits > 64) {
+                    auto av = evalValue(ctx, inst.operands[0]);
+                    auto bv = evalValue(ctx, inst.operands[1]);
+                    std::string alo = ctx.allocTemp("i64"), ahi = ctx.allocTemp("i64");
+                    std::string blo = ctx.allocTemp("i64"), bhi = ctx.allocTemp("i64");
+                    body << ind << "(local.set " << alo << " " << av[0] << ")\n";
+                    body << ind << "(local.set " << ahi << " " << av[1] << ")\n";
+                    body << ind << "(local.set " << blo << " " << bv[0] << ")\n";
+                    body << ind << "(local.set " << bhi << " " << bv[1] << ")\n";
+                    std::string gl = "(local.get " + alo + ")", gh = "(local.get " + ahi + ")";
+                    std::string bl = "(local.get " + blo + ")", bh = "(local.get " + bhi + ")";
+                    std::string expr;
+                    if (inst.pred == "eq") {
+                        expr = "(i32.and (i64.eq " + gl + " " + bl + ") (i64.eq " + gh + " " + bh + "))";
+                    } else if (inst.pred == "ne") {
+                        expr = "(i32.or (i64.ne " + gl + " " + bl + ") (i64.ne " + gh + " " + bh + "))";
+                    } else {
+                        std::string hiOp = (inst.pred == "slt" || inst.pred == "sle") ? "i64.lt_s" :
+                                           (inst.pred == "sgt" || inst.pred == "sge") ? "i64.gt_s" :
+                                           (inst.pred == "ult" || inst.pred == "ule") ? "i64.lt_u" : "i64.gt_u";
+                        std::string loOp = (inst.pred == "slt" || inst.pred == "ult") ? "i64.lt_u" :
+                                           (inst.pred == "sle" || inst.pred == "ule") ? "i64.le_u" :
+                                           (inst.pred == "sgt" || inst.pred == "ugt") ? "i64.gt_u" : "i64.ge_u";
+                        expr = "(i32.or (" + hiOp + " " + gh + " " + bh + ") (i32.and (i64.eq " + gh + " " + bh + ") (" + loOp + " " + gl + " " + bl + ")))";
+                    }
+                    ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
+                    return;
+                }
                 if (t.kind == LlvmType::Kind::Ptr) {
                     auto a = evalValue(ctx, inst.operands[0]);
                     auto b = evalValue(ctx, inst.operands[1]);
@@ -2379,6 +3265,19 @@ private:
             case LlvmOp::Trunc: {
                 const LlvmType& srcT = mod_.resolveType(*inst.operands[0].type);
                 const LlvmType& dstT = mod_.resolveType(*inst.resultType);
+                if (srcT.kind == LlvmType::Kind::Vector && dstT.kind == LlvmType::Kind::Vector) {
+                    const LlvmType& se = mod_.resolveType(*srcT.elem);
+                    const LlvmType& de = mod_.resolveType(*dstT.elem);
+                    auto sv = evalValue(ctx, inst.operands[0]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        std::string v = sv[i];
+                        if (se.intBits > 32 && de.intBits <= 32) v = foldWrapI64(v);
+                        v = maskUnsigned(de, v);
+                        body << ind << "(local.set " << dst[i] << " " << v << ")\n";
+                    }
+                    return;
+                }
                 std::string v = evalValue(ctx, inst.operands[0])[0];
                 if (srcT.intBits > 32 && dstT.intBits <= 32) {
                     v = foldWrapI64(v);
@@ -2391,9 +3290,27 @@ private:
             case LlvmOp::ZExt: {
                 const LlvmType& srcT = mod_.resolveType(*inst.operands[0].type);
                 const LlvmType& dstT = mod_.resolveType(*inst.resultType);
+                if (srcT.kind == LlvmType::Kind::Vector && dstT.kind == LlvmType::Kind::Vector) {
+                    const LlvmType& se = mod_.resolveType(*srcT.elem);
+                    const LlvmType& de = mod_.resolveType(*dstT.elem);
+                    auto sv = evalValue(ctx, inst.operands[0]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        std::string v = maskUnsigned(se, sv[i]);
+                        if (se.intBits <= 32 && de.intBits > 32) v = "(i64.extend_i32_u " + v + ")";
+                        body << ind << "(local.set " << dst[i] << " " << v << ")\n";
+                    }
+                    return;
+                }
                 std::string v = maskUnsigned(srcT, evalValue(ctx, inst.operands[0])[0]);
                 if (srcT.intBits <= 32 && dstT.intBits > 32) {
                     v = "(i64.extend_i32_u " + v + ")";
+                }
+                if (dstT.intBits > 64) {
+                    auto dst = ctx.valLocals.at(inst.result);
+                    body << ind << "(local.set " << dst[0] << " " << v << ")\n";
+                    body << ind << "(local.set " << dst[1] << " (i64.const 0))\n";
+                    return;
                 }
                 ctx.emitPureScalar(inst.result, v, ctx.blockIndex.at(bb.label), body, ind);
                 return;
@@ -2402,9 +3319,27 @@ private:
             case LlvmOp::SExt: {
                 const LlvmType& srcT = mod_.resolveType(*inst.operands[0].type);
                 const LlvmType& dstT = mod_.resolveType(*inst.resultType);
+                if (srcT.kind == LlvmType::Kind::Vector && dstT.kind == LlvmType::Kind::Vector) {
+                    const LlvmType& se = mod_.resolveType(*srcT.elem);
+                    const LlvmType& de = mod_.resolveType(*dstT.elem);
+                    auto sv = evalValue(ctx, inst.operands[0]);
+                    auto dst = ctx.valLocals.at(inst.result);
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        std::string v = extendSigned(se, sv[i]);
+                        if (se.intBits <= 32 && de.intBits > 32) v = "(i64.extend_i32_s " + v + ")";
+                        body << ind << "(local.set " << dst[i] << " " << v << ")\n";
+                    }
+                    return;
+                }
                 std::string v = extendSigned(srcT, evalValue(ctx, inst.operands[0])[0]);
                 if (srcT.intBits <= 32 && dstT.intBits > 32) {
                     v = "(i64.extend_i32_s " + v + ")";
+                }
+                if (dstT.intBits > 64) {
+                    auto dst = ctx.valLocals.at(inst.result);
+                    body << ind << "(local.set " << dst[0] << " " << v << ")\n";
+                    body << ind << "(local.set " << dst[1] << " (i64.shr_s (local.get " << dst[0] << ") (i64.const 63)))\n";
+                    return;
                 }
                 ctx.emitPureScalar(inst.result, v, ctx.blockIndex.at(bb.label), body, ind);
                 return;
@@ -2503,24 +3438,123 @@ private:
             case LlvmOp::Select: {
                 if (ctx.getUseCount(inst.result) == 0) return;
                 uint32_t curBlock = ctx.blockIndex.at(bb.label);
-                auto cond = evalValue(ctx, inst.operands[0])[0];
+                auto conds = evalValue(ctx, inst.operands[0]);
                 auto tv = evalValue(ctx, inst.operands[1]);
                 auto fv = evalValue(ctx, inst.operands[2]);
                 auto dst = ctx.valLocals.at(inst.result);
                 if (dst.size() == 1) {
-                    std::string expr = "(select " + tv[0] + " " + fv[0] + " " + cond + ")";
+                    std::string expr = "(select " + tv[0] + " " + fv[0] + " " + conds[0] + ")";
                     ctx.emitPureScalar(inst.result, expr, curBlock, body, ind);
                     return;
                 }
-                std::string condExpr = cond;
+                if (conds.size() == dst.size()) {
+                    // Vector lane-wise select (<N x i1> condition)
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        body << ind << "(local.set " << dst[i] << " (select " << tv[i] << " " << fv[i]
+                             << " " << conds[i] << "))\n";
+                    }
+                    return;
+                }
+                std::string condExpr = conds[0];
                 if (!isCheapAtomExpr(condExpr)) {
                     std::string tc = ctx.allocTemp("i32");
-                    body << ind << "(local.set " << tc << " " << cond << ")\n";
+                    body << ind << "(local.set " << tc << " " << condExpr << ")\n";
                     condExpr = "(local.get " + tc + ")";
                 }
                 for (size_t i = 0; i < dst.size(); ++i) {
                     body << ind << "(local.set " << dst[i] << " (select " << tv[i] << " " << fv[i]
                          << " " << condExpr << "))\n";
+                }
+                return;
+            }
+
+            case LlvmOp::ExtractElement: {
+                if (ctx.getUseCount(inst.result) == 0) return;
+                const LlvmType& vecT = mod_.resolveType(*inst.operands[0].type);
+                auto vv = evalValue(ctx, inst.operands[0]);
+                auto dst = ctx.valLocals.at(inst.result);
+                size_t elemSlots = dst.size();
+                if (auto cidx = constIntValue(inst.operands[1]);
+                    cidx && *cidx >= 0 && static_cast<uint64_t>(*cidx) < vecT.arrayLen) {
+                    size_t start = static_cast<size_t>(*cidx) * elemSlots;
+                    for (size_t s = 0; s < elemSlots; ++s) {
+                        body << ind << "(local.set " << dst[s] << " " << vv[start + s] << ")\n";
+                    }
+                    return;
+                }
+                std::string idxExpr = evalValue(ctx, inst.operands[1])[0];
+                if (inst.operands[1].type->intBits > 32) idxExpr = foldWrapI64(idxExpr);
+                std::string tidx = ctx.allocTemp("i32");
+                body << ind << "(local.set " << tidx << " " << idxExpr << ")\n";
+                for (size_t s = 0; s < elemSlots; ++s) {
+                    body << ind << "(local.set " << dst[s] << " " << vv[s] << ")\n";
+                    for (uint64_t lane = 1; lane < vecT.arrayLen; ++lane) {
+                        body << ind << "(local.set " << dst[s] << " (select " << vv[lane * elemSlots + s]
+                             << " (local.get " << dst[s] << ") (i32.eq (local.get " << tidx
+                             << ") (i32.const " << lane << "))))\n";
+                    }
+                }
+                return;
+            }
+
+            case LlvmOp::InsertElement: {
+                const LlvmType& vecT = mod_.resolveType(*inst.operands[0].type);
+                auto vv = evalValue(ctx, inst.operands[0]);
+                auto ev = evalValue(ctx, inst.operands[1]);
+                auto dst = ctx.valLocals.at(inst.result);
+                size_t elemSlots = ev.size();
+                if (auto cidx = constIntValue(inst.operands[2]);
+                    cidx && *cidx >= 0 && static_cast<uint64_t>(*cidx) < vecT.arrayLen) {
+                    size_t start = static_cast<size_t>(*cidx) * elemSlots;
+                    for (size_t i = 0; i < dst.size(); ++i) {
+                        if (i >= start && i < start + elemSlots) {
+                            body << ind << "(local.set " << dst[i] << " " << ev[i - start] << ")\n";
+                        } else {
+                            body << ind << "(local.set " << dst[i] << " " << vv[i] << ")\n";
+                        }
+                    }
+                    return;
+                }
+                std::string idxExpr = evalValue(ctx, inst.operands[2])[0];
+                if (inst.operands[2].type->intBits > 32) idxExpr = foldWrapI64(idxExpr);
+                std::string tidx = ctx.allocTemp("i32");
+                body << ind << "(local.set " << tidx << " " << idxExpr << ")\n";
+                for (uint64_t lane = 0; lane < vecT.arrayLen; ++lane) {
+                    for (size_t s = 0; s < elemSlots; ++s) {
+                        size_t i = lane * elemSlots + s;
+                        body << ind << "(local.set " << dst[i] << " (select " << ev[s] << " " << vv[i]
+                             << " (i32.eq (local.get " << tidx << ") (i32.const " << lane << "))))\n";
+                    }
+                }
+                return;
+            }
+
+            case LlvmOp::ShuffleVector: {
+                const LlvmType& v1T = mod_.resolveType(*inst.operands[0].type);
+                const LlvmType& outT = mod_.resolveType(*inst.resultType);
+                auto v1 = evalValue(ctx, inst.operands[0]);
+                auto v2 = evalValue(ctx, inst.operands[1]);
+                auto dst = ctx.valLocals.at(inst.result);
+                auto elemSlotTypes = flattenType(*outT.elem);
+                size_t elemSlots = elemSlotTypes.size();
+                uint64_t n1 = v1T.arrayLen;
+                for (size_t lane = 0; lane < inst.shuffleMask.size() && lane < outT.arrayLen; ++lane) {
+                    int32_t m = inst.shuffleMask[lane];
+                    for (size_t s = 0; s < elemSlots; ++s) {
+                        std::string val;
+                        if (m < 0) {
+                            const auto& st = elemSlotTypes[s];
+                            val = (st == "i64") ? "(i64.const 0)" :
+                                  (st == "f32") ? "(f32.const 0.0)" :
+                                  (st == "f64") ? "(f64.const 0.0)" :
+                                  (st == "ptr") ? "(ptr.null)" : "(i32.const 0)";
+                        } else if (static_cast<uint64_t>(m) < n1) {
+                            val = v1[static_cast<size_t>(m) * elemSlots + s];
+                        } else {
+                            val = v2[(static_cast<size_t>(m) - n1) * elemSlots + s];
+                        }
+                        body << ind << "(local.set " << dst[lane * elemSlots + s] << " " << val << ")\n";
+                    }
                 }
                 return;
             }
@@ -3268,9 +4302,13 @@ private:
     std::unordered_map<std::string, int64_t> rawVecAmortizedElemSize_;
     std::unordered_map<std::string, int64_t> rawVecFinishGrowElemSize_;
     std::unordered_set<std::string> skippedRawVecDefs_;
+    std::unordered_set<std::string> skippedMonoDefs_;
+    std::unordered_map<std::string, std::pair<std::string, std::string>> monoImports_;
     bool needRustAllocGrowOne_ = false;
     bool needRustAllocGrowAmortized_ = false;
     bool needRustAllocFinishGrow_ = false;
+    bool needStdPalFillRandom_ = false;
+    bool needUdivRem128_ = false;
 };
 
 } // namespace
@@ -3311,6 +4349,90 @@ CompiledModule compileLlvmIrTextToModule(std::string_view irText,
                                          CompileOptions compileOpts) {
     LlvmModule mod = parseLlvmIr(irText);
     return compileLlvmToModule(mod, opts, compileOpts);
+}
+
+std::vector<std::string> shardStdLlvmToDir(const LlvmModule& mod,
+                                           const std::string& outDir,
+                                           const Llvm2WatOptions& opts) {
+    std::filesystem::create_directories(outDir);
+
+    std::unordered_map<std::string, const LlvmFunction*> fnByName;
+    for (const auto& fn : mod.functions) {
+        fnByName[fn.name] = &fn;
+    }
+
+    std::unordered_map<std::string, std::vector<std::string>> shardRoots;
+    for (const auto& fn : mod.functions) {
+        if (fn.isDecl || fn.isInternal) continue;
+        if (isRawVecSymbol(fn.name)) continue;
+        std::string shard = stdShardModuleForSymbol(fn.name);
+        if (!shard.empty()) {
+            shardRoots[shard].push_back(fn.name);
+        }
+    }
+
+    std::vector<std::string> shardNames;
+    shardNames.reserve(shardRoots.size());
+    for (const auto& [sname, _] : shardRoots) shardNames.push_back(sname);
+    std::sort(shardNames.begin(), shardNames.end());
+
+    for (const auto& shardName : shardNames) {
+        std::unordered_set<std::string> included(shardRoots[shardName].begin(),
+                                                 shardRoots[shardName].end());
+        std::vector<std::string> worklist = shardRoots[shardName];
+        while (!worklist.empty()) {
+            std::string cur = std::move(worklist.back());
+            worklist.pop_back();
+            auto it = fnByName.find(cur);
+            if (it == fnByName.end() || it->second->isDecl) continue;
+            for (const auto& blk : it->second->blocks) {
+                for (const auto& inst : blk.insts) {
+                    if (inst.op == LlvmOp::Call && !inst.callee.isLocal && inst.callee.constant &&
+                        inst.callee.constant->kind == LlvmConst::Kind::GlobalRef) {
+                        const std::string& cname = inst.callee.constant->strVal;
+                        auto cit = fnByName.find(cname);
+                        if (cit != fnByName.end() && !cit->second->isDecl && cit->second->isInternal) {
+                            if (included.insert(cname).second) {
+                                worklist.push_back(cname);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        LlvmModule subMod;
+        subMod.namedTypes = mod.namedTypes;
+        subMod.globals = mod.globals;
+        subMod.aliases = mod.aliases;
+        for (const auto& fn : mod.functions) {
+            if (included.count(fn.name)) {
+                subMod.functions.push_back(fn);
+            } else {
+                LlvmFunction decl = fn;
+                decl.isDecl = true;
+                decl.blocks.clear();
+                subMod.functions.push_back(std::move(decl));
+            }
+        }
+
+        Llvm2WatOptions subOpts = opts;
+        subOpts.moduleName = shardName;
+        subOpts.internalizeStd = false;
+        subOpts.routeStdShards = true;
+        subOpts.monoCacheDir.clear();
+
+        auto wasm = compileLlvmToWasm(subMod, subOpts);
+        std::filesystem::path outPath = std::filesystem::path(outDir) / (shardName + ".wasm");
+        std::ofstream out(outPath, std::ios::binary);
+        if (!out) {
+            throw CompileError("llvm2wat: cannot write std shard file: " + outPath.string());
+        }
+        out.write(reinterpret_cast<const char*>(wasm.data()),
+                  static_cast<std::streamsize>(wasm.size()));
+    }
+
+    return shardNames;
 }
 
 } // namespace segmem

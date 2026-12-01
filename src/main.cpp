@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
         rt.setJitEnabled(enableJit);
         rt.setAutoLoadRustAlloc(autoLoadRustAlloc);
         rt.registerHostFuncs(std::cout);
+        rt.registerStdPalFuncs(std::cout, std::cerr);
 
         Llvm2WatOptions llvmOpts;
         bool indexedLlvmDirs = false;

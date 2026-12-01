@@ -19,6 +19,7 @@ struct LlvmType {
         Ptr,
         Metadata,
         Array,
+        Vector,
         Struct,
         Named,
         Func,
@@ -26,7 +27,7 @@ struct LlvmType {
 
     Kind kind = Kind::Void;
     uint32_t intBits = 0;         // for Int (1, 8, 16, 32, 64, 128)
-    uint64_t arrayLen = 0;        // for Array
+    uint64_t arrayLen = 0;        // for Array and Vector
     bool packed = false;          // for Struct (<{ ... }>)
     bool vararg = false;          // for Func
     std::string name;             // for Named (%T)
@@ -67,6 +68,13 @@ struct LlvmType {
     static std::shared_ptr<LlvmType> makeArray(uint64_t n, std::shared_ptr<LlvmType> e) {
         auto t = std::make_shared<LlvmType>();
         t->kind = Kind::Array;
+        t->arrayLen = n;
+        t->elem = std::move(e);
+        return t;
+    }
+    static std::shared_ptr<LlvmType> makeVector(uint64_t n, std::shared_ptr<LlvmType> e) {
+        auto t = std::make_shared<LlvmType>();
+        t->kind = Kind::Vector;
         t->arrayLen = n;
         t->elem = std::move(e);
         return t;
@@ -121,6 +129,7 @@ struct LlvmConst {
     Kind kind = Kind::Undef;
     LlvmTypePtr type;
     int64_t intVal = 0;
+    int64_t intValHi = 0; // high 64 bits for i128 constants
     double floatVal = 0.0;
     std::string strVal;  // GlobalRef name (without '@') or raw bytes for StringBytes
     bool packed = false;
@@ -203,6 +212,9 @@ enum class LlvmOp : uint8_t {
     Call,
     ExtractValue,
     InsertValue,
+    ExtractElement,
+    InsertElement,
+    ShuffleVector,
     Freeze,
 };
 
@@ -216,6 +228,7 @@ struct LlvmInst {
 
     std::vector<LlvmValue> operands;
     std::vector<uint32_t> aggIndices;  // extractvalue / insertvalue
+    std::vector<int32_t> shuffleMask;  // shufflevector (-1 = undef/poison)
 
     // PHI incoming: (value, pred_label)
     std::vector<std::pair<LlvmValue, std::string>> phiIncoming;

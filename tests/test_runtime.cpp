@@ -340,23 +340,27 @@ static void testImportGraphAndResolver() {
         EXPECT_EQ(inst.invoke("top")[0].val.i32, 42);
     }
 
-    // Cyclic dependency detection traps cleanly
+    // Cyclic dependency resolves cleanly via two-phase linking
     {
         const char* cyc1 = R"(
           (module
-            (import "cyc2" "f" (func (result i32)))
-            (func (export "f") (result i32) (i32.const 1)))
+            (import "cyc2" "f" (func $f2 (result i32)))
+            (func (export "f") (result i32) (i32.const 1))
+            (func (export "call2") (result i32) (call $f2)))
         )";
         const char* cyc2 = R"(
           (module
-            (import "cyc1" "f" (func (result i32)))
-            (func (export "f") (result i32) (i32.const 2)))
+            (import "cyc1" "f" (func $f1 (result i32)))
+            (func (export "f") (result i32) (i32.const 2))
+            (func (export "call1") (result i32) (call $f1)))
         )";
         Runtime rt;
         std::vector<std::pair<std::string, CompiledModule>> batch;
         batch.emplace_back("cyc1", compileWat(cyc1));
         batch.emplace_back("cyc2", compileWat(cyc2));
-        EXPECT_TRAP(rt.instantiateGraph(std::move(batch)));
+        rt.instantiateGraph(std::move(batch));
+        EXPECT_EQ(rt.invoke("cyc1", "call2")[0].val.i32, 2);
+        EXPECT_EQ(rt.invoke("cyc2", "call1")[0].val.i32, 1);
     }
 }
 
@@ -831,6 +835,76 @@ static void testRustAllocRuntime() {
     }
 }
 
+void testCyclicModuleLinking() {
+    // 1. Two-module mutual recursion (even <-> odd) via instantiateWithResolver
+    {
+        const char* modA = R"(
+          (module
+            (import "mod_b" "is_odd" (func $is_odd (param i32) (result i32)))
+            (func (export "is_even") (param $n i32) (result i32)
+              (if (result i32) (i32.eqz (local.get $n))
+                (then (i32.const 1))
+                (else (call $is_odd (i32.sub (local.get $n) (i32.const 1)))))))
+        )";
+        const char* modB = R"(
+          (module
+            (import "mod_a" "is_even" (func $is_even (param i32) (result i32)))
+            (func (export "is_odd") (param $n i32) (result i32)
+              (if (result i32) (i32.eqz (local.get $n))
+                (then (i32.const 0))
+                (else (call $is_even (i32.sub (local.get $n) (i32.const 1)))))))
+        )";
+
+        Runtime rt;
+        auto& instA = rt.instantiateWithResolver(
+            "mod_a", compileWat(modA), [&](std::string_view dep) -> CompiledModule {
+                if (dep == "mod_b") return compileWat(modB);
+                throw TrapError("unexpected dep: " + std::string(dep));
+            });
+
+        EXPECT_EQ(instA.invoke("is_even", {TypedValue::i32(10)})[0].val.i32, 1);
+        EXPECT_EQ(instA.invoke("is_even", {TypedValue::i32(7)})[0].val.i32, 0);
+        EXPECT_EQ(rt.invoke("mod_b", "is_odd", {TypedValue::i32(7)})[0].val.i32, 1);
+        EXPECT_EQ(rt.invoke("mod_b", "is_odd", {TypedValue::i32(8)})[0].val.i32, 0);
+    }
+
+    // 2. Three-module cycle (A -> B -> C -> A) with cross-cycle (start ...) via instantiateGraph
+    {
+        const char* modA = R"(
+          (module
+            (import "b" "step_b" (func $step_b (param i32) (result i32)))
+            (global $init_val (export "init_val") (mut i32) (i32.const 0))
+            (func $init
+              (global.set $init_val (call $step_b (i32.const 5))))
+            (start $init)
+            (func (export "finish_a") (param $x i32) (result i32)
+              (i32.add (local.get $x) (i32.const 100))))
+        )";
+        const char* modB = R"(
+          (module
+            (import "c" "step_c" (func $step_c (param i32) (result i32)))
+            (func (export "step_b") (param $x i32) (result i32)
+              (call $step_c (i32.mul (local.get $x) (i32.const 2)))))
+        )";
+        const char* modC = R"(
+          (module
+            (import "a" "finish_a" (func $finish_a (param i32) (result i32)))
+            (func (export "step_c") (param $x i32) (result i32)
+              (call $finish_a (i32.add (local.get $x) (i32.const 3)))))
+        )";
+
+        Runtime rt;
+        std::vector<std::pair<std::string, CompiledModule>> graph;
+        graph.emplace_back("a", compileWat(modA));
+        graph.emplace_back("b", compileWat(modB));
+        graph.emplace_back("c", compileWat(modC));
+        rt.instantiateGraph(std::move(graph));
+
+        // 5 * 2 = 10 -> +3 = 13 -> +100 = 113
+        EXPECT_EQ(rt.instance("a").getGlobal("init_val").val.i32, 113);
+    }
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
@@ -841,6 +915,7 @@ int main() {
     RUN_TEST(testCollisionSafeMinification);
     RUN_TEST(testVmPrimitives);
     RUN_TEST(testRustAllocRuntime);
+    RUN_TEST(testCyclicModuleLinking);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

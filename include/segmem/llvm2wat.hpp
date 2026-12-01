@@ -31,6 +31,17 @@ struct Llvm2WatOptions {
     // Rewrite Rust `alloc::raw_vec::RawVec*` growth helpers (both local and external)
     // to imports from the shared `rust_alloc` runtime module.
     bool sharedRustRuntime = true;
+    // Phase 6: Demand-driven generic specialization cache directory. When non-empty,
+    // cross-crate Rust v0 monomorphizations above `monoMinInsts` are extracted into
+    // `<monoCacheDir>/mono_<crate>_<hash>.wasm` on cache miss and imported instead.
+    std::string monoCacheDir;
+    uint32_t monoMinInsts = 20;
+    // Phase 7: Emit a diagnostic warning to stderr for any remaining locally defined
+    // `core`/`alloc`/`std` function after shared-runtime rewriting.
+    bool warnLocalStd = false;
+    // Phase 7/8: Automatically route external `core`/`alloc`/`std` declares to
+    // subsystem runtime shards (e.g. `rust_core_fmt`, `rust_alloc_string`, `rust_std_io`).
+    bool routeStdShards = true;
 };
 
 // Lowers a parsed LlvmModule to SegMem VM 01 WAT source text.
@@ -62,5 +73,12 @@ void registerModuleExports(const LlvmModule& mod,
 void registerDirectoryLlvmExports(const std::string& dirPath,
                                   std::unordered_map<std::string, std::string>& importMap,
                                   std::string_view excludeStem = {});
+
+// Phase 7: Shards all non-internal `core`/`alloc`/`std` definitions in `mod` into
+// subsystem `.wasm` files inside `outDir` (e.g. `rust_core_fmt.wasm`, `rust_alloc_string.wasm`).
+// Returns the sorted list of emitted shard module names.
+std::vector<std::string> shardStdLlvmToDir(const LlvmModule& mod,
+                                           const std::string& outDir,
+                                           const Llvm2WatOptions& opts = {});
 
 } // namespace segmem

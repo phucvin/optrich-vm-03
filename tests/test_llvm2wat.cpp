@@ -600,6 +600,314 @@ done:
     std::cout << "PASS llvm2wat shared rust_alloc standalone Vec::push + core/alloc internalization\n";
 }
 
+static void testPhase5IrCoverage() {
+    // 1. i128 arithmetic, shifts, division/remainder, and comparisons
+    const char* i128Ir = R"(
+define i64 @test_i128_ops() {
+entry:
+  %a = zext i64 1000000000000 to i128
+  %b = zext i64 1000000000000 to i128
+  %prod = mul i128 %a, %b                 ; 10^24 (exceeds u64!)
+  %div = udiv i128 %prod, 1000000000000000000 ; 10^24 / 10^18 = 1000000
+  %rem = urem i128 %prod, 97              ; 10^24 % 97 = 75
+  %sh = shl i128 1, 70
+  %shr = lshr i128 %sh, 64                ; 64
+  %sum = add i128 %div, %rem              ; 1000075
+  %sum2 = add i128 %sum, %shr             ; 1000139
+  %cmp = icmp ugt i128 %prod, %div        ; 1
+  %cmpz = zext i1 %cmp to i128
+  %fin = add i128 %sum2, %cmpz            ; 1000140
+  %out = trunc i128 %fin to i64
+  ret i64 %out
+}
+
+declare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)
+declare i32 @llvm.uadd.sat.i32(i32, i32)
+declare i32 @llvm.bswap.i32(i32)
+declare i32 @llvm.fshl.i32(i32, i32, i32)
+declare double @llvm.fma.f64(double, double, double)
+
+define i32 @test_intrinsics() {
+entry:
+  %ov = call { i32, i1 } @llvm.smul.with.overflow.i32(i32 100000, i32 100000)
+  %ovf = extractvalue { i32, i1 } %ov, 1  ; 1 (overflow)
+  %sat = call i32 @llvm.uadd.sat.i32(i32 -10, i32 25) ; 0xFFFFFFFF (-1)
+  %bs = call i32 @llvm.bswap.i32(i32 305419896) ; 0x12345678 -> 0x78563412
+  %rot = call i32 @llvm.fshl.i32(i32 1, i32 1, i32 4) ; 16
+  %fm = call double @llvm.fma.f64(double 3.0, double 4.0, double 5.0) ; 17.0
+  %fmi = fptosi double %fm to i32
+  %ok1 = icmp eq i32 %sat, -1
+  %ok2 = icmp eq i32 %bs, 2018915346
+  %ok3 = icmp eq i32 %rot, 16
+  %ok4 = icmp eq i32 %fmi, 17
+  %a1 = and i1 %ovf, %ok1
+  %a2 = and i1 %a1, %ok2
+  %a3 = and i1 %a2, %ok3
+  %a4 = and i1 %a3, %ok4
+  %res = zext i1 %a4 to i32
+  ret i32 %res
+}
+
+define i32 @test_simd_vectors() {
+entry:
+  %v1 = insertelement <4 x i32> <i32 1, i32 2, i32 3, i32 4>, i32 10, i32 0
+  %v2 = add <4 x i32> %v1, splat (i32 5) ; <15, 7, 8, 9>
+  %shuf = shufflevector <4 x i32> %v2, <4 x i32> <i32 100, i32 200, i32 300, i32 400>, <4 x i32> <i32 0, i32 3, i32 4, i32 7>
+  ; <15, 9, 100, 400>
+  %e0 = extractelement <4 x i32> %shuf, i32 0
+  %e1 = extractelement <4 x i32> %shuf, i32 1
+  %e2 = extractelement <4 x i32> %shuf, i32 2
+  %e3 = extractelement <4 x i32> %shuf, i32 3
+  %s0 = add i32 %e0, %e1
+  %s1 = add i32 %s0, %e2
+  %s2 = add i32 %s1, %e3
+  ret i32 %s2
+}
+)";
+    Llvm2WatOptions opts;
+    auto wasm = compileLlvmIrTextToWasm(i128Ir, opts);
+    Runtime rt;
+    auto& inst = rt.instantiateWasm("phase5_ir", wasm);
+    int64_t r128 = inst.invoke("test_i128_ops")[0].val.i64;
+    int32_t rint = inst.invoke("test_intrinsics")[0].val.i32;
+    int32_t rvec = inst.invoke("test_simd_vectors")[0].val.i32;
+    if (r128 != 1000140 || rint != 1 || rvec != 524) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cerr << "FAIL Phase 5 IR coverage: r128=" << r128
+                  << " (exp 1000140), rint=" << rint << " (exp 1), rvec=" << rvec
+                  << " (exp 524)\n";
+        ++g_failures;
+        return;
+    }
+    std::lock_guard<std::mutex> lk(g_ioMutex);
+    std::cout << "PASS llvm2wat Phase 5 IR coverage (i128 + intrinsics + SIMD vector scalarization)\n";
+}
+
+static void testPhase6MonoCacheExtraction() {
+    // Two separate user crates (`app_a` and `app_b`) both instantiate the same
+    // cross-crate generic `my_sorter::sort::<u32>` with different crate suffixes,
+    // and `types_mod` instantiates `my_sorter::sort_custom` which calls back into
+    // `types_mod::cmp_key` (testing cyclic linking between user module and mono cache).
+    const char* appAIr = R"(
+define internal i32 @_RNvINvCsAAA111_9my_sorter4sortmECs111AAA_5app_a(i32 %x) {
+entry:
+  %v1 = add i32 %x, 1
+  %v2 = mul i32 %v1, 2
+  %v3 = add i32 %v2, 3
+  %v4 = xor i32 %v3, 7
+  %v5 = add i32 %v4, 11
+  ret i32 %v5
+}
+define i32 @run_a(i32 %x) {
+entry:
+  %r = call i32 @_RNvINvCsAAA111_9my_sorter4sortmECs111AAA_5app_a(i32 %x)
+  ret i32 %r
+}
+)";
+    const char* appBIr = R"(
+define internal i32 @_RNvINvCsAAA111_9my_sorter4sortmECs222BBB_5app_b(i32 %x) {
+entry:
+  %v1 = add i32 %x, 1
+  %v2 = mul i32 %v1, 2
+  %v3 = add i32 %v2, 3
+  %v4 = xor i32 %v3, 7
+  %v5 = add i32 %v4, 11
+  ret i32 %v5
+}
+define i32 @run_b(i32 %x) {
+entry:
+  %r = call i32 @_RNvINvCsAAA111_9my_sorter4sortmECs222BBB_5app_b(i32 %x)
+  ret i32 %r
+}
+)";
+    const char* typesModIr = R"(
+define i32 @cmp_key(i32 %a) {
+entry:
+  %r = mul i32 %a, 3
+  ret i32 %r
+}
+define internal i32 @_RNvINvCsAAA111_9my_sorter11sort_customNtCs333CCC_9types_mod5OrderECs333CCC_9types_mod(i32 %x) {
+entry:
+  %c = call i32 @cmp_key(i32 %x)
+  %v1 = add i32 %c, 1
+  %v2 = add i32 %v1, 2
+  %v3 = add i32 %v2, 3
+  %v4 = add i32 %v3, 4
+  ret i32 %v4
+}
+define i32 @run_types(i32 %x) {
+entry:
+  %r = call i32 @_RNvINvCsAAA111_9my_sorter11sort_customNtCs333CCC_9types_mod5OrderECs333CCC_9types_mod(i32 %x)
+  ret i32 %r
+}
+)";
+
+    fs::path cacheDir = fs::temp_directory_path() / "segmem_test_mono_cache_p6";
+    std::error_code ec;
+    fs::remove_all(cacheDir, ec);
+    fs::create_directories(cacheDir);
+
+    Llvm2WatOptions optsA;
+    optsA.moduleName = "app_a";
+    optsA.monoCacheDir = cacheDir.string();
+    optsA.monoMinInsts = 5;
+    std::string watA = compileLlvmIrTextToWat(appAIr, optsA);
+
+    Llvm2WatOptions optsB = optsA;
+    optsB.moduleName = "app_b";
+    std::string watB = compileLlvmIrTextToWat(appBIr, optsB);
+
+    // Both app_a and app_b should share the exact same single mono_my_sorter_*.wasm file
+    size_t monoFilesAfterAB = 0;
+    for (const auto& entry : fs::directory_iterator(cacheDir)) {
+        if (entry.path().extension() == ".wasm") ++monoFilesAfterAB;
+    }
+
+    Llvm2WatOptions optsT = optsA;
+    optsT.moduleName = "types_mod";
+    std::string watT = compileLlvmIrTextToWat(typesModIr, optsT);
+
+    auto loadMono = [&](std::string_view dep) -> CompiledModule {
+        fs::path p = cacheDir / (std::string(dep) + ".wasm");
+        std::ifstream in(p, std::ios::binary);
+        if (!in) throw TrapError("missing mono cache module: " + p.string());
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        return compileWasmBinary(bytes);
+    };
+
+    Runtime rt;
+    auto& instA = rt.instantiateWithResolver("app_a", compileWat(watA), loadMono);
+    auto& instB = rt.instantiateWithResolver("app_b", compileWat(watB), loadMono);
+    auto& instT = rt.instantiateWithResolver("types_mod", compileWat(watT), loadMono);
+
+    int32_t ra = instA.invoke("run_a", {TypedValue::i32(10)})[0].val.i32;
+    int32_t rb = instB.invoke("run_b", {TypedValue::i32(10)})[0].val.i32;
+    int32_t rtVal = instT.invoke("run_types", {TypedValue::i32(7)})[0].val.i32;
+    // (10+1)*2+3 = 25; 25^7 = 30; 30+11 = 41
+    // 7*3 + 1 + 2 + 3 + 4 = 31
+    fs::remove_all(cacheDir, ec);
+
+    if (monoFilesAfterAB != 1 || ra != 41 || rb != 41 || rtVal != 31 ||
+        watA.find("(import \"mono_my_sorter_") == std::string::npos ||
+        watB.find("(import \"mono_my_sorter_") == std::string::npos) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cerr << "FAIL Phase 6 mono cache: files=" << monoFilesAfterAB
+                  << " ra=" << ra << " rb=" << rb << " rtVal=" << rtVal << "\n";
+        ++g_failures;
+        return;
+    }
+    std::lock_guard<std::mutex> lk(g_ioMutex);
+    std::cout << "PASS llvm2wat Phase 6 mono-cache generic extraction + cyclic callback\n";
+}
+
+static void testPhase7StdSharding() {
+    // Simulated libcore/liballoc IR with a cross-shard cycle (`rust_core_str` <-> `rust_core_fmt`)
+    // plus an `alloc::string` shard (`rust_alloc_string`).
+    const char* stdBundleIr = R"(
+define i32 @_RNvNtCsAAAA111_4core3str12utf8_validate(i32 %x) {
+entry:
+  %c = icmp eq i32 %x, 0
+  br i1 %c, label %done, label %rec
+done:
+  ret i32 42
+rec:
+  %n = sub i32 %x, 1
+  %r = call i32 @_RNvNtCsAAAA111_4core3fmt11write_piece(i32 %n)
+  %s = add i32 %r, 1
+  ret i32 %s
+}
+
+define i32 @_RNvNtCsAAAA111_4core3fmt11write_piece(i32 %x) {
+entry:
+  %r = call i32 @_RNvNtCsAAAA111_4core3str12utf8_validate(i32 %x)
+  %s = add i32 %r, 2
+  ret i32 %s
+}
+
+define i32 @_RNvNtCsBBBB222_5alloc6string10from_utf16(i32 %x) {
+entry:
+  %r = call i32 @_RNvNtCsAAAA111_4core3fmt11write_piece(i32 %x)
+  %s = mul i32 %r, 2
+  ret i32 %s
+}
+)";
+    const char* userIr = R"(
+declare i32 @_RNvNtCsBBBB222_5alloc6string10from_utf16(i32)
+define i32 @run_user(i32 %x) {
+entry:
+  %r = call i32 @_RNvNtCsBBBB222_5alloc6string10from_utf16(i32 %x)
+  ret i32 %r
+}
+)";
+
+    fs::path shardDir = fs::temp_directory_path() / "segmem_test_std_shards_p7";
+    std::error_code ec;
+    fs::remove_all(shardDir, ec);
+
+    Llvm2WatOptions sopts;
+    auto shards = shardStdLlvmToDir(parseLlvmIr(stdBundleIr), shardDir.string(), sopts);
+
+    Llvm2WatOptions uopts;
+    uopts.routeStdShards = true;
+    std::string userWat = compileLlvmIrTextToWat(userIr, uopts);
+
+    auto loadShard = [&](std::string_view dep) -> CompiledModule {
+        fs::path p = shardDir / (std::string(dep) + ".wasm");
+        std::ifstream in(p, std::ios::binary);
+        if (!in) throw TrapError("missing shard: " + p.string());
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        return compileWasmBinary(bytes);
+    };
+
+    Runtime rt;
+    auto& inst = rt.instantiateWithResolver("user", compileWat(userWat), loadShard);
+    // x=2 -> write_piece(2) -> utf8_validate(2) -> write_piece(1) -> utf8_validate(1) -> write_piece(0) -> utf8_validate(0)=42
+    // unwind: 42 + 2 = 44; +1 = 45; +2 = 47; +1 = 48; +2 = 50; *2 = 100
+    int32_t res = inst.invoke("run_user", {TypedValue::i32(2)})[0].val.i32;
+    fs::remove_all(shardDir, ec);
+
+    if (shards.size() != 3 || res != 100 ||
+        userWat.find("(import \"rust_alloc_string\"") == std::string::npos) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cerr << "FAIL Phase 7 std sharding: shards=" << shards.size()
+                  << " res=" << res << " (exp 100)\n";
+        ++g_failures;
+        return;
+    }
+    std::lock_guard<std::mutex> lk(g_ioMutex);
+    std::cout << "PASS llvm2wat Phase 7 automated libcore/liballoc sharding + cyclic shard linking\n";
+}
+
+static void testPhase8FullStdAndPal() {
+    fs::path stdLl = "examples/llvm_rust_std/01_std_collections/main.ll";
+    if (!fs::exists(stdLl)) return;
+
+    Llvm2WatOptions opts;
+    opts.optimizeWithBinaryen = false; // fast compilation for large BTreeMap/HashMap IR
+    auto wasm = compileLlvmIrTextToWasm(readText(stdLl), opts);
+
+    for (bool jit : {false, true}) {
+        std::ostringstream out, err;
+        Runtime rt;
+        rt.setJitEnabled(jit);
+        rt.registerHostFuncs(out);
+        rt.registerStdPalFuncs(out, err);
+        auto& inst = rt.instantiateWasm("std_main", wasm);
+        int32_t rv = inst.invoke("main")[0].val.i32;
+        if (rv != 213 || out.str() != "hello from Rust std!\nsegmem zero-copy\n") {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
+            std::cerr << "FAIL Phase 8 full Rust std (jit=" << jit << "): rv=" << rv
+                      << " out=" << out.str() << "\n";
+            ++g_failures;
+            return;
+        }
+    }
+    std::lock_guard<std::mutex> lk(g_ioMutex);
+    std::cout << "PASS llvm2wat Phase 8 full Rust std (Vec + BTreeMap + HashMap + String + std_pal, VM + JIT)\n";
+}
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--regen") {
@@ -623,6 +931,10 @@ int main(int argc, char** argv) {
     if (!g_emitWasmOnly) {
         tasks.push_back([]() { testLlvmBitcodeSupport(); });
         tasks.push_back([]() { testSharedRustRuntimeStandaloneVecPush(); });
+        tasks.push_back([]() { testPhase5IrCoverage(); });
+        tasks.push_back([]() { testPhase6MonoCacheExtraction(); });
+        tasks.push_back([]() { testPhase7StdSharding(); });
+        tasks.push_back([]() { testPhase8FullStdAndPal(); });
     }
 
     unsigned hw = std::thread::hardware_concurrency();

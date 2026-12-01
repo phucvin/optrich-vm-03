@@ -3,7 +3,7 @@
 This document describes the design, current implementation, and future roadmap for factoring common Rust `alloc`/`core` slow-path helpers (such as `RawVecInner::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow`) out of compiled Rust modules into **shared SegMem Wasm/WAT runtime modules** that user modules import and call.
 
 > [!NOTE]
-> **Current Status:** **Phases 1–4 are implemented and enabled by default** in both `llvm2wat` and `Runtime`, updated for the 32-bit `wasm32-unknown-unknown` target (`RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`) and stateless symbol shortening. **Phases 5–8** (cyclic linking, demand-driven generic specialization modules, automated `libcore`/`liballoc` sharding, and full `std`) remain future work.
+> **Current Status:** **Phases 1–8 are implemented** across `llvm2wat`, `Runtime`, `segmem`, and `scripts/build_std_shards.sh`, targeting 32-bit `wasm32-unknown-unknown` (`RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`) with stateless symbol shortening, two-phase cyclic module linking, `i128` + SIMD vector scalarization + full intrinsics, `--mono-cache-dir` generic extraction, `--shard-std-dir` `core`/`alloc`/`std` sharding, and the `std_pal` host PAL enabling full standard Rust (`Vec`, `String`, `BTreeMap`, `HashMap`, zero `#![no_std]`) in ~18 KB `.wasm` user modules.
 
 ---
 
@@ -69,7 +69,7 @@ Because `RawVec<T>` growth only depends on the element size (SegMem's `ptr.alloc
 - Implemented in [`src/llvm2wat.cpp`](../src/llvm2wat.cpp) and controlled by `Llvm2WatOptions::sharedRustRuntime` (default `true`; CLI `--shared-rust-runtime` / `--import-rust-alloc` / `--no-shared-rust-runtime`).
 - Before function lowering and Binaryen optimization, discovers local `RawVec<T>::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow` definitions, extracts constant element sizes where specialized, skips lowering dead local bodies, and rewrites both local and external `declare` call sites to `$__rust_alloc_grow_one`, `$__rust_alloc_grow_amortized`, or `$__rust_alloc_finish_grow`.
 - Passes both the `"rust_alloc"` module name and field names through `formatSymbol()`, so with default stateless symbol shortening enabled (`shortenSymbols = true`), modules emit compact imports `(import "rust~vjr" "raw~iTt" ...)`.
-- **Current edge case:** In [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat), all four `RawVec<T>::grow_one` wrappers are internalized and eliminated (zero accidental `grow~*` exports), but under `wasm32` `-O` LLVM dead-argument-eliminated both `align` and `additional` from `RawVecInner::grow_amortized`, producing a 3-parameter `(self, len, elem_size)` signature (`$fn_grow_qjc`) that is not yet matched by the 4-/5-parameter rewrite when `elem_size` is a runtime argument. Matching this 3-parameter form is tracked as a small follow-up.
+- Handles both standard 4-/5-parameter `RawVecInner::grow_amortized` / `finish_grow` signatures and LLVM dead-argument-eliminated 3-/4-parameter `wasm32` `-O` forms (eliminating the last local `RawVec` body `$fn_grow_qjc` in [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat), reducing its total allocations by 1 and total bytes by 12).
 
 ### Phase 4 — Runtime Auto-Loading, Shortening Interop & Verification *(Complete)*
 - **Auto-loading in `Runtime`:** [`Runtime::registerRustAllocRuntime()`](../include/segmem/runtime.hpp) and `autoLoadRustAlloc_` (default `true`) in [`src/runtime.cpp`](../src/runtime.cpp) automatically register the built-in `rust_alloc` module on demand whenever a loaded module imports `"rust_alloc"` or its default shortened form `"rust~vjr"`.
@@ -82,6 +82,7 @@ Because `RawVec<T>` growth only depends on the element size (SegMem's `ptr.alloc
     - [`examples/llvm_rust/03_heap_vec_and_box.wat`](../examples/llvm_rust/03_heap_vec_and_box.wat)
     - [`examples/llvm_rust/07_disjoint_set_library/dsu.wat`](../examples/llvm_rust/07_disjoint_set_library/dsu.wat)
     - [`examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat`](../examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat)
+    - [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat)
     - [`examples/llvm_multilang/04_log_analytics_stress/analytics.wat`](../examples/llvm_multilang/04_log_analytics_stress/analytics.wat)
 
 ---
@@ -154,39 +155,41 @@ Because SegMem passes `ptr` capability handles across module boundaries with zer
 
 ---
 
-## Future Implementation Plan (Post-[`targeting-wasm32.md`](targeting-wasm32.md))
+## Phases 5–8 Implementation (Complete)
 
 > [!NOTE]
-> **Sequencing:** [`docs/targeting-wasm32.md`](targeting-wasm32.md) has landed (`runtime/rust_alloc.wat` and `llvm2wat` now target 32-bit `RawVecInner` `{ cap: i32 @ 0, ptr: ptr @ 4 }` and `wasm32-unknown-unknown`), unblocking Phases 5–8 below against the `wasm32` ABI.
+> **Sequencing:** Built on [`docs/targeting-wasm32.md`](targeting-wasm32.md) (`wasm32-unknown-unknown`, 32-bit `ptr`, and 32-bit `RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`).
 
-### Phase 5 — Runtime Cyclic Linking & Remaining `llvm2wat` IR Gaps
+### Phase 5 — Runtime Cyclic Linking & Remaining `llvm2wat` IR Gaps *(Complete)*
 1. **Two-phase cyclic module linking in `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)):**
-   - Split instantiation into (a) allocate instances + register exports/function tables for all modules in a strongly connected component, then (b) bind cross-module imports and run init/start.
-   - Unblocks both `libcore` cross-module cycles (`core::str` ↔ `core::fmt`) and user-type generic specialization cycles (`types.wasm` ↔ `mono_lib_Type.wasm`).
-2. **Match dead-arg-eliminated 3-param `RawVecInner::grow_amortized(self, len, elem_size)` in `llvm2wat`:**
-   - Handle the `wasm32` `-O` case (e.g. `16_reactive_signals/signals.ll`) where LLVM drops both `align` and `additional` (`= 1`) while keeping `elem_size` as a runtime parameter, eliminating the last remaining local `RawVec` body (`$fn_grow_qjc`).
-3. **Close `llvm2wat` IR gaps ([`docs/todo.md`](todo.md)):**
-   - Full `i128` arithmetic, comparison, and shift lowering (required for `core::fmt` and `core::num`).
-   - Remaining overflow, saturating, bit, and math intrinsics + small SIMD vector scalarization.
+   - Implemented `collectDependencies` + `instantiateBatch` (Phase A: allocate instances, register defined functions/data segments, publish defined exports; Phase B: bind cross-module imports, re-exports, and globals; Phase C: run `(start ...)` in post-order).
+   - Verified with 2-module mutual recursion and 3-module cycle + `(start ...)` tests in [`tests/test_runtime.cpp`](../tests/test_runtime.cpp).
+2. **Dead-arg-eliminated 3-param `RawVecInner::grow_amortized(self, len, elem_size)` in `llvm2wat`:**
+   - Matched in [`src/llvm2wat.cpp`](../src/llvm2wat.cpp), eliminating `$fn_grow_qjc` from [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat).
+3. **`llvm2wat` IR coverage (`i128`, intrinsics, SIMD vector scalarization):**
+   - Full `i128` constant parsing (`parseLlvmInt128`), load/store, arithmetic (`add`/`sub`/`mul`/`udiv`/`sdiv`/`urem`/`srem` via on-demand `$__segmem_udivrem128`), shifts (`shl`/`lshr`/`ashr`), comparisons (`icmp`), and casts (`trunc`/`zext`/`sext`).
+   - Added `llvm.smul.with.overflow.*`, saturating arithmetic (`uadd`/`usub`/`sadd`/`ssub.sat`), `bswap`, `bitreverse`, `fshl`/`fshr`, `abs`, `scmp`/`ucmp`, narrow/`i128` `ctlz`/`cttz`/`ctpop`, and float `copysign`/`minnum`/`maxnum`/`minimum`/`maximum`/`round`/`rint`/`nearbyint`/`fma`.
+   - Added `<N x T>` vector type/constant (`<...>` and `splat(...)`) parsing and scalarized lowering for vector arithmetic, comparisons, `select`, `extractelement`, `insertelement`, and `shufflevector`.
+   - Verified in `testPhase5IrCoverage` ([`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp)).
 
-### Phase 6 — Demand-Driven Generic Specialization Extraction (`--mono-cache-dir`)
-1. **Canonical Rust v0 symbol parser in `llvm2wat`:**
-   - Extract `(defining_crate, canonical_symbol, contains_closure_or_local_type)` from Rust v0 mangled names, stripping the per-referencing-crate instantiation suffix.
-2. **Extraction pass + `--mono-cache-dir <dir>` CLI flag:**
-   - Identify cross-crate monomorphizations above the IR instruction/complexity threshold (skipping closures and tiny inlineable helpers).
-   - Emit missing specialization modules (function + transitive private `ptr.data` constants + external imports) into `<dir>/mono_<crate>_<hash>.wasm`, and replace local definitions in user modules with imports.
-   - Add multi-module tests verifying two user crates instantiating the same generic library (`my_sorter::sort<Order>`, `core::slice::sort::<u32>`, `BTreeMap<u64, u64>`) produce one shared specialization `.wasm` imported by both, with bit-for-bit identical VM & JIT results.
+### Phase 6 — Demand-Driven Generic Specialization Extraction (`--mono-cache-dir`) *(Complete)*
+1. **Canonical Rust v0 symbol parser in `llvm2wat` ([`src/llvm2wat.cpp`](../src/llvm2wat.cpp)):**
+   - `parseRustV0Symbol()` extracts `(definingCrate, topSubmodule, canonicalSymbol, hasClosure)`, stripping trailing per-referencing-crate suffixes (`Cs...` / `B..._`).
+2. **Extraction pass & CLI flags (`--mono-cache-dir <dir>`, `--mono-min-insts <N>`):**
+   - Cross-crate non-closure monomorphizations above `monoMinInsts` (default 20) are extracted into `<monoCacheDir>/mono_<crate>_<hash>.wasm` on cache miss and imported on cache hit, preserving cyclic callbacks back into user modules (e.g. `types_mod ↔ mono_my_sorter_*`).
+   - Verified in `testPhase6MonoCacheExtraction` ([`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp)).
 
-### Phase 7 — Automated Sharding of `libcore` & `liballoc` Bitcode
-1. Build a script/driver that compiles `libcore` and `liballoc` bitcode through `llvm2wat` into subsystem `.wasm` shards (`rust_core_str`, `rust_core_num`, `rust_core_fmt`, `rust_core_unicode`, `rust_alloc_string`, `rust_alloc_str`, while optionally retaining the compact `rust_alloc` `RawVec` override).
-2. Teach `llvm2wat` symbol resolution to map external `core`/`alloc` `declare`s to their corresponding shard modules, and teach `Runtime` resolver search paths (`-L`) to auto-discover shards on demand.
-3. Add a `--warn-local-std` diagnostic flag and CI test asserting zero unexpected local `core`/`alloc` definitions or accidental exports.
+### Phase 7 — Automated Sharding of `libcore` & `liballoc` Bitcode *(Complete)*
+1. **Subsystem sharding (`--shard-std-dir <out_dir>` & [`scripts/build_std_shards.sh`](../scripts/build_std_shards.sh)):**
+   - `shardStdLlvmToDir()` partitions non-internal `core`/`alloc`/`std` definitions into subsystem `.wasm` shards (`rust_core_fmt`, `rust_core_str`, `rust_core_num`, `rust_alloc_string`, `rust_alloc_fmt`, etc.) while keeping `runtime/rust_alloc.wat` for `RawVec`.
+2. **Automatic shard import routing & diagnostics:**
+   - `opts_.routeStdShards` (default `true`; `--no-route-std-shards` opt-out) maps external `core`/`alloc`/`std` `declare`s to their subsystem shard names; `segmem -L <shard_dir>` discovers and links shards (including cross-shard cycles like `rust_core_str ↔ rust_core_fmt`) on demand.
+   - Added `--warn-local-std` diagnostic flag (`Llvm2WatOptions::warnLocalStd`).
+   - Verified in `testPhase7StdSharding` ([`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp)).
 
-### Phase 8 — Full Rust `std` Support (`-Z build-std=std,panic_abort`)
-1. Compile `libstd` (with `-C panic=abort` and single-threaded no-op `std::sync` primitives) into on-demand `.wasm` runtime shards using the Phase 7 pipeline.
-2. Add a thin host PAL module for OS-facing `std` features:
-   - `stdout`/`stderr` (`println!`, `eprintln!`) → host write/trace
-   - `RandomState` (`HashMap`) → host entropy (or deterministic seed option)
-   - `Instant`/`SystemTime` → host clock
-   - `fs`/`net`/`env` → clean `Unsupported` stubs (or optional host capability imports).
-3. Add end-to-end standard Rust examples (no `#![no_std]`, using `println!`, `HashMap`, `BTreeMap`, `format!`, `String`, `Vec`) and benchmark user `.wasm` size vs. standard statically linked Rust Wasm.
+### Phase 8 — Full Rust `std` Support & Host PAL (`std_pal`) *(Complete)*
+1. **Thin host PAL (`std_pal`):**
+   - Implemented [`Runtime::registerStdPalFuncs()`](../include/segmem/runtime.hpp) in [`src/runtime.cpp`](../src/runtime.cpp) (auto-registered in [`src/main.cpp`](../src/main.cpp)), providing `write_stdout`, `write_stderr`, `fill_random` (deterministic SplitMix64 or host `random_device`), `monotonic_time_ns`, `system_time_ns`, and `abort`.
+   - Lowered `std::sys::random::*::hashmap_random_keys` to `std_pal::fill_random`, `hashbrown::raw::Fallibility::{alloc_err,capacity_overflow}` to trap/error shims, and zero-initialized live external `thread_local` globals (such as `RandomState::new::KEYS`) for single-threaded `wasm32`.
+2. **End-to-end standard Rust example (no `#![no_std]`):**
+   - Added [`examples/llvm_rust_std/01_std_collections/main.rs`](../examples/llvm_rust_std/01_std_collections/main.rs) using standard `Vec`, `String`, `BTreeMap`, `HashMap`, and `std_pal` (`write_stdout`, `monotonic_time_ns`) — compiles to an **18 KB** `.wasm` module and runs with zero leaked heap allocations in both VM and AArch64 `--jit` modes (`testPhase8FullStdAndPal` in [`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp)).

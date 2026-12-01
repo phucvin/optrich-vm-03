@@ -32,12 +32,15 @@ void printUsage(const char* prog) {
               << " <input.ll|input.bc> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
               << " [--binaryen|--no-binaryen] [--binaryen-opt <level>]"
               << " [--shared-rust-runtime|--no-shared-rust-runtime] [--internalize-std|--no-internalize-std]"
+              << " [--mono-cache-dir <dir>] [--mono-min-insts <N>] [--warn-local-std] [--no-route-std-shards]"
               << " [--shorten-symbols [--max-sym-len <N>] [--hash-len <N>]]"
               << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll|dep.bc>]...\n"
               << "       " << prog
               << " --minify-dir <in_dir> -o <out_dir> [--no-binaryen] [--entry <mod>] [--preserve-export <name>]...\n"
               << "       " << prog
-              << " --shorten-dir <in_dir> -o <out_dir> [--no-binaryen] [--entry <mod>] [--max-sym-len <N>] [--hash-len <N>] [--preserve-export <name>]...\n";
+              << " --shorten-dir <in_dir> -o <out_dir> [--no-binaryen] [--entry <mod>] [--max-sym-len <N>] [--hash-len <N>] [--preserve-export <name>]...\n"
+              << "       " << prog
+              << " --shard-std-dir <out_dir> <std_input.ll|std_input.bc> [--no-binaryen]\n";
 }
 
 } // namespace
@@ -52,6 +55,7 @@ int main(int argc, char** argv) {
     std::string outputPath;
     std::string minifyDir;
     std::string shortenDir;
+    std::string shardStdDir;
     bool emitWasm = false;
     bool shortenSymbols = false;
     segmem::Llvm2WatOptions opts;
@@ -83,10 +87,22 @@ int main(int argc, char** argv) {
                 opts.internalizeStd = true;
             } else if (arg == "--no-internalize-std") {
                 opts.internalizeStd = false;
+            } else if (arg == "--mono-cache-dir" && i + 1 < argc) {
+                opts.monoCacheDir = argv[++i];
+            } else if (arg == "--mono-min-insts" && i + 1 < argc) {
+                opts.monoMinInsts = static_cast<uint32_t>(std::stoul(argv[++i]));
+            } else if (arg == "--warn-local-std") {
+                opts.warnLocalStd = true;
+            } else if (arg == "--route-std-shards") {
+                opts.routeStdShards = true;
+            } else if (arg == "--no-route-std-shards") {
+                opts.routeStdShards = false;
             } else if (arg == "--minify-dir" && i + 1 < argc) {
                 minifyDir = argv[++i];
             } else if (arg == "--shorten-dir" && i + 1 < argc) {
                 shortenDir = argv[++i];
+            } else if (arg == "--shard-std-dir" && i + 1 < argc) {
+                shardStdDir = argv[++i];
             } else if (arg == "--shorten-symbols") {
                 shortenSymbols = true;
                 opts.shortenSymbols = true;
@@ -214,6 +230,18 @@ int main(int argc, char** argv) {
                 }
                 out.write(reinterpret_cast<const char*>(wasm.data()),
                           static_cast<std::streamsize>(wasm.size()));
+            }
+            return 0;
+        }
+
+        if (!shardStdDir.empty()) {
+            if (inputPath.empty()) {
+                throw std::runtime_error("--shard-std-dir requires an input .ll/.bc file");
+            }
+            auto mod = segmem::parseLlvmIr(readFileText(inputPath));
+            auto shards = segmem::shardStdLlvmToDir(mod, shardStdDir, opts);
+            for (const auto& s : shards) {
+                std::cout << s << ".wasm\n";
             }
             return 0;
         }

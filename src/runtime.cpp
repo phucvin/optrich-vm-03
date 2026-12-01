@@ -4,10 +4,12 @@
 #include "segmem/compiler.hpp"
 
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
 #include <ostream>
+#include <random>
 #include <string>
 
 namespace segmem {
@@ -282,6 +284,78 @@ void Runtime::registerHostFuncs(std::ostream& out) {
                      });
 }
 
+void Runtime::registerStdPalFuncs(std::ostream& out, std::ostream& err, uint64_t rngSeed) {
+    auto readPtrStr = [](MemoryStore& mem, HandleId h, uint32_t len) -> std::string {
+        std::string s(len, '\0');
+        if (len > 0) {
+            mem.readBytes(h, 0, reinterpret_cast<uint8_t*>(s.data()), len);
+        }
+        return s;
+    };
+
+    registerHostFunc("std_pal", "write_stdout",
+                     FuncType{{ValType::Ptr, ValType::I32}, {ValType::I32}},
+                     [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         uint32_t len = args[1].val.u32;
+                         out << readPtrStr(mem, args[0].val.u32, len);
+                         return std::vector<TypedValue>{TypedValue::i32(static_cast<int32_t>(len))};
+                     });
+    registerHostFunc("std_pal", "write_stderr",
+                     FuncType{{ValType::Ptr, ValType::I32}, {ValType::I32}},
+                     [&err, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         uint32_t len = args[1].val.u32;
+                         err << readPtrStr(mem, args[0].val.u32, len);
+                         return std::vector<TypedValue>{TypedValue::i32(static_cast<int32_t>(len))};
+                     });
+
+    auto rngState = std::make_shared<uint64_t>(
+        rngSeed != 0 ? rngSeed : (static_cast<uint64_t>(std::random_device{}()) << 32 | std::random_device{}()));
+    registerHostFunc("std_pal", "fill_random",
+                     FuncType{{ValType::Ptr, ValType::I32}, {ValType::I32}},
+                     [rngState](MemoryStore& mem, const std::vector<TypedValue>& args) {
+                         HandleId h = args[0].val.u32;
+                         uint32_t len = args[1].val.u32;
+                         std::vector<uint8_t> buf(len);
+                         uint64_t s = *rngState;
+                         for (uint32_t i = 0; i < len; ++i) {
+                             if ((i & 7) == 0) {
+                                 s += 0x9e3779b97f4a7c15ULL;
+                                 uint64_t z = s;
+                                 z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+                                 z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+                                 z = z ^ (z >> 31);
+                                 *rngState = s;
+                                 for (uint32_t b = 0; b < 8 && i + b < len; ++b) {
+                                     buf[i + b] = static_cast<uint8_t>((z >> (b * 8)) & 0xFF);
+                                 }
+                             }
+                         }
+                         if (len > 0) {
+                             mem.writeBytes(h, 0, buf.data(), len);
+                         }
+                         return std::vector<TypedValue>{TypedValue::i32(static_cast<int32_t>(len))};
+                     });
+    registerHostFunc("std_pal", "monotonic_time_ns",
+                     FuncType{{}, {ValType::I64}},
+                     [](MemoryStore&, const std::vector<TypedValue>&) {
+                         auto now = std::chrono::steady_clock::now().time_since_epoch();
+                         int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();
+                         return std::vector<TypedValue>{TypedValue::i64(ns)};
+                     });
+    registerHostFunc("std_pal", "system_time_ns",
+                     FuncType{{}, {ValType::I64}},
+                     [](MemoryStore&, const std::vector<TypedValue>&) {
+                         auto now = std::chrono::system_clock::now().time_since_epoch();
+                         int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now).count();
+                         return std::vector<TypedValue>{TypedValue::i64(ns)};
+                     });
+    registerHostFunc("std_pal", "abort",
+                     FuncType{{}, {}},
+                     [](MemoryStore&, const std::vector<TypedValue>&) -> std::vector<TypedValue> {
+                         throw TrapError("std_pal::abort");
+                     });
+}
+
 FuncRef Runtime::addGuestFunc(LinkedInstance* inst, uint32_t definedFuncIdx, const FuncType& sig) {
     FuncRef id = static_cast<FuncRef>(funcTable_.size());
     FuncEntry entry;
@@ -517,17 +591,15 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
     return *inst;
 }
 
-LinkedInstance& Runtime::instantiateWithResolverImpl(
+void Runtime::collectDependencies(
     std::string_view name,
     CompiledModule mod,
     const ModuleResolver& resolver,
-    std::unordered_set<std::string>& loading) {
+    std::unordered_set<std::string>& visited,
+    std::vector<std::pair<std::string, CompiledModule>>& loaded) {
     std::string modName(name);
-    if (auto it = instancesByName_.find(modName); it != instancesByName_.end()) {
-        return *it->second;
-    }
-    if (!loading.insert(modName).second) {
-        throw TrapError("linker error: cyclic module dependency involving '" + modName + "'");
+    if (instancesByName_.count(modName) || !visited.insert(modName).second) {
+        return;
     }
 
     // Collect distinct unsatisfied dependency module names in deterministic import order.
@@ -536,20 +608,18 @@ LinkedInstance& Runtime::instantiateWithResolverImpl(
     for (const auto& imp : mod.imports) {
         if (findLinkedFunc(linkedFuncs_, imp.module, imp.field) != linkedFuncs_.end()) continue;
         if (instancesByName_.count(imp.module)) continue;
+        if (visited.count(imp.module)) continue;
         if (seenDeps.insert(imp.module).second) {
             deps.push_back(imp.module);
         }
     }
 
     for (const auto& depName : deps) {
-        if (instancesByName_.count(depName)) continue;
-        if (loading.count(depName)) {
-            throw TrapError("linker error: cyclic module dependency involving '" + depName + "'");
-        }
+        if (instancesByName_.count(depName) || visited.count(depName)) continue;
         if (isRustAllocModuleName(depName) && autoLoadRustAlloc_) {
             try {
                 CompiledModule depMod = resolver(depName);
-                instantiateWithResolverImpl(depName, std::move(depMod), resolver, loading);
+                collectDependencies(depName, std::move(depMod), resolver, visited, loaded);
             } catch (const CompileError&) {
                 throw;
             } catch (const std::exception&) {
@@ -558,18 +628,160 @@ LinkedInstance& Runtime::instantiateWithResolverImpl(
             continue;
         }
         CompiledModule depMod = resolver(depName);
-        instantiateWithResolverImpl(depName, std::move(depMod), resolver, loading);
+        collectDependencies(depName, std::move(depMod), resolver, visited, loaded);
     }
 
-    loading.erase(modName);
-    return instantiate(modName, std::move(mod));
+    loaded.emplace_back(std::move(modName), std::move(mod));
+}
+
+LinkedInstance& Runtime::instantiateBatch(
+    std::vector<std::pair<std::string, CompiledModule>>& batch,
+    std::string_view rootName) {
+    if (batch.empty()) {
+        return instance(rootName);
+    }
+
+    // Auto-register built-in `rust_alloc` if any module in the batch imports it
+    // and no module in the batch or runtime provides it.
+    if (autoLoadRustAlloc_ && !instancesByName_.count("rust_alloc")) {
+        bool providedInBatch = false;
+        for (const auto& [mname, _] : batch) {
+            if (isRustAllocModuleName(mname)) {
+                providedInBatch = true;
+                break;
+            }
+        }
+        if (!providedInBatch) {
+            bool needed = false;
+            for (const auto& [_, mod] : batch) {
+                for (const auto& imp : mod.imports) {
+                    if (isRustAllocModuleName(imp.module) &&
+                        findLinkedFunc(linkedFuncs_, imp.module, imp.field) == linkedFuncs_.end()) {
+                        needed = true;
+                        break;
+                    }
+                }
+                if (needed) break;
+            }
+            if (needed) {
+                registerRustAllocRuntime();
+            }
+        }
+    }
+
+    // Phase A: Allocate instances, register all defined functions into funcTable_,
+    // allocate data segments, and publish all exported defined functions so cyclic
+    // module dependencies can resolve each other in Phase B.
+    std::vector<LinkedInstance*> newInsts;
+    newInsts.reserve(batch.size());
+    for (auto& [modName, mod] : batch) {
+        if (instancesByName_.count(modName)) {
+            throw TrapError("linker error: duplicate module name '" + modName + "'");
+        }
+        auto modPtr  = std::make_unique<CompiledModule>(std::move(mod));
+        auto instPtr = std::make_unique<LinkedInstance>();
+        const CompiledModule* cm = modPtr.get();
+        LinkedInstance* inst     = instPtr.get();
+
+        inst->name_ = modName;
+        inst->rt_   = this;
+        inst->mod_  = cm;
+        inst->importTargets_.resize(cm->imports.size(), kNullFuncRef);
+        inst->funcRefs_.resize(cm->totalFuncCount(), kNullFuncRef);
+
+        const uint32_t importCount = static_cast<uint32_t>(cm->imports.size());
+        for (uint32_t i = 0; i < cm->funcs.size(); ++i) {
+            FuncRef ref = addGuestFunc(inst, i, cm->funcs[i].sig);
+            inst->funcRefs_[importCount + i] = ref;
+        }
+
+        inst->dataHandles_.reserve(cm->dataSegments.size());
+        for (const auto& seg : cm->dataSegments) {
+            HandleId h = mem_.alloc(static_cast<uint32_t>(seg.bytes.size()));
+            if (!seg.bytes.empty()) {
+                mem_.writeBytes(h, 0, seg.bytes.data(), static_cast<uint32_t>(seg.bytes.size()));
+            }
+            inst->dataHandles_.push_back(h);
+        }
+
+        modules_.push_back(std::move(modPtr));
+        instances_.push_back(std::move(instPtr));
+        instancesByName_[modName] = inst;
+        newInsts.push_back(inst);
+
+        for (const auto& [exName, modFuncIdx] : cm->exportedFuncs) {
+            if (modFuncIdx >= importCount) {
+                registerLinkedAliases(linkedFuncs_, modName, exName, inst->funcRefs_[modFuncIdx]);
+            }
+        }
+    }
+
+    // Phase B: Bind all cross-module imports (with signature verification), publish any
+    // re-exported imports, and initialize globals across the batch.
+    for (LinkedInstance* inst : newInsts) {
+        const CompiledModule* cm = inst->mod_;
+        const uint32_t importCount = static_cast<uint32_t>(cm->imports.size());
+        for (size_t i = 0; i < cm->imports.size(); ++i) {
+            const auto& imp = cm->imports[i];
+            auto it = findLinkedFunc(linkedFuncs_, imp.module, imp.field);
+            if (it == linkedFuncs_.end()) {
+                throw TrapError("linker error: unresolved import '" + imp.module + "." + imp.field +
+                                "' required by module '" + inst->name_ + "'");
+            }
+            FuncRef targetRef = it->second;
+            const FuncEntry& target = funcTable_[targetRef];
+            if (target.sig != imp.sig) {
+                throw TrapError("linker error: signature mismatch for import '" + imp.module + "." +
+                                imp.field + "' in module '" + inst->name_ + "'");
+            }
+            inst->importTargets_[i] = targetRef;
+            inst->funcRefs_[i]      = targetRef;
+        }
+
+        for (const auto& [exName, modFuncIdx] : cm->exportedFuncs) {
+            if (modFuncIdx < importCount) {
+                registerLinkedAliases(linkedFuncs_, inst->name_, exName, inst->funcRefs_[modFuncIdx]);
+            }
+        }
+
+        inst->globals_.resize(cm->globals.size());
+        for (size_t i = 0; i < cm->globals.size(); ++i) {
+            const auto& g = cm->globals[i];
+            switch (g.initKind) {
+                case CompiledGlobal::InitKind::ConstSlot:
+                    inst->globals_[i] = g.initSlot;
+                    break;
+                case CompiledGlobal::InitKind::RefFunc:
+                    inst->globals_[i] = Slot::fromFuncRef(inst->funcRefs_[g.initIndex]);
+                    break;
+                case CompiledGlobal::InitKind::PtrData:
+                    inst->globals_[i] = Slot::fromPtr(inst->dataHandles_[g.initIndex]);
+                    break;
+            }
+        }
+    }
+
+    // Phase C: Run optional (start ...) functions in post-order once all modules are linked.
+    for (LinkedInstance* inst : newInsts) {
+        const CompiledModule* cm = inst->mod_;
+        if (cm->startFunc.has_value()) {
+            invokeFuncRef(inst->funcRefs_[*cm->startFunc], {});
+        }
+    }
+
+    return instance(rootName);
 }
 
 LinkedInstance& Runtime::instantiateWithResolver(std::string_view name,
                                                  CompiledModule mod,
                                                  const ModuleResolver& resolver) {
-    std::unordered_set<std::string> loading;
-    return instantiateWithResolverImpl(name, std::move(mod), resolver, loading);
+    if (auto it = instancesByName_.find(std::string(name)); it != instancesByName_.end()) {
+        return *it->second;
+    }
+    std::unordered_set<std::string> visited;
+    std::vector<std::pair<std::string, CompiledModule>> loaded;
+    collectDependencies(name, std::move(mod), resolver, visited, loaded);
+    return instantiateBatch(loaded, name);
 }
 
 void Runtime::instantiateGraph(std::vector<std::pair<std::string, CompiledModule>> modules) {

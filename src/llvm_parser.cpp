@@ -58,6 +58,11 @@ uint32_t LlvmModule::typeAlign(const LlvmType& ty) const {
             return 8;
         case LlvmType::Kind::Array:
             return t.elem ? typeAlign(*t.elem) : 1;
+        case LlvmType::Kind::Vector: {
+            uint32_t sz = typeSize(t);
+            uint32_t ea = t.elem ? typeAlign(*t.elem) : 1;
+            return std::max(ea, sz > 16 ? 16u : sz);
+        }
         case LlvmType::Kind::Struct: {
             if (t.packed) return 1;
             uint32_t a = 1;
@@ -87,6 +92,7 @@ uint32_t LlvmModule::typeSize(const LlvmType& ty) const {
         case LlvmType::Kind::Double:
             return 8;
         case LlvmType::Kind::Array:
+        case LlvmType::Kind::Vector:
             return static_cast<uint32_t>(t.arrayLen) * (t.elem ? typeSize(*t.elem) : 0);
         case LlvmType::Kind::Struct: {
             uint32_t off = 0;
@@ -145,6 +151,8 @@ enum class TokKind : uint8_t {
     RBrace,      // }
     LAngleBrace, // <{
     RAngleBrace, // }>
+    LAngle,      // <
+    RAngle,      // >
     Comma,       // ,
     Equals,      // =
     Colon,       // :
@@ -205,6 +213,8 @@ public:
                 out.push_back({TokKind::LAngleBrace, "<{", startLine});
                 continue;
             }
+            if (c == '<') { advance(); out.push_back({TokKind::LAngle, "<", startLine}); continue; }
+            if (c == '>') { advance(); out.push_back({TokKind::RAngle, ">", startLine}); continue; }
             if (c == ',') { advance(); out.push_back({TokKind::Comma, ",", startLine}); continue; }
             if (c == '=') { advance(); out.push_back({TokKind::Equals, "=", startLine}); continue; }
             if (c == ':') { advance(); out.push_back({TokKind::Colon, ":", startLine}); continue; }
@@ -401,6 +411,26 @@ int64_t parseLlvmInt(const std::string& text) {
     // Parse as unsigned first to handle large u64 values like 18446744073709551615
     uint64_t u = std::strtoull(text.c_str(), nullptr, 10);
     return static_cast<int64_t>(u);
+}
+
+void parseLlvmInt128(const std::string& text, int64_t& lo, int64_t& hi) {
+    bool neg = false;
+    size_t i = 0;
+    if (!text.empty() && text[0] == '-') {
+        neg = true;
+        i = 1;
+    }
+    __extension__ unsigned __int128 acc = 0;
+    for (; i < text.size(); ++i) {
+        if (text[i] >= '0' && text[i] <= '9') {
+            acc = acc * 10 + static_cast<unsigned>(text[i] - '0');
+        }
+    }
+    if (neg) {
+        acc = __extension__ static_cast<unsigned __int128>(0) - acc;
+    }
+    lo = static_cast<int64_t>(static_cast<uint64_t>(acc));
+    hi = static_cast<int64_t>(static_cast<uint64_t>(acc >> 64));
 }
 
 class LlvmParser {
@@ -702,6 +732,16 @@ private:
             expect(TokKind::RAngleBrace, "'}>'");
             return LlvmType::makeStruct(std::move(fields), true);
         }
+        if (match(TokKind::LAngle)) {
+            matchIdent("vscale");
+            matchIdent("x");
+            uint64_t len = static_cast<uint64_t>(parseLlvmInt(cur().text));
+            expect(TokKind::Int, "vector length");
+            expectIdent("x");
+            LlvmTypePtr elem = parseType();
+            expect(TokKind::RAngle, "'>'");
+            return LlvmType::makeVector(len, std::move(elem));
+        }
         error("expected LLVM type, got '" + cur().text + "'");
     }
 
@@ -848,7 +888,13 @@ private:
         }
         if (check(TokKind::Int)) {
             c->kind = LlvmConst::Kind::Int;
-            c->intVal = parseLlvmInt(advance().text);
+            std::string txt = advance().text;
+            if (ty && ty->kind == LlvmType::Kind::Int && ty->intBits > 64) {
+                parseLlvmInt128(txt, c->intVal, c->intValHi);
+            } else {
+                c->intVal = parseLlvmInt(txt);
+                c->intValHi = (c->intVal < 0) ? -1 : 0;
+            }
             return c;
         }
         if (check(TokKind::Float)) {
@@ -899,6 +945,29 @@ private:
                 } while (match(TokKind::Comma));
             }
             expect(TokKind::RAngleBrace, "'}>'");
+            return c;
+        }
+        if (match(TokKind::LAngle)) {
+            c->kind = LlvmConst::Kind::Aggregate;
+            if (!check(TokKind::RAngle)) {
+                do {
+                    LlvmTypePtr et = parseType();
+                    c->elems.push_back(parseConstant(et));
+                } while (match(TokKind::Comma));
+            }
+            expect(TokKind::RAngle, "'>'");
+            return c;
+        }
+        if (matchIdent("splat")) {
+            c->kind = LlvmConst::Kind::Aggregate;
+            expect(TokKind::LParen, "'('");
+            LlvmTypePtr et = parseType();
+            LlvmConstPtr ev = parseConstant(et);
+            expect(TokKind::RParen, "')'");
+            uint64_t n = (ty && ty->kind == LlvmType::Kind::Vector) ? ty->arrayLen : 1;
+            for (uint64_t i = 0; i < n; ++i) {
+                c->elems.push_back(ev);
+            }
             return c;
         }
         if (matchIdent("getelementptr")) {
@@ -1372,7 +1441,11 @@ private:
             inst.pred = cur().text;
             expect(TokKind::Ident, "comparison predicate");
             LlvmTypePtr ty = parseType();
-            inst.resultType = LlvmType::makeInt(1);
+            if (ty->kind == LlvmType::Kind::Vector) {
+                inst.resultType = LlvmType::makeVector(ty->arrayLen, LlvmType::makeInt(1));
+            } else {
+                inst.resultType = LlvmType::makeInt(1);
+            }
             inst.operands.push_back(parseValue(ty));
             expect(TokKind::Comma, "','");
             inst.operands.push_back(parseValue(ty));
@@ -1485,6 +1558,52 @@ private:
                 uint32_t idx = static_cast<uint32_t>(parseLlvmInt(cur().text));
                 expect(TokKind::Int, "insertvalue index");
                 inst.aggIndices.push_back(idx);
+            }
+        } else if (opStr == "extractelement") {
+            inst.op = LlvmOp::ExtractElement;
+            LlvmTypePtr vecTy = parseType();
+            inst.operands.push_back(parseValue(vecTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr idxTy = parseType();
+            inst.operands.push_back(parseValue(idxTy));
+            const LlvmType& resolved = mod_.resolveType(*vecTy);
+            inst.resultType = resolved.elem ? resolved.elem : LlvmType::makeInt(32);
+        } else if (opStr == "insertelement") {
+            inst.op = LlvmOp::InsertElement;
+            LlvmTypePtr vecTy = parseType();
+            inst.resultType = vecTy;
+            inst.operands.push_back(parseValue(vecTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr elemTy = parseType();
+            inst.operands.push_back(parseValue(elemTy));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr idxTy = parseType();
+            inst.operands.push_back(parseValue(idxTy));
+        } else if (opStr == "shufflevector") {
+            inst.op = LlvmOp::ShuffleVector;
+            LlvmTypePtr v1Ty = parseType();
+            inst.operands.push_back(parseValue(v1Ty));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr v2Ty = parseType();
+            inst.operands.push_back(parseValue(v2Ty));
+            expect(TokKind::Comma, "','");
+            LlvmTypePtr maskTy = parseType();
+            LlvmConstPtr maskConst = parseConstant(maskTy);
+            uint64_t outLen = (maskTy && maskTy->kind == LlvmType::Kind::Vector) ? maskTy->arrayLen : 1;
+            const LlvmType& resolvedV1 = mod_.resolveType(*v1Ty);
+            inst.resultType = LlvmType::makeVector(outLen, resolvedV1.elem ? resolvedV1.elem : LlvmType::makeInt(32));
+            if (maskConst->kind == LlvmConst::Kind::ZeroInit) {
+                inst.shuffleMask.assign(outLen, 0);
+            } else if (maskConst->kind == LlvmConst::Kind::Undef) {
+                inst.shuffleMask.assign(outLen, -1);
+            } else if (maskConst->kind == LlvmConst::Kind::Aggregate) {
+                for (const auto& el : maskConst->elems) {
+                    if (el->kind == LlvmConst::Kind::Int) {
+                        inst.shuffleMask.push_back(static_cast<int32_t>(el->intVal));
+                    } else {
+                        inst.shuffleMask.push_back(-1);
+                    }
+                }
             }
         } else if (opStr == "freeze") {
             inst.op = LlvmOp::Freeze;

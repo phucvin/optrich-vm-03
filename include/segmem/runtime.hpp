@@ -74,6 +74,11 @@ public:
     //   trace_i32, trace_i64, trace_f64, trace_str, trace_handle, trace_mem_stats.
     void registerHostFuncs(std::ostream& out);
 
+    // Phase 8: Register thin host PAL functions under module "std_pal" for full Rust `std`:
+    //   write_stdout, write_stderr, fill_random, monotonic_time_ns, system_time_ns, abort.
+    // Pass rngSeed == 0 for host random_device entropy, or a non-zero seed for deterministic runs.
+    void registerStdPalFuncs(std::ostream& out, std::ostream& err, uint64_t rngSeed = 0x5E63E301ULL);
+
     // Register the built-in shared Rust runtime module (`rust_alloc`), exporting
     // raw_vec_grow_one, raw_vec_grow_amortized, and raw_vec_finish_grow.
     // No-op if a `rust_alloc` instance is already registered.
@@ -157,10 +162,13 @@ private:
     };
 
     FuncRef addGuestFunc(LinkedInstance* inst, uint32_t definedFuncIdx, const FuncType& sig);
-    LinkedInstance& instantiateWithResolverImpl(std::string_view name,
-                                                CompiledModule mod,
-                                                const ModuleResolver& resolver,
-                                                std::unordered_set<std::string>& loading);
+    LinkedInstance& instantiateBatch(std::vector<std::pair<std::string, CompiledModule>>& batch,
+                                     std::string_view rootName);
+    void collectDependencies(std::string_view name,
+                             CompiledModule mod,
+                             const ModuleResolver& resolver,
+                             std::unordered_set<std::string>& visited,
+                             std::vector<std::pair<std::string, CompiledModule>>& loaded);
     void    callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd);
     void    executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
     template <MemoryMode Mode>

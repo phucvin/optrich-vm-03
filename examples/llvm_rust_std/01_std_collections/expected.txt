@@ -1,0 +1,3 @@
+hello from Rust std!
+segmem zero-copy
+return: 213
