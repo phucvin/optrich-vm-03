@@ -1,5 +1,8 @@
 # Comparing SegMem WAT vs. Optimized Linear-Memory WAT
 
+> [!NOTE]
+> **Status — Deferred:** Wait for [`docs/targeting-wasm32.md`](targeting-wasm32.md) to be completed before executing this plan, and revisit this document at that point. Once SegMem targets `wasm32` instead of `wasm64`, the baseline options (`wasm32` vs. `wasm64`), struct layouts, and expected codegen differences below should be re-evaluated accordingly.
+
 This document outlines the methodology, options, and recommended plan for compiling project examples to heavily optimized **linear-memory WebAssembly (WAT)** so they can be compared apples-to-apples against their **SegMem WAT** counterparts.
 
 [`examples/llvm_rust/07_disjoint_set_library/`](../examples/llvm_rust/07_disjoint_set_library/) ([`dsu.wat`](../examples/llvm_rust/07_disjoint_set_library/dsu.wat): 251 lines, 1,121 B `.wasm`; [`main.wat`](../examples/llvm_rust/07_disjoint_set_library/main.wat): 80 lines, 595 B `.wasm`) is the **first example** we will apply this method to; once validated, the same pipeline and diffing workflow can be expanded to more or all examples across `examples/llvm_rust/` and `examples/llvm_multilang/`.
