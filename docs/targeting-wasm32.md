@@ -30,7 +30,7 @@ Keep the existing `LLVM IR → llvm2wat → SegMem` pipeline, change `LlvmModule
     * `10 + 22` bits → max **1,023 live segments**, max **4 MiB** per allocation.
     * Object-heavy workloads (trees, ASTs, reactive graphs, `Vec<String>`) can exhaust 1K–4K live IDs unless backed by arenas.
   * **Smaller quarantine window for delayed UAF trapping:** Because `MemoryStore` already uses LIFO `freeList_` reuse in 64-bit mode, immediate `free` → `alloc` reuse behaves the same way today (host memory safety always holds). However, if FIFO/quarantine reuse is ever added to catch delayed UAFs, a smaller ID space wraps around much sooner.
-  * **VM/ISA churn:** `ptr.to_i64`/`ptr.from_i64` become `i32`, `ptr.read_ptr`/`ptr.write_ptr` become 4-byte loads/stores, and `MemoryStore`, `vm.cpp`, `jit.cpp`, `llvm_parser.cpp`, `llvm2wat.cpp`, and `binaryen_opt.cpp` all need 32-bit packing updates.
+  * **VM/ISA churn:** `ptr.to_i64`/`ptr.from_i64` become `i32`, `ptr.read_ptr`/`ptr.write_ptr` become 4-byte loads/stores, and `MemoryStore`, `vm.cpp`, `jit.cpp`, `llvm_parser.cpp`, `llvm2wat.cpp`, `binaryen_opt.cpp` (plus `scripts/binaryen-pure-shims.patch`), and `runtime/rust_alloc.wat` (`src/runtime.cpp`) all need 32-bit updates.
 
 ---
 
@@ -133,23 +133,24 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 
 ## 4. Implementation Plan (Unified `wasm32` ISA + Runtime-Selectable Backends)
 
-1. **Pluggable `MemoryMode` Backends (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`):**
+1. **Pluggable `MemoryMode` Backends (`include/segmem/memory_store.hpp`, `src/memory_store.cpp`, `include/segmem/runtime.hpp`, `src/runtime.cpp`, `src/main.cpp`):**
    * Introduce `enum class MemoryMode { Packed32, SoftVAddr, MmapTlsf }` (configurable on `Runtime` and via CLI `--mem-mode=packed|vaddr|mmap`).
    * **Common invariant:** Reserve low addresses (`0x0000_0000..0x0000_FFFF` / segment 0) for null + `funcref` IDs so function pointers remain non-zero for `Option<fn()>` niches and trap immediately if dereferenced as data.
    * **`Packed32` (Option 1):** 32-bit packed `(segment_id, offset)` (e.g., `12+20` or `16+16`) over `blocks_[id]` with existing LIFO `freeList_` reuse and `ptr.frame_alloc` arena.
    * **`SoftVAddr` (Option 2a):** 32-bit software virtual address space with dedicated contiguous `ptr.frame_alloc` window, per-`Block` `[base, base + size)` ranges, size-classed free lists, and a 2-level page table + direct-mapped software TLB / MRU cache.
    * **`MmapTlsf` (Option 2b):** 4 GiB (+ guard pages) `mmap` reservation (`MAP_NORESERVE` / `PROT_NONE`), out-of-band O(1) TLSF allocator, `PROT_READ` sub-region for static `(data ...)`, `SIGSEGV` → `TrapError` handler, and `rt.allocShared` (or high-bit slow path) for host-shared buffers.
-2. **VM, Binary Codec, JIT & Binaryen Bridge (`src/vm.cpp`, `src/compiler.cpp`, `src/wasm_binary.cpp`, `src/jit.cpp`, `src/binaryen_opt.cpp`):**
+2. **VM, Binary Codec, JIT & Binaryen Bridge (`src/vm.cpp`, `src/compiler.cpp`, `src/wasm_binary.cpp`, `src/jit.cpp`, `src/binaryen_opt.cpp`, `scripts/binaryen-pure-shims.patch`):**
    * Switch `ptr` (`0x6E`) to 32-bit (`ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`).
    * Specialize interpreter hot loop (`execLoop<MemoryMode>()`) and compile-time AArch64 JIT codegen for all three fast paths (`blocks[p >> k]`, software TLB + frame-arena direct check, and direct `base + ptr + off` load/store).
-   * Update Binaryen shim signatures in `src/binaryen_opt.cpp` for 32-bit `ptr` casts.
-3. **LLVM IR Frontend (`src/llvm_parser.cpp`, `src/llvm2wat.cpp`):**
+   * Update Binaryen shim signatures in `src/binaryen_opt.cpp` and `GenerativityScanner` in `scripts/binaryen-pure-shims.patch` (`__op_ptr_to_i64`/`__op_ptr_from_i64` → `__op_ptr_to_i32`/`__op_ptr_from_i32`, rebuilding `third_party/binaryen` via `make binaryen`).
+3. **LLVM IR Frontend & Shared `rust_alloc` Runtime (`src/llvm_parser.cpp`, `src/llvm2wat.cpp`, `runtime/rust_alloc.wat`, `src/runtime.cpp`):**
    * Derive pointer size/alignment (`4` vs. `8`) from LLVM `target datalayout` (or switch `typeSize(Ptr)`/`typeAlign(Ptr)` to `4`).
    * Update `ptrtoint`/`inttoptr` (`i32`), `funcref` packing (`i32`), static relocations (`ptr.write_i32`), and `ptr.alloc` size lowering.
-4. **Regenerate Examples & A/B/C Benchmark (`scripts/regen_ll.sh`, `examples/`):**
-   * Switch `scripts/regen_ll.sh` and `benchmarks/lang_compare/run.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, and regenerate `.ll` / `.wat` snapshots.
+   * Update `runtime/rust_alloc.wat` and the embedded `kRustAllocWat` copy in `src/runtime.cpp` for the 32-bit `RawVecInner` layout (`cap: i32` at offset `0`, `ptr: ptr` at offset `4`) and `i32` `usize` parameters (`raw_vec_grow_one`, `raw_vec_grow_amortized`, `raw_vec_finish_grow`, removing `i32.wrap_i64` and adjusting overflow checks to `i32`), and update `src/llvm2wat.cpp` to emit `(param ptr i32)` / `(param ptr i32 i32 i32)` / `(param ptr i32 i32) (result ptr)` imports.
+4. **Regenerate Examples, Update Tests & A/B/C Benchmark (`scripts/regen_ll.sh`, `benchmarks/lang_compare/run.sh`, `examples/`, `tests/`):**
+   * Switch `scripts/regen_ll.sh` and `benchmarks/lang_compare/run.sh` to stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`, regenerate `.ll` / `.wat` snapshots (`make regen-ll` / `make regen-wat`), and update unit tests (`tests/test_memory_store.cpp`, `tests/test_wat_vm.cpp`, `tests/test_jit.cpp`, `tests/test_runtime.cpp`, `tests/test_llvm2wat.cpp`).
    * Run `make test`, `make examples`, `make test-asan`, and A/B/C benchmarks (`make bench`, `make bench-llvm2wat`, `make bench-lang`) across `packed`, `vaddr`, and `mmap` against the `wasm64` baseline (tracking interpreter/JIT latency, `.wasm` sizes, and peak guest memory).
-5. **Update Documentation:** Complete the checklist in §5.
+5. **Update Documentation & Unblock Downstream Plans:** Complete the checklist in §5, which unblocks [`docs/vs-linear-memory-wat.md`](vs-linear-memory-wat.md) (direct `wasm32` vs. `wasm32` codegen comparison) and [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md) Phases 5–8 (cyclic linking, `--mono-cache-dir` generic specialization extraction, automated `libcore`/`liballoc` sharding, and full `std` support).
 
 ---
 
@@ -174,8 +175,8 @@ If one of the options above is implemented, update the following docs in order o
 * [`walkthrough/07_disjoint_set_library.md`](../walkthrough/07_disjoint_set_library.md) — Refresh `.ll`/`.wat` snippets and `usize` (`i64` → `i32`) explanations after regenerating examples.
 
 ### Language Guides, Benchmarks & Planning Docs (Consistency Pass)
-* **Language docs:** [`docs/supporting-go.md`](supporting-go.md), [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md), [`docs/supporting-gc.md`](supporting-gc.md), [`docs/c-lowering.md`](c-lowering.md), [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md).
-* **Benchmarks:** [`docs/vs-linear-memory-wat.md`](vs-linear-memory-wat.md) & [`docs/benchmark-swift-rust-c.md`](benchmark-swift-rust-c.md) (baseline becomes a direct `wasm32` vs. `wasm32` comparison).
+* **Language & runtime docs:** [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md) (update `rust_alloc` `RawVecInner` 32-bit layout/signatures and un-block Phases 5–8), [`docs/supporting-go.md`](supporting-go.md), [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md), [`docs/supporting-gc.md`](supporting-gc.md), [`docs/c-lowering.md`](c-lowering.md).
+* **Benchmarks:** [`docs/vs-linear-memory-wat.md`](vs-linear-memory-wat.md) (remove deferred note and switch baseline to direct `wasm32` vs. `wasm32` comparison) & [`docs/benchmark-swift-rust-c.md`](benchmark-swift-rust-c.md).
 * **Roadmap / misc:** [`docs/roadmap.md`](roadmap.md), [`docs/todo.md`](todo.md), [`docs/other-wasm-engines.md`](other-wasm-engines.md), [`docs/symbol-shortening-and-minification.md`](symbol-shortening-and-minification.md).
 
 ### Leave As-Is (Historical)
