@@ -19,9 +19,8 @@ This document tracks deferred work and future enhancements beyond the completed 
   * Synthesize inline/local WAT helpers in `llvm2wat` or link `liballoc.rlib` bitcode before lowering so arbitrary `Vec::push` growth works without pre-sizing (`Vec::with_capacity`).
 
 ### 2. Target & Language Frontends
-* **Target `wasm32-unknown-unknown` via 32-bit Segmented Virtual Address Space (Option 2):** Prototype Option 2 in [`docs/targeting-wasm32.md`](targeting-wasm32.md) (32-bit guest virtual address space + page table / software TLB lookup in `MemoryStore`) as the first direction to enable stable Rust (`wasm32-unknown-unknown`) while keeping unrestricted zero-copy cross-module `&[T]`/`&mut T` sharing, and benchmark against the current `wasm64` baseline.
-* **Zig (`zig build-obj -target wasm64-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `ptr.alloc`/`ptr.free`, plus Zig ↔ Rust/C zero-copy slice interop.
-* **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of 64-bit TinyGo LLVM IR lowering.
+* **Zig (`zig build-obj -target wasm32-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `ptr.alloc`/`ptr.free`, plus Zig ↔ Rust/C zero-copy slice interop.
+* **TinyGo (`-gc=leaking -scheduler=none`):** Stretch validation of TinyGo LLVM IR lowering.
 
 ### 3. Hardening & Fuzzing
 * **ASan + UBSan full-suite pass (`make test-asan`):** Extend `test-asan` to cover `test_llvm2wat` and `wasm_binary` encoder/decoder tests.

@@ -58,6 +58,8 @@ private:
 
     void callHostImport(uint32_t importIdx, Slot*& sp, Slot* stackEnd);
     void execute(uint32_t definedFuncIdx, Slot* argBase);
+    template <MemoryMode Mode>
+    void executeImpl(uint32_t definedFuncIdx, Slot* argBase);
 
     MemoryStore&          mem_;
     const CompiledModule& mod_;

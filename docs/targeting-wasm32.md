@@ -1,6 +1,9 @@
 # Targeting `wasm32-unknown-unknown` Instead of `wasm64-unknown-unknown`
 
-`segmem-vm-01` currently targets `wasm64-unknown-unknown` because every VM `ptr` (`0x6E`) is a **64-bit** packed `(segment_id: u32, offset: u32)` value. Compiling with `wasm64` makes `rustc` and `clang` emit LLVM IR with `sizeof(void*) == 8`, `alignof(void*) == 8`, and 64-bit `usize`/`size_t` (see [`docs/faq.md`](faq.md) and `LlvmModule::typeSize` in `src/llvm_parser.cpp`), matching the VM's pointer layout 1:1.
+> [!NOTE]
+> **Status — Implemented:** `segmem-vm-01` now targets `wasm32-unknown-unknown` with 32-bit `ptr` (`0x6E`), `ptr.to_i32`/`ptr.from_i32`, 4-byte `ptr.read_ptr`/`ptr.write_ptr`, and all three runtime-selectable `MemoryMode` backends (`--mem-mode=vaddr|packed|mmap`, defaulting to `vaddr`). See §6 below for A/B/C benchmark results against the `wasm64` baseline.
+
+`segmem-vm-01` previously targeted `wasm64-unknown-unknown` because every VM `ptr` (`0x6E`) was a **64-bit** packed `(segment_id: u32, offset: u32)` value. Compiling with `wasm64` made `rustc` and `clang` emit LLVM IR with `sizeof(void*) == 8`, `alignof(void*) == 8`, and 64-bit `usize`/`size_t` (see [`docs/faq.md`](faq.md) and `LlvmModule::typeSize` in `src/llvm_parser.cpp`), matching the VM's pointer layout 1:1.
 
 The main motivations for considering `wasm32-unknown-unknown` instead are:
 * **Stable Rust ergonomics:** `wasm32-unknown-unknown` is a Tier 2 target with prebuilt `core`/`alloc` on stable Rust, whereas `wasm64-unknown-unknown` is Tier 3 and requires nightly `rustc` + `-Z build-std=core,alloc` and a custom sysroot.
@@ -182,3 +185,25 @@ If one of the options above is implemented, update the following docs in order o
 ### Leave As-Is (Historical)
 * [`docs/rename-from-optrich-vm-03.md`](rename-from-optrich-vm-03.md) — Historical migration record.
 * [`docs/standard-wasm32-transpiler.md`](standard-wasm32-transpiler.md) — Keep archived unless **Option 3** is revived (in which case un-deprecate it and update legacy `handle`/`mem.*` syntax to `ptr`/`ptr.*`).
+
+---
+
+## 6. Post-Implementation A/B/C Benchmark Results (`aarch64`)
+
+Measured on `aarch64` Linux (`bench_llvm2wat`) comparing the `wasm64` baseline against the unified `wasm32-unknown-unknown` `.wasm` binaries across all three runtime `MemoryMode` backends:
+
+| Benchmark | `wasm64` (interp / JIT / `.wasm`) | `wasm32` `packed` (interp / JIT) | `wasm32` `vaddr` (interp / JIT) | `wasm32` `mmap` (interp / JIT) | `wasm32` `.wasm` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `01 fib(40)` × 50k | 1110.70 / 53.42 ms / 499 B | 307.32 / 58.62 ms | **274.80 / 56.31 ms** | 304.65 / 77.81 ms | **499 B** |
+| `02 stack_alloca` × 20k | 347.74 / 285.70 ms / 572 B | **362.59 / 330.20 ms** | 389.68 / 331.42 ms | 425.45 / 386.49 ms | **572 B** |
+| `03 heap_vec_and_box` × 10k | 301.56 / 213.16 ms / 686 B | 302.43 / **235.00 ms** | **298.47** / 253.52 ms | 361.55 / 317.42 ms | 698 B |
+| `07 DSU multi-mod` × 5k | 311.17 / 172.25 ms / 1,516 B | 291.36 / **166.14 ms** | **289.93** / 168.39 ms | 306.49 / 195.78 ms | **1,441 B** (-5%) |
+| `13 AST arena eval` × 10k | 249.44 / 186.15 ms / 925 B | **250.51 / 197.31 ms** | 256.56 / 217.00 ms | 288.57 / 294.44 ms | **911 B** (-2%) |
+| `14 graph BFS` × 5k | 180.53 / 108.58 ms / 1,200 B | **157.45 / 106.30 ms** | 168.93 / 129.08 ms | 188.94 / 141.64 ms | **1,150 B** (-4%) |
+| `16 reactive signals` × 5k | 2373.14 / 1162.66 ms / 9,833 B | **2146.30 / 1312.99 ms** | 2296.50 / 1444.14 ms | 2607.41 / 1607.58 ms | **9,663 B** (-2%) |
+
+**Key Takeaways:**
+* **Guest heap footprint dropped ~29–32%** on pointer/slice-heavy workloads (`03_heap_vec_and_box`: `153 B → 109 B` peak; `07_disjoint_set_library`: `336 B → 228 B` peak).
+* **`.wasm` sizes shrank** across multi-module Rust and C benchmarks (`07 DSU`: 1,516 → 1,441 B; `14 BFS`: 1,200 → 1,150 B; `16 reactive signals`: 9,833 → 9,663 B; `bench_c`: 1,448 → 1,383 B).
+* **`vaddr` (default)** matches `packed` closely on compute/traversal workloads while supporting full 4 GiB capacity + exact per-allocation OOB/UAF/RO traps + zero-copy `attachExternal`.
+* **`mmap`** currently pays allocation/free overhead from `std::unordered_map` live-block tracking in `MmapTlsf` on allocation-heavy microbenchmarks (which can be optimized in the future with a dedicated bump `frameArena` + flat open-addressed table).

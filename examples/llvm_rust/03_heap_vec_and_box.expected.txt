@@ -1,6 +1,6 @@
-before: live_blocks=6 live_bytes=57 total_allocs=6 total_frees=0 peak_blocks=6 peak_bytes=57 total_bytes=57
+before: live_blocks=6 live_bytes=45 total_allocs=6 total_frees=0 peak_blocks=6 peak_bytes=45 total_bytes=45
 list_sum: 100
 vec_len: 6
 vec_sum: 105
-after: live_blocks=6 live_bytes=57 total_allocs=11 total_frees=5 peak_blocks=11 peak_bytes=153 total_bytes=153
+after: live_blocks=6 live_bytes=45 total_allocs=11 total_frees=5 peak_blocks=11 peak_bytes=109 total_bytes=109
 return: 205

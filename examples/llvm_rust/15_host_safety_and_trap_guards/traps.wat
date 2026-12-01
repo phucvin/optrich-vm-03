@@ -13,7 +13,7 @@
     (call_ref (type $__sig_0) (i32.const 10) (funcref.from_i32 (i32.const 777)))
   )
   (func $fn_trap_1LU (result i32)
-    (ptr.read_i32 (ptr.from_i64 (i64.const 4290672328704)) (i32.const 0))
+    (ptr.read_i32 (ptr.from_i32 (i32.const -559087616)) (i32.const 0))
   )
   (func $fn_trap_oob (result i32)
     (ptr.read_i32 (ptr.alloc (i32.const 8)) (i32.const 16))

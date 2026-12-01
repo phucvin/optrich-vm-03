@@ -36,7 +36,7 @@ enum class SegMemSubOp : uint8_t {
     FuncRefToI32   = 0x03,
     FuncRefFromI32 = 0x04,
 
-    // Packed i64 pointer ops
+    // 32-bit segmented pointer ops
     PtrAdd        = 0x50,
     PtrAlloc      = 0x51,
     PtrFree       = 0x52,
@@ -49,8 +49,8 @@ enum class SegMemSubOp : uint8_t {
     PtrIsNull     = 0x59,
     PtrEq         = 0x5A,
     PtrNe         = 0x5B,
-    PtrToI64      = 0x5C,
-    PtrFromI64    = 0x5D,
+    PtrToI32      = 0x5C,
+    PtrFromI32    = 0x5D,
 
     PtrReadU8     = 0x60,
     PtrReadI8     = 0x61,

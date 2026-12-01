@@ -16,8 +16,8 @@ pub extern "C" fn trap_oob() -> i32 {
 
 #[no_mangle]
 pub extern "C" fn trap_forged_handle() -> i32 {
-    let forged = ((999usize) << 32) as *const i32;
-    unsafe { *forged } // invalid handle ID 999 -> trap
+    let forged = 0xDEAD_0000usize as *const i32;
+    unsafe { *forged } // forged/unmapped address -> trap
 }
 
 #[no_mangle]

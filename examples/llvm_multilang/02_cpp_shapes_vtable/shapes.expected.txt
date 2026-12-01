@@ -1,5 +1,5 @@
-mem.before: live_blocks=6 live_bytes=147 total_allocs=6 total_frees=0 peak_blocks=6 peak_bytes=147 total_bytes=147
+mem.before: live_blocks=6 live_bytes=99 total_allocs=6 total_frees=0 peak_blocks=6 peak_bytes=99 total_bytes=99
 cpp.rect_area: 42
 cpp.total_score: 113
-mem.after: live_blocks=6 live_bytes=147 total_allocs=8 total_frees=2 peak_blocks=8 peak_bytes=179 total_bytes=179
+mem.after: live_blocks=6 live_bytes=99 total_allocs=8 total_frees=2 peak_blocks=8 peak_bytes=119 total_bytes=119
 return: 113

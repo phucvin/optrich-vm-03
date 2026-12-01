@@ -247,8 +247,8 @@ const std::unordered_map<std::string, OpSig>& segmemOpSigs() {
     static const std::unordered_map<std::string, OpSig> kSigs = {
         {"funcref.to_i32",   {{"funcref"}, {"i32"}}},
         {"funcref.from_i32", {{"i32"}, {"funcref"}}},
-        {"ptr.to_i64",       {{"eqref"}, {"i64"}}},
-        {"ptr.from_i64",     {{"i64"}, {"eqref"}}},
+        {"ptr.to_i32",       {{"eqref"}, {"i32"}}},
+        {"ptr.from_i32",     {{"i32"}, {"eqref"}}},
         {"ptr.add",          {{"eqref", "i32"}, {"eqref"}}},
         {"ptr.alloc",        {{"i32"}, {"eqref"}}},
         {"ptr.free",         {{"eqref"}, {}}},
@@ -390,7 +390,7 @@ std::string inferExprType(const SExpr& node,
     }
     if (op == "ptr.null" || op == "ptr.data" || op == "ptr.alloc" ||
         op == "ptr.frame_alloc" || op == "ptr.realloc" || op == "ptr.add" ||
-        op == "ptr.read_ptr" || op == "ptr.from_i64") {
+        op == "ptr.read_ptr" || op == "ptr.from_i32") {
         return "eqref";
     }
     if (op == "ref.func" || op == "funcref.from_i32") {
@@ -411,7 +411,7 @@ std::string inferExprType(const SExpr& node,
         op == "funcref.to_i32") {
         return "i32";
     }
-    if (op.starts_with("i64.") || op == "ptr.read_i64" || op == "ptr.to_i64") return "i64";
+    if (op.starts_with("i64.") || op == "ptr.read_i64") return "i64";
     if (op.starts_with("f32.") || op == "ptr.read_f32") return "f32";
     if (op.starts_with("f64.") || op == "ptr.read_f64") return "f64";
     return {};
@@ -1416,13 +1416,11 @@ static wasm::Name ensureWriteShim(wasm::Module& mod,
     return name;
 }
 
-// Match (call $__op_ptr_from_i64 (i64.extend_i32_u (call $__op_funcref_to_i32 (ref.func $f))))
+// Match (call $__op_ptr_from_i32 (call $__op_funcref_to_i32 (ref.func $f)))
 static wasm::Name matchPtrFromRefFunc(wasm::Expression* e) {
     auto* c1 = e ? e->dynCast<wasm::Call>() : nullptr;
-    if (!c1 || c1->target != "__op_ptr_from_i64" || c1->operands.size() != 1) return wasm::Name();
-    auto* ext = c1->operands[0]->dynCast<wasm::Unary>();
-    if (!ext || ext->op != wasm::UnaryOp::ExtendUInt32) return wasm::Name();
-    auto* c2 = ext->value->dynCast<wasm::Call>();
+    if (!c1 || c1->target != "__op_ptr_from_i32" || c1->operands.size() != 1) return wasm::Name();
+    auto* c2 = c1->operands[0]->dynCast<wasm::Call>();
     if (!c2 || c2->target != "__op_funcref_to_i32" || c2->operands.size() != 1) return wasm::Name();
     auto* rf = c2->operands[0]->dynCast<wasm::RefFunc>();
     return rf ? rf->func : wasm::Name();
@@ -1901,15 +1899,15 @@ struct SegMemPeepholePass : public wasm::Pass {
 
             // Direct inverse cancellations
             if (call->operands.size() == 1) {
-                if (call->target == "__op_ptr_to_i64") {
+                if (call->target == "__op_ptr_to_i32") {
                     if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
-                        if (inner->target == "__op_ptr_from_i64" && inner->operands.size() == 1) {
+                        if (inner->target == "__op_ptr_from_i32" && inner->operands.size() == 1) {
                             return inner->operands[0];
                         }
                     }
-                } else if (call->target == "__op_ptr_from_i64") {
+                } else if (call->target == "__op_ptr_from_i32") {
                     if (auto* inner = call->operands[0]->dynCast<wasm::Call>()) {
-                        if (inner->target == "__op_ptr_to_i64" && inner->operands.size() == 1) {
+                        if (inner->target == "__op_ptr_to_i32" && inner->operands.size() == 1) {
                             return inner->operands[0];
                         }
                     }
@@ -1925,18 +1923,14 @@ struct SegMemPeepholePass : public wasm::Pass {
                             return inner->operands[0];
                         }
                     }
-                    // Cross-local: funcref.from_i32(i32.wrap_i64(ptr.to_i64(local.get $p)))
-                    // where $p = ptr.from_i64(i64.extend_i32_u(funcref.to_i32(ref.func $f)))
-                    if (auto* wrap = call->operands[0]->dynCast<wasm::Unary>()) {
-                        if (wrap->op == wasm::UnaryOp::WrapInt64) {
-                            if (auto* toI64 = wrap->value->dynCast<wasm::Call>()) {
-                                if (toI64->target == "__op_ptr_to_i64" && toI64->operands.size() == 1) {
-                                    if (auto* lg = toI64->operands[0]->dynCast<wasm::LocalGet>()) {
-                                        if (auto it = env.ptrToRefFunc.find(lg->index); it != env.ptrToRefFunc.end()) {
-                                            if (auto* targetFn = mod.getFunctionOrNull(it->second)) {
-                                                return builder.makeRefFunc(targetFn->name, targetFn->type);
-                                            }
-                                        }
+                    // Cross-local: funcref.from_i32(ptr.to_i32(local.get $p))
+                    // where $p = ptr.from_i32(funcref.to_i32(ref.func $f))
+                    if (auto* toI32 = call->operands[0]->dynCast<wasm::Call>()) {
+                        if (toI32->target == "__op_ptr_to_i32" && toI32->operands.size() == 1) {
+                            if (auto* lg = toI32->operands[0]->dynCast<wasm::LocalGet>()) {
+                                if (auto it = env.ptrToRefFunc.find(lg->index); it != env.ptrToRefFunc.end()) {
+                                    if (auto* targetFn = mod.getFunctionOrNull(it->second)) {
+                                        return builder.makeRefFunc(targetFn->name, targetFn->type);
                                     }
                                 }
                             }
@@ -1996,16 +1990,16 @@ struct SegMemPeepholePass : public wasm::Pass {
         return expr;
     }
 
-    // Retype single-def i64 locals carrying (if (result i64) (ptr.to_i64 p) (i64.const c))
-    // whose only uses are (call $__op_ptr_from_i64 (local.get $x)).
+    // Retype single-def i32 locals carrying (if (result i32) (ptr.to_i32 p) (i32.const c))
+    // whose only uses are (call $__op_ptr_from_i32 (local.get $x)).
     static void retypeIfPtrCarriers(wasm::Module& mod, wasm::Function* func, wasm::Builder& builder) {
-        if (!mod.getFunctionOrNull("__op_ptr_from_i64")) return;
+        if (!mod.getFunctionOrNull("__op_ptr_from_i32")) return;
 
         struct UseScanner : public wasm::PostWalker<UseScanner> {
             std::unordered_map<wasm::Index, uint32_t> defCount;
             std::unordered_map<wasm::Index, wasm::LocalSet*> singleDef;
             std::unordered_map<wasm::Index, uint32_t> getCount;
-            std::unordered_map<wasm::Index, uint32_t> fromI64GetCount;
+            std::unordered_map<wasm::Index, uint32_t> fromI32GetCount;
 
             void visitLocalSet(wasm::LocalSet* curr) {
                 if (curr->isTee()) {
@@ -2020,9 +2014,9 @@ struct SegMemPeepholePass : public wasm::Pass {
                 getCount[curr->index]++;
             }
             void visitCall(wasm::Call* curr) {
-                if (curr->target == "__op_ptr_from_i64" && curr->operands.size() == 1) {
+                if (curr->target == "__op_ptr_from_i32" && curr->operands.size() == 1) {
                     if (auto* lg = curr->operands[0]->dynCast<wasm::LocalGet>()) {
-                        fromI64GetCount[lg->index]++;
+                        fromI32GetCount[lg->index]++;
                     }
                 }
             }
@@ -2038,30 +2032,30 @@ struct SegMemPeepholePass : public wasm::Pass {
             return nullptr;
         };
 
-        auto isPtrToI64OrConst = [](wasm::Expression* e, bool& isPtrToI64) -> bool {
-            isPtrToI64 = false;
+        auto isPtrToI32OrConst = [](wasm::Expression* e, bool& isPtrToI32) -> bool {
+            isPtrToI32 = false;
             if (!e) return false;
             if (auto* c = e->dynCast<wasm::Call>()) {
-                if (c->target == "__op_ptr_to_i64" && c->operands.size() == 1) {
-                    isPtrToI64 = true;
+                if (c->target == "__op_ptr_to_i32" && c->operands.size() == 1) {
+                    isPtrToI32 = true;
                     return true;
                 }
             }
-            int64_t dummy = 0;
-            return getI64Const(e, dummy);
+            uint32_t dummy = 0;
+            return getI32Const(e, dummy);
         };
 
         std::unordered_map<wasm::Index, wasm::Index> replacedToPtrLocal;
 
         for (const auto& [idx, defs] : scan.defCount) {
             if (defs != 1) continue;
-            if (func->getLocalType(idx) != wasm::Type::i64) continue;
+            if (func->getLocalType(idx) != wasm::Type::i32) continue;
             uint32_t gets = scan.getCount[idx];
-            if (gets == 0 || gets != scan.fromI64GetCount[idx]) continue;
+            if (gets == 0 || gets != scan.fromI32GetCount[idx]) continue;
 
             wasm::LocalSet* def = scan.singleDef[idx];
             auto* iff = def->value->dynCast<wasm::If>();
-            if (!iff || !iff->ifFalse || iff->type != wasm::Type::i64) continue;
+            if (!iff || !iff->ifFalse || iff->type != wasm::Type::i32) continue;
 
             // Check both arms (either direct expression or last expr of an untargeted block)
             auto checkArm = [&](wasm::Expression*& arm, wasm::Expression**& tailSlot, bool& isPtr) -> bool {
@@ -2069,10 +2063,10 @@ struct SegMemPeepholePass : public wasm::Pass {
                     if (blockHasBranchTo(blk, blk->name)) return false;
                     tailSlot = unwrapTailExpr(blk);
                     if (!tailSlot) return false;
-                    return isPtrToI64OrConst(*tailSlot, isPtr);
+                    return isPtrToI32OrConst(*tailSlot, isPtr);
                 }
                 tailSlot = &arm;
-                return isPtrToI64OrConst(arm, isPtr);
+                return isPtrToI32OrConst(arm, isPtr);
             };
 
             wasm::Expression** trueTail = nullptr;
@@ -2087,7 +2081,7 @@ struct SegMemPeepholePass : public wasm::Pass {
                 if (isPtr) {
                     *slot = (*slot)->cast<wasm::Call>()->operands[0];
                 } else {
-                    *slot = builder.makeCall("__op_ptr_from_i64", {*slot}, eqrefTy);
+                    *slot = builder.makeCall("__op_ptr_from_i32", {*slot}, eqrefTy);
                 }
             };
             convertTail(trueTail, trueIsPtr);
@@ -2109,7 +2103,7 @@ struct SegMemPeepholePass : public wasm::Pass {
                 Replacer(const std::unordered_map<wasm::Index, wasm::Index>& m, wasm::Builder& b)
                     : map(m), builder(b) {}
                 void visitCall(wasm::Call* curr) {
-                    if (curr->target == "__op_ptr_from_i64" && curr->operands.size() == 1) {
+                    if (curr->target == "__op_ptr_from_i32" && curr->operands.size() == 1) {
                         if (auto* lg = curr->operands[0]->dynCast<wasm::LocalGet>()) {
                             if (auto it = map.find(lg->index); it != map.end()) {
                                 replaceCurrent(builder.makeLocalGet(
@@ -2162,9 +2156,9 @@ struct SegMemNonNullFlowPass : public wasm::Pass {
             return true;
         }
         if (auto* c = e->dynCast<wasm::Call>()) {
-            if (c->target == "__op_ptr_from_i64" && c->operands.size() == 1) {
-                int64_t v = 0;
-                if (getI64Const(c->operands[0], v) && v != 0) return true;
+            if (c->target == "__op_ptr_from_i32" && c->operands.size() == 1) {
+                uint32_t v = 0;
+                if (getI32Const(c->operands[0], v) && v != 0) return true;
             }
         }
         return false;
@@ -2366,14 +2360,14 @@ static AccessDesc describePtrAccess(wasm::Name target) {
     if (target == "__op_ptr_read_i64")  return {true, 8, AccessKind::I64, wasm::Type::i64};
     if (target == "__op_ptr_read_f32")  return {true, 4, AccessKind::F32, wasm::Type::f32};
     if (target == "__op_ptr_read_f64")  return {true, 8, AccessKind::F64, wasm::Type::f64};
-    if (target == "__op_ptr_read_ptr")  return {true, 8, AccessKind::Ptr, eqrefTy};
+    if (target == "__op_ptr_read_ptr")  return {true, 4, AccessKind::Ptr, eqrefTy};
     if (target == "__op_ptr_write_u8")  return {false, 1, AccessKind::U8,  wasm::Type::i32};
     if (target == "__op_ptr_write_u16") return {false, 2, AccessKind::U16, wasm::Type::i32};
     if (target == "__op_ptr_write_i32") return {false, 4, AccessKind::I32, wasm::Type::i32};
     if (target == "__op_ptr_write_i64") return {false, 8, AccessKind::I64, wasm::Type::i64};
     if (target == "__op_ptr_write_f32") return {false, 4, AccessKind::F32, wasm::Type::f32};
     if (target == "__op_ptr_write_f64") return {false, 8, AccessKind::F64, wasm::Type::f64};
-    if (target == "__op_ptr_write_ptr") return {false, 8, AccessKind::Ptr, eqrefTy};
+    if (target == "__op_ptr_write_ptr") return {false, 4, AccessKind::Ptr, eqrefTy};
     return {};
 }
 
@@ -2411,7 +2405,7 @@ struct SegMemFrameSROAPass : public wasm::Pass {
     struct SlotInfo {
         uint32_t width = 0;
         AccessKind kind = AccessKind::None;
-        bool mixedI64Ptr = false;
+        bool mixedI32Ptr = false;
         bool valid = true;
         wasm::Index localIdx = 0;
     };
@@ -2516,10 +2510,10 @@ struct SegMemFrameSROAPass : public wasm::Pass {
                 } else if (slot.width != ad.width) {
                     slot.valid = false;
                 } else if (slot.kind != ad.kind) {
-                    if ((slot.kind == AccessKind::I64 && ad.kind == AccessKind::Ptr) ||
-                        (slot.kind == AccessKind::Ptr && ad.kind == AccessKind::I64)) {
-                        slot.mixedI64Ptr = true;
-                        slot.kind = AccessKind::I64;
+                    if ((slot.kind == AccessKind::I32 && ad.kind == AccessKind::Ptr) ||
+                        (slot.kind == AccessKind::Ptr && ad.kind == AccessKind::I32)) {
+                        slot.mixedI32Ptr = true;
+                        slot.kind = AccessKind::I32;
                     } else {
                         slot.valid = false;
                     }
@@ -2556,7 +2550,8 @@ struct SegMemFrameSROAPass : public wasm::Pass {
         for (auto& [fidx, fc] : cands) {
             for (auto& [off, slot] : fc.slots) {
                 wasm::Type ty = wasm::Type::i32;
-                if (slot.mixedI64Ptr || slot.kind == AccessKind::I64) ty = wasm::Type::i64;
+                if (slot.mixedI32Ptr) ty = wasm::Type::i32;
+                else if (slot.kind == AccessKind::I64) ty = wasm::Type::i64;
                 else if (slot.kind == AccessKind::Ptr) ty = eqrefTy;
                 else if (slot.kind == AccessKind::F32) ty = wasm::Type::f32;
                 else if (slot.kind == AccessKind::F64) ty = wasm::Type::f64;
@@ -2615,20 +2610,21 @@ struct SegMemFrameSROAPass : public wasm::Pass {
                 const auto& slot = it->second.slots.at(off);
                 wasm::Type eqrefTy(wasm::HeapType::eq, wasm::Nullable);
                 if (ad.isRead) {
-                    wasm::Type localTy = (slot.mixedI64Ptr || slot.kind == AccessKind::I64) ? wasm::Type::i64
+                    wasm::Type localTy = slot.mixedI32Ptr ? wasm::Type::i32
+                                       : (slot.kind == AccessKind::I64) ? wasm::Type::i64
                                        : (slot.kind == AccessKind::Ptr) ? eqrefTy
                                        : ad.wasmType;
                     wasm::Expression* get = builder.makeLocalGet(slot.localIdx, localTy);
-                    if (slot.mixedI64Ptr && ad.kind == AccessKind::Ptr) {
-                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.from_i64", "__op_ptr_from_i64", wasm::Type::i64, eqrefTy);
+                    if (slot.mixedI32Ptr && ad.kind == AccessKind::Ptr) {
+                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.from_i32", "__op_ptr_from_i32", wasm::Type::i32, eqrefTy);
                         get = builder.makeCall(conv, {get}, eqrefTy);
                     }
                     replaceCurrent(get);
                 } else {
                     wasm::Expression* val = curr->operands[2];
-                    if (slot.mixedI64Ptr && ad.kind == AccessKind::Ptr) {
-                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.to_i64", "__op_ptr_to_i64", eqrefTy, wasm::Type::i64);
-                        val = builder.makeCall(conv, {val}, wasm::Type::i64);
+                    if (slot.mixedI32Ptr && ad.kind == AccessKind::Ptr) {
+                        wasm::Name conv = ensurePureConvShim(mod, opts, "ptr.to_i32", "__op_ptr_to_i32", eqrefTy, wasm::Type::i32);
+                        val = builder.makeCall(conv, {val}, wasm::Type::i32);
                     } else if (slot.kind == AccessKind::U8) {
                         val = builder.makeBinary(wasm::AndInt32, val, builder.makeConst(wasm::Literal(int32_t(255))));
                     } else if (slot.kind == AccessKind::U16) {
@@ -2673,8 +2669,8 @@ struct SegMemDeadReadPass : public wasm::Pass {
 
     static bool isMemorySafeShim(wasm::Name target) {
         return target == "__op_ptr_add" ||
-               target == "__op_ptr_to_i64" ||
-               target == "__op_ptr_from_i64" ||
+               target == "__op_ptr_to_i32" ||
+               target == "__op_ptr_from_i32" ||
                target == "__op_funcref_to_i32" ||
                target == "__op_funcref_from_i32" ||
                target == "__op_ptr_len" ||
@@ -3173,8 +3169,8 @@ std::string optimizeWatWithBinaryen(std::string_view watSrc, std::string_view op
     // around them instead of treating every shim as an opaque call.
     static const char* const kPureShims[] = {
         "__op_ptr_add",
-        "__op_ptr_to_i64",
-        "__op_ptr_from_i64",
+        "__op_ptr_to_i32",
+        "__op_ptr_from_i32",
         "__op_funcref_to_i32",
         "__op_funcref_from_i32",
     };

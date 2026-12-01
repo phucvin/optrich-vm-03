@@ -832,7 +832,7 @@ private:
             return;
         }
 
-        // ---- Packed i64 Pointer Ops ----
+        // ---- 32-bit Pointer Ops ----
         if (op == "ptr.null") {
             emit(Op::PtrNull);
             pushType(ValType::Ptr);
@@ -840,31 +840,31 @@ private:
         }
         if (op == "ptr.is_null") {
             popExpect(ValType::Ptr, line);
-            emit(Op::I64Eqz);
+            emit(Op::I32Eqz);
             pushType(ValType::I32);
             return;
         }
         if (op == "ptr.eq") {
             popExpect(ValType::Ptr, line);
             popExpect(ValType::Ptr, line);
-            emit(Op::I64Eq);
+            emit(Op::I32Eq);
             pushType(ValType::I32);
             return;
         }
         if (op == "ptr.ne") {
             popExpect(ValType::Ptr, line);
             popExpect(ValType::Ptr, line);
-            emit(Op::I64Ne);
+            emit(Op::I32Ne);
             pushType(ValType::I32);
             return;
         }
-        if (op == "ptr.to_i64") {
+        if (op == "ptr.to_i32") {
             popExpect(ValType::Ptr, line);
-            pushType(ValType::I64);
+            pushType(ValType::I32);
             return;
         }
-        if (op == "ptr.from_i64") {
-            popExpect(ValType::I64, line);
+        if (op == "ptr.from_i32") {
+            popExpect(ValType::I32, line);
             pushType(ValType::Ptr);
             return;
         }
@@ -960,7 +960,7 @@ private:
         if (op == "ptr.read_i64") { ptrRead(Op::PtrReadI64, ValType::I64); return; }
         if (op == "ptr.read_f32") { ptrRead(Op::PtrReadI32, ValType::F32); return; }
         if (op == "ptr.read_f64") { ptrRead(Op::PtrReadI64, ValType::F64); return; }
-        if (op == "ptr.read_ptr") { ptrRead(Op::PtrReadI64, ValType::Ptr); return; }
+        if (op == "ptr.read_ptr") { ptrRead(Op::PtrReadI32, ValType::Ptr); return; }
 
         if (op == "ptr.write_u8")  { ptrWrite(Op::PtrWriteU8,  ValType::I32); return; }
         if (op == "ptr.write_u16") { ptrWrite(Op::PtrWriteU16, ValType::I32); return; }
@@ -968,7 +968,7 @@ private:
         if (op == "ptr.write_i64") { ptrWrite(Op::PtrWriteI64, ValType::I64); return; }
         if (op == "ptr.write_f32") { ptrWrite(Op::PtrWriteI32, ValType::F32); return; }
         if (op == "ptr.write_f64") { ptrWrite(Op::PtrWriteI64, ValType::F64); return; }
-        if (op == "ptr.write_ptr") { ptrWrite(Op::PtrWriteI64, ValType::Ptr); return; }
+        if (op == "ptr.write_ptr") { ptrWrite(Op::PtrWriteI32, ValType::Ptr); return; }
 
         // ---- Numeric Ops Table ----
         struct OpSpec {

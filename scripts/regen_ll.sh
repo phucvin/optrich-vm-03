@@ -4,35 +4,20 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-WASM64_SYSROOT="${SEGMEM_WASM64_SYSROOT:-$HOME/.local/share/segmem-wasm64-sysroot}"
-if [[ -d "$WASM64_SYSROOT/lib/rustlib/wasm64-unknown-unknown/lib" ]] && rustup toolchain list | grep -q '^nightly'; then
-    RUSTC=(rustc +nightly)
-    RUST_FLAGS=(
-        --target wasm64-unknown-unknown
-        --sysroot "$WASM64_SYSROOT"
-        --edition=2021
-        -C opt-level=2
-        -C panic=abort
-        -C overflow-checks=off
-        -C llvm-args=-vectorize-loops=false
-        -C llvm-args=-vectorize-slp=false
-    )
-    echo "Using Rust wasm64-unknown-unknown sysroot: $WASM64_SYSROOT"
-else
-    RUSTC=(rustc)
-    RUST_FLAGS=(
-        --edition=2021
-        -C opt-level=2
-        -C panic=abort
-        -C overflow-checks=off
-        -C llvm-args=-vectorize-loops=false
-        -C llvm-args=-vectorize-slp=false
-    )
-    echo "Using host rustc (wasm64 sysroot not found at $WASM64_SYSROOT)"
-fi
+RUSTC=(rustc)
+RUST_FLAGS=(
+    --target wasm32-unknown-unknown
+    --edition=2021
+    -C opt-level=2
+    -C panic=abort
+    -C overflow-checks=off
+    -C llvm-args=-vectorize-loops=false
+    -C llvm-args=-vectorize-slp=false
+)
+echo "Using Rust target: wasm32-unknown-unknown ($(rustc --version))"
 
 CLANG_C_FLAGS=(
-    --target=wasm64-unknown-unknown
+    --target=wasm32-unknown-unknown
     -O2
     -fno-vectorize
     -fno-slp-vectorize
@@ -41,7 +26,7 @@ CLANG_C_FLAGS=(
 )
 
 CLANG_CXX_FLAGS=(
-    --target=wasm64-unknown-unknown
+    --target=wasm32-unknown-unknown
     -fno-exceptions
     -fno-rtti
     -O2

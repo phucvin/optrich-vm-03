@@ -17,9 +17,12 @@ A clean-slate, **no-GC** WebAssembly prototype virtual machine and LLVM IR backe
 ## Core Design Choices
 
 * **No GC, no Split Blocks:** Every allocation is a single flat byte segment (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, `ptr.frame_free`). Normal C layouts (`sizeof`, `offsetof`, `memcpy`, `void*`, unions, mixed structs) work directly.
-* **Unified 64-bit `ptr` value type (`0x6E`):** Every pointer is a packed 64-bit `(segment_id: u32, offset: u32)` value—matching native 64-bit `sizeof(void*)` and fitting in a single **8-byte** VM stack slot.
-* **Host memory safety:** Every memory access bounds-checks `segment_id` and `off + width <= seg.size` (freed segments have `size == 0`, so reads/writes to freed slots and double-frees trap cleanly). Guest-to-guest isolation is explicitly out of scope; the VM guarantees the host can never be corrupted.
-* **Multi-language compilation (LLVM IR → SegMem WAT/Wasm):** `llvm2wat` lowers native pointers across C, C++, Rust, Zig, and TinyGo directly to `ptr` values (`wasm64-unknown-unknown` target) so unmodified `&[T]` / `&mut T` / structs compose zero-copy across modules.
+* **Unified 32-bit `ptr` value type (`0x6E`) with pluggable `MemoryMode` backends:** Every pointer is an opaque 32-bit value (`--mem-mode=vaddr|packed|mmap`), matching standard `wasm32-unknown-unknown` 4-byte `sizeof(void*)` and `usize`:
+  * `vaddr` *(default)*: 32-bit software virtual address space (2-level page table + L1 software TLB) with full 4 GiB capacity, fine-grained per-allocation bounds & UAF traps, and zero-copy `attachExternal`.
+  * `packed`: 32-bit bit-packed `(segment_id: u12 << 20) | offset: u20` (4,095 live segments, ~1 MiB max allocation) with direct O(1) `blocks[p >> 20]` lookup.
+  * `mmap`: 8 GiB guard-paged `mmap` reservation + out-of-band O(1) TLSF allocator with branchless direct loads/stores (`*(T*)(base + (uint32_t)(p + off))`) and `SIGSEGV` → `TrapError` guard pages.
+* **Host memory safety:** Every memory access is sandboxed so guest code can never corrupt host memory (`vaddr` and `packed` enforce per-allocation bounds, UAF, read-only, and double-free traps; `mmap` enforces whole-sandbox, guard-page, `PROT_READ` static data, and double-free traps).
+* **Multi-language compilation (LLVM IR → SegMem WAT/Wasm):** `llvm2wat` consumes standard `wasm32-unknown-unknown` LLVM IR (stable Rust Tier 2 + standard `clang`), lowering native pointers across C, C++, Rust, Zig, and TinyGo directly to 32-bit `ptr` values so unmodified `&[T]` / `&mut T` / structs compose zero-copy across modules.
 * **Runtime composition:** A unified multi-module `Runtime` and `Linker` host multiple module instances over a single shared `MemoryStore` with direct cross-module calls and `funcref` / `call_ref`.
 
 ## Documentation

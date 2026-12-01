@@ -119,8 +119,8 @@ static void testJitArithmeticAndRecursion() {
     EXPECT_TRAP(jit.invoke("m", "div_zero", {TypedValue::i32(10)}));
 }
 
-static TypedValue packPtr(HandleId h, uint32_t off = 0) {
-    return TypedValue::ptr(h, off);
+static TypedValue packPtr(PtrVal p) {
+    return TypedValue::ptr(p);
 }
 
 static void testJitInlineMemoryAndSafetyTraps() {
@@ -230,24 +230,18 @@ static void testJitPackedPtrOpsAndTraps() {
     (module
       (data $msg "hello!")
 
-      ;; Verify ptr.add wraps low 32 bits WITHOUT borrowing/carrying into high 32-bit handle
+      ;; Verify ptr.add roundtrip, realloc, len, data, copy, fill, cmp under JIT
       (func (export "test_wrap_preserve_handle") (result i32)
         (local $p ptr)
         (local $neg ptr)
         (local $back ptr)
         (local.set $p (ptr.alloc (i32.const 16)))
         (ptr.write_i32 (local.get $p) (i32.const 4) (i32.const 123456))
-        ;; Subtract 4 from offset 0 -> low32 = 0xFFFFFFFC, high32 must STILL equal original handle!
         (local.set $neg (ptr.add (local.get $p) (i32.const -4)))
-        ;; High 32 bits must match
-        (if (i64.ne (i64.shr_u (ptr.to_i64 (local.get $neg)) (i64.const 32))
-                    (i64.shr_u (ptr.to_i64 (local.get $p)) (i64.const 32)))
-          (then (return (i32.const -1))))
-        ;; Low 32 bits must be 0xFFFFFFFC
-        (if (i32.ne (i32.wrap_i64 (ptr.to_i64 (local.get $neg))) (i32.const -4))
-          (then (return (i32.const -2))))
-        ;; Adding +8 wraps to offset 4 and reads 123456
+        ;; Adding +8 recovers offset 4 and reads 123456
         (local.set $back (ptr.add (local.get $neg) (i32.const 8)))
+        (if (i32.ne (ptr.read_i32 (local.get $back) (i32.const 0)) (i32.const 123456))
+          (then (return (i32.const -2))))
         (local.set $p (ptr.realloc (local.get $p) (i32.const 32)))
         (if (i32.ne (ptr.len (local.get $p)) (i32.const 32))
           (then (return (i32.const -3))))

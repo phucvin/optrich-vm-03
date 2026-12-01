@@ -38,6 +38,7 @@ struct JitHelpers {
     int (*memCmp)(JitContext* ctx, HandleId a, uint32_t aOff, HandleId b, uint32_t bOff, uint32_t len, int32_t* out);
     int (*trapMemRead)(JitContext* ctx, HandleId h, uint32_t off, uint32_t len);
     int (*trapMemWrite)(JitContext* ctx, HandleId h, uint32_t off, uint32_t len);
+    uint8_t* (*softVAddrMiss)(JitContext* ctx, PtrVal p, uint32_t off, uint32_t len, uint32_t isWrite);
     int (*trapMsg)(JitContext* ctx, const char* msg);
     uint32_t (*popcnt32)(uint32_t x);
     uint64_t (*popcnt64)(uint64_t x);
@@ -61,6 +62,8 @@ struct JitContext {
     LinkedInstance*   inst           = nullptr; // +88
     uint32_t          maxCallDepth   = 4096;    // +96
     uint32_t          _pad           = 0;       // +100
+    SoftTlbEntry*     softTlbPtr     = nullptr; // +104
+    uint8_t*          mmapBasePtr    = nullptr; // +112
     std::exception_ptr pendingTrap;
 
     void syncMemory() noexcept {
@@ -68,6 +71,8 @@ struct JitContext {
             blocksPtr     = mem->blocksData();
             blockFlagsPtr = mem->blockFlagsData();
             blocksLen     = mem->blocksCount();
+            softTlbPtr    = mem->softTlbData();
+            mmapBasePtr   = mem->mmapBase();
         }
     }
 };
@@ -93,8 +98,9 @@ struct JitModuleCode {
 // Returns true if this host architecture has a native baseline JIT backend.
 bool isJitSupported() noexcept;
 
-// Compiles all supported functions in `mod` into native executable machine code.
+// Compiles all supported functions in `mod` into native executable machine code,
+// specialized at JIT compile time for the given MemoryMode.
 // Functions using unsupported opcodes get nullptr in `funcs[i]` (transparent interpreter fallback).
-JitModuleCode compileModuleJit(const CompiledModule& mod);
+JitModuleCode compileModuleJit(const CompiledModule& mod, MemoryMode mode = MemoryMode::SoftVAddr);
 
 } // namespace segmem

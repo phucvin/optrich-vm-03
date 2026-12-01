@@ -188,8 +188,8 @@ static void testControlFlowRecursionAndMultiValue() {
     EXPECT_EQ(ptr.size(), 2u);
     EXPECT_EQ(ptr[0].type, ValType::Ptr);
     EXPECT_EQ(ptr[1].type, ValType::I32);
-    HandleId h = static_cast<HandleId>(ptr[0].val.u64 >> 32);
-    EXPECT_TRUE(h != kNullHandle);
+    PtrVal h = ptr[0].val.u32;
+    EXPECT_TRUE(h != kNullPtr);
     EXPECT_EQ(ptr[1].val.i32, 16);
     mem.free(h);
 
@@ -391,12 +391,11 @@ static void testHostImports() {
     CompiledModule mod = compileWat(wat);
     ImportMap imports;
     imports.add("env", "sum_buf", [](MemoryStore& mem, const std::vector<TypedValue>& args) {
-        HandleId h = static_cast<HandleId>(args[0].val.u64 >> 32);
-        uint32_t baseOff = static_cast<uint32_t>(args[0].val.u64);
+        PtrVal p = args[0].val.u32;
         int32_t count = args[1].val.i32;
         int32_t sum = 0;
         for (int32_t i = 0; i < count; ++i) {
-            sum += mem.readI32(h, baseOff + static_cast<uint32_t>(i * 4));
+            sum += mem.readI32(p, static_cast<uint32_t>(i * 4));
         }
         return std::vector<TypedValue>{TypedValue::i32(sum)};
     });
@@ -517,25 +516,22 @@ static void testPtrReadWriteRoundtrip() {
         (local $box ptr)
         (local $target ptr)
         (local $rp ptr)
-        (local $raw_off i32)
-        (local $raw_h i32)
+        (local $raw_ptr i32)
         (local $val i32)
 
         (local.set $box (ptr.alloc (i32.const 16)))
         (local.set $target (ptr.alloc (i32.const 16)))
         (ptr.write_i32 (local.get $target) (i32.const 8) (i32.const 4242))
 
-        ;; Write 8-byte packed pointer (target + 8) at box+4
+        ;; Write 4-byte 32-bit pointer (target + 8) at box+4
         (ptr.write_ptr (local.get $box) (i32.const 4) (ptr.add (local.get $target) (i32.const 8)))
 
-        ;; Verify layout parity: +0 is offset:u32, +4 is handle:u32
-        (local.set $raw_off (ptr.read_i32 (local.get $box) (i32.const 4)))
-        (local.set $raw_h   (ptr.read_i32 (local.get $box) (i32.const 8)))
-        (if (i32.ne (local.get $raw_off) (i32.const 8)) (then (unreachable)))
-        (if (i32.ne (local.get $raw_h) (i32.wrap_i64 (i64.shr_u (ptr.to_i64 (local.get $target)) (i64.const 32))))
+        ;; Verify 4-byte layout parity: ptr.read_i32 matches ptr.to_i32
+        (local.set $raw_ptr (ptr.read_i32 (local.get $box) (i32.const 4)))
+        (if (i32.ne (local.get $raw_ptr) (ptr.to_i32 (ptr.add (local.get $target) (i32.const 8))))
           (then (unreachable)))
 
-        ;; Read back with ptr.read_ptr (fuses to LocalPtrReadI64Imm when peephole enabled)
+        ;; Read back with ptr.read_ptr (fuses to LocalPtrReadI32Imm when peephole enabled)
         (local.set $rp (ptr.read_ptr (local.get $box) (i32.const 4)))
         (local.set $val (ptr.read_i32 (local.get $rp) (i32.const 0)))
 
@@ -546,12 +542,12 @@ static void testPtrReadWriteRoundtrip() {
       (func (export "oob_read") (result ptr)
         (local $p ptr)
         (local.set $p (ptr.alloc (i32.const 8)))
-        (ptr.read_ptr (local.get $p) (i32.const 4)))
+        (ptr.read_ptr (local.get $p) (i32.const 5)))
 
       (func (export "oob_write")
         (local $p ptr)
         (local.set $p (ptr.alloc (i32.const 8)))
-        (ptr.write_ptr (local.get $p) (i32.const 4) (local.get $p)))
+        (ptr.write_ptr (local.get $p) (i32.const 5) (local.get $p)))
     )
     )";
 

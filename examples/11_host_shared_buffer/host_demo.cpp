@@ -17,8 +17,8 @@ static std::string readFile(const char* path) {
     return ss.str();
 }
 
-static TypedValue packPtr(HandleId h, uint32_t off = 0) {
-    return TypedValue::ptr(h, off);
+static TypedValue packPtr(PtrVal p) {
+    return TypedValue::ptr(p);
 }
 
 int main() {

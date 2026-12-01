@@ -58,7 +58,10 @@ public:
     static constexpr size_t kDefaultStackSlots = 65536;
     static constexpr size_t kMaxCallDepth      = 4096;
 
-    explicit Runtime(uint32_t maxBlockSize = MemoryStore::kDefaultMaxBlockSize);
+    explicit Runtime(MemoryMode mode = MemoryMode::SoftVAddr,
+                     uint32_t maxBlockSize = MemoryStore::kDefaultMaxBlockSize);
+    explicit Runtime(uint32_t maxBlockSize)
+        : Runtime(MemoryMode::SoftVAddr, maxBlockSize) {}
 
     // Linker: register a host function callable via (import "mod" "field" ...) or call_ref.
     FuncRef registerHostFunc(std::string_view modName,
@@ -124,6 +127,8 @@ public:
 
     MemoryStore& memory() noexcept { return mem_; }
     const MemoryStore& memory() const noexcept { return mem_; }
+    MemoryMode memoryMode() const noexcept { return mem_.mode(); }
+    SharedBuffer allocShared(uint32_t size) { return mem_.allocShared(size); }
 
     // Enable or disable the native baseline JIT backend (AArch64; falls back to interpreter
     // transparently for unsupported architectures or opcodes).
@@ -158,6 +163,8 @@ private:
                                                 std::unordered_set<std::string>& loading);
     void    callHostEntry(const FuncEntry& entry, Slot*& sp, Slot* stackEnd);
     void    executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
+    template <MemoryMode Mode>
+    void    executeGuestImpl(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase);
     void    ensureJitCompiled(LinkedInstance* inst);
     bool    executeGuestJit(LinkedInstance* inst, uint32_t definedFuncIdx, Slot* argBase, uint32_t callDepth);
 

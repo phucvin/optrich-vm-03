@@ -1,6 +1,6 @@
-before: live_blocks=8 live_bytes=146 total_allocs=8 total_frees=0 peak_blocks=8 peak_bytes=146 total_bytes=146
+before: live_blocks=8 live_bytes=114 total_allocs=8 total_frees=0 peak_blocks=8 peak_bytes=114 total_bytes=114
 dist_0: 0
 dist_3: 2
 dist_4: 2
-after_free: live_blocks=8 live_bytes=146 total_allocs=11 total_frees=3 peak_blocks=11 peak_bytes=230 total_bytes=230
+after_free: live_blocks=8 live_bytes=114 total_allocs=11 total_frees=3 peak_blocks=11 peak_bytes=166 total_bytes=166
 return: 4

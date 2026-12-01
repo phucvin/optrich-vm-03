@@ -163,7 +163,7 @@ Because SegMem passes `ptr` capability handles across module boundaries with zer
 ## Future Implementation Plan (Post-[`targeting-wasm32.md`](targeting-wasm32.md))
 
 > [!NOTE]
-> **Sequencing:** Phases 5–8 below are planned **after** [`docs/targeting-wasm32.md`](targeting-wasm32.md) lands, so that sharded `core`/`alloc`/`std` modules and the generic monomorphization cache are built once against the target ABI (enabling stable Rust `wasm32-unknown-unknown` as well as `wasm64`).
+> **Sequencing:** [`docs/targeting-wasm32.md`](targeting-wasm32.md) has landed (`runtime/rust_alloc.wat` and `llvm2wat` now target 32-bit `RawVecInner` `{ cap: i32 @ 0, ptr: ptr @ 4 }` and `wasm32-unknown-unknown`), unblocking Phases 5–8 below against the `wasm32` ABI.
 
 ### Phase 5 — Runtime Cyclic Linking & Remaining `llvm2wat` IR Gaps
 1. **Two-phase cyclic module linking in `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)):**

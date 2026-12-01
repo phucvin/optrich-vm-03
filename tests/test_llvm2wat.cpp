@@ -34,7 +34,7 @@ static void formatTypedValue(std::ostream& out, const TypedValue& tv) {
         case ValType::I64:     out << tv.val.i64; break;
         case ValType::F32:     out << tv.val.f32; break;
         case ValType::F64:     out << tv.val.f64; break;
-        case ValType::Ptr:     out << "ptr(" << (tv.val.u64 >> 32) << "+" << static_cast<uint32_t>(tv.val.u64) << ")"; break;
+        case ValType::Ptr:     out << "ptr(" << tv.val.u32 << ")"; break;
         case ValType::FuncRef: out << "funcref(" << tv.val.funcref << ")"; break;
     }
 }
@@ -403,7 +403,7 @@ static void testLlvmBitcodeSupport() {
     // 3. End-to-end C -> .bc -> compileLlvmIrTextToModule + Rust main.ll interop
     fs::path bcPath = fs::temp_directory_path() / "segmem_test_scale.bc";
     std::string cmd =
-        "clang --target=wasm64-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize "
+        "clang --target=wasm32-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize "
         "-c -emit-llvm examples/llvm_multilang/01_rust_c_slice_interop/scale.c -o " +
         bcPath.string() + " >/dev/null 2>&1";
     int rc = std::system(cmd.c_str());
@@ -463,13 +463,13 @@ static void testLlvmBitcodeSupport() {
 // internalization removes accidental exports.
 static void testSharedRustRuntimeStandaloneVecPush() {
     const std::string ir = R"(
-target datalayout = "e-m:e-p:64:64-i64:64-n32:64-S128"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
-declare dso_local void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr, i64, i64)
-declare dso_local { i64, i64 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr, i64, i64, i64, i64)
-declare dso_local void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr, i64, i64)
-declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i64, i64)
+declare dso_local void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr, i32, i32)
+declare dso_local { i32, i32 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr, i32, i32, i32, i32)
+declare dso_local void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr, i32, i32)
+declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i32, i32)
 
 ; Accidental rlib core helper export that must be internalized by --internalize-std
 define dso_local i32 @_RNvNtCsdYfpy0cm6B4_4core3num10helper_add(i32 %a, i32 %b) {
@@ -481,10 +481,10 @@ entry:
 ; Un-pre-sized Vec<i32>::new() + push 0..n-1 (growing 0 -> 4 -> 8 -> 16 -> 32), then reserve +10, sum & free.
 define dso_local i32 @push_and_sum(i32 %n) {
 entry:
-  %rv = alloca [16 x i8], align 8
-  store i64 0, ptr %rv, align 8
-  %ptr_slot = getelementptr inbounds i8, ptr %rv, i64 8
-  store ptr null, ptr %ptr_slot, align 8
+  %rv = alloca [8 x i8], align 4
+  store i32 0, ptr %rv, align 4
+  %ptr_slot = getelementptr inbounds i8, ptr %rv, i32 4
+  store ptr null, ptr %ptr_slot, align 4
   br label %loop
 
 loop:
@@ -493,19 +493,18 @@ loop:
   br i1 %cond, label %body, label %reserve_step
 
 body:
-  %cap = load i64, ptr %rv, align 8
-  %i64 = sext i32 %i to i64
-  %need_grow = icmp eq i64 %i64, %cap
+  %cap = load i32, ptr %rv, align 4
+  %need_grow = icmp eq i32 %i, %cap
   br i1 %need_grow, label %do_grow, label %write_elem
 
 do_grow:
-  call void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr %rv, i64 4, i64 4)
+  call void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr %rv, i32 4, i32 4)
   br label %write_elem
 
 write_elem:
-  %buf = load ptr, ptr %ptr_slot, align 8
-  %byte_off = shl i64 %i64, 2
-  %elem_ptr = getelementptr inbounds i8, ptr %buf, i64 %byte_off
+  %buf = load ptr, ptr %ptr_slot, align 4
+  %byte_off = shl i32 %i, 2
+  %elem_ptr = getelementptr inbounds i8, ptr %buf, i32 %byte_off
   store i32 %i, ptr %elem_ptr, align 4
   br label %after_push
 
@@ -514,20 +513,19 @@ after_push:
   br label %loop
 
 reserve_step:
-  %n64 = sext i32 %n to i64
-  %res = call { i64, i64 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr %rv, i64 %n64, i64 10, i64 4, i64 4)
-  %tag = extractvalue { i64, i64 } %res, 0
-  %ok = icmp eq i64 %tag, -1
+  %res = call { i32, i32 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr %rv, i32 %n, i32 10, i32 4, i32 4)
+  %tag = extractvalue { i32, i32 } %res, 0
+  %ok = icmp eq i32 %tag, -1
   br i1 %ok, label %sum_init, label %err
 
 err:
-  %payload = extractvalue { i64, i64 } %res, 1
-  call void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i64 %tag, i64 %payload)
+  %payload = extractvalue { i32, i32 } %res, 1
+  call void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i32 %tag, i32 %payload)
   unreachable
 
 sum_init:
-  %final_buf = load ptr, ptr %ptr_slot, align 8
-  %final_cap = load i64, ptr %rv, align 8
+  %final_buf = load ptr, ptr %ptr_slot, align 4
+  %final_cap = load i32, ptr %rv, align 4
   br label %sum_loop
 
 sum_loop:
@@ -537,17 +535,16 @@ sum_loop:
   br i1 %j_cond, label %sum_body, label %done
 
 sum_body:
-  %j64 = sext i32 %j to i64
-  %j_off = shl i64 %j64, 2
-  %j_ptr = getelementptr inbounds i8, ptr %final_buf, i64 %j_off
+  %j_off = shl i32 %j, 2
+  %j_ptr = getelementptr inbounds i8, ptr %final_buf, i32 %j_off
   %val = load i32, ptr %j_ptr, align 4
   %acc_next = add i32 %acc, %val
   %j_next = add i32 %j, 1
   br label %sum_loop
 
 done:
-  %cap_bytes = shl i64 %final_cap, 2
-  call void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr %final_buf, i64 %cap_bytes, i64 4)
+  %cap_bytes = shl i32 %final_cap, 2
+  call void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr %final_buf, i32 %cap_bytes, i32 4)
   ret i32 %acc
 }
 )";

@@ -157,6 +157,10 @@ public:
     void lslX32(uint32_t rd, uint32_t rn) { emit(0xD3607C00u | (rn << 5) | rd); } // UBFM Xd, Xn, #32, #31
     void lsrX32(uint32_t rd, uint32_t rn) { emit(0xD360FC00u | (rn << 5) | rd); } // UBFM Xd, Xn, #32, #63
     void bfiLow32(uint32_t rd, uint32_t rn) { emit(0xB3407C00u | (rn << 5) | rd); } // BFM Xd, Xn, #0, #31
+    void ubfxW(uint32_t rd, uint32_t rn, uint32_t lsb, uint32_t width) {
+        emit(0x53000000u | ((lsb & 31u) << 16) | (((lsb + width - 1u) & 31u) << 10) | (rn << 5) | rd);
+    }
+    void bfiLow20W(uint32_t rd, uint32_t rn) { emit(0x33004C00u | (rn << 5) | rd); } // BFM Wd, Wn, #0, #19
     void asrX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02800u | (rm << 16) | (rn << 5) | rd); }
     void rorX(uint32_t rd, uint32_t rn, uint32_t rm) { emit(0x9AC02C00u | (rm << 16) | (rn << 5) | rd); }
 
@@ -303,6 +307,13 @@ public:
     void tbnzWRel(uint32_t rt, uint32_t bit, int32_t insnOffset) {
         emit(0x37000000u | ((bit & 31u) << 19) | ((static_cast<uint32_t>(insnOffset) & 0x3FFFu) << 5) | rt);
     }
+    void tbnzXBit32Rel(uint32_t rt, int32_t insnOffset) {
+        emit(0xB7000000u | ((static_cast<uint32_t>(insnOffset) & 0x3FFFu) << 5) | rt);
+    }
+    void cbzXLabel(uint32_t rt, uint32_t targetPc) {
+        fixups.push_back({code.size(), targetPc, Fixup::Kind::CBZ64, rt});
+        emit(0xB4000000u | rt);
+    }
 
     // Labelled branches (patched after all instructions emitted)
     void bLabel(uint32_t targetPc) {
@@ -381,76 +392,181 @@ public:
         bLabel(bi.targetPc);
     }
 
-    // Inline MemoryStore bounds-checked read fast path:
-    // Input: W0 = handle, W1 = offset (zero-extended in X0, X1).
+    void emitPtrAdd(MemoryMode mode) {
+        if (mode == MemoryMode::Packed32) {
+            addW(X1, X0, X1);
+            bfiLow20W(X0, X1);
+        } else {
+            addW(X0, X0, X1);
+        }
+    }
+
+    // Inline MemoryStore read fast path, specialized at JIT compile time for `mode`:
+    // Input: W0 = 32-bit PtrVal p, W1 = 32-bit offset.
     // Output: X0 = loaded value (zero/sign-extended per width).
-    // On any check failure, calls trapMemRead(ctx, h, off, width) -> trapExit.
-    void emitInlineMemRead(uint32_t width, bool signExt) {
-        // Zero-extend W0 -> X0, W1 -> X1
-        movW(X0, X0);
-        movW(X1, X1);
+    void emitInlineMemRead(MemoryMode mode, uint32_t width, bool signExt) {
+        auto emitLoadAt = [&](uint32_t baseReg, uint32_t idxReg) {
+            if (width == 1) {
+                if (signExt) ldrsbReg(X0, baseReg, idxReg); else ldrbReg(X0, baseReg, idxReg);
+            } else if (width == 2) {
+                if (signExt) ldrshReg(X0, baseReg, idxReg); else ldrhReg(X0, baseReg, idxReg);
+            } else if (width == 4) {
+                ldrWReg(X0, baseReg, idxReg);
+            } else {
+                ldrXReg(X0, baseReg, idxReg);
+            }
+        };
+
+        if (mode == MemoryMode::MmapTlsf) {
+            addW(X9, X0, X1); // 32-bit add (zero-extended to 64-bit X9)
+            ldrX(X4, X19, offsetof(JitContext, mmapBasePtr));
+            emitLoadAt(X4, X9);
+            return;
+        }
+
+        if (mode == MemoryMode::SoftVAddr) {
+            addW(X9, X0, X1); // addr = p + off (32-bit wrap, zero-extended in X9)
+            ubfxW(X10, X9, MemoryStore::kVAddrPageShift, 32u - MemoryStore::kVAddrPageShift); // vpage
+            ubfxW(X11, X10, 0, MemoryStore::kTlbBits); // tlb index
+            ldrX(X3, X19, offsetof(JitContext, softTlbPtr));
+            addX(X3, X3, X11, 5); // &tlb[idx] (sizeof(SoftTlbEntry) == 32)
+            ldrW(X4, X3, offsetof(SoftTlbEntry, vpage));
+            cmpW(X4, X10);
+            size_t fTagMiss = pos(); bCondRel(kCondNE, 0);
+            ldrW(X4, X3, offsetof(SoftTlbEntry, base));
+            ldrW(X5, X3, offsetof(SoftTlbEntry, size));
+            subW(X11, X9, X4); // blkOff = addr - e.base (zero-extended in X11)
+            addXImm(X12, X11, width);
+            cmpX(X12, X5);
+            size_t fOob = pos(); bCondRel(kCondHI, 0);
+            ldrX(X4, X3, offsetof(SoftTlbEntry, data));
+            emitLoadAt(X4, X11);
+            size_t fDone = pos(); bRel(0);
+
+            // Cold TLB refill / trap path
+            patchHere(fTagMiss);
+            patchHere(fOob);
+            movW(X2, X1); // off
+            movW(X1, X0); // p
+            movX(X0, X19);
+            movImm32(X3, width);
+            movImm32(X4, 0); // isWrite = false
+            ldrX(X16, X19, offsetof(JitContext, helpers));
+            ldrX(X16, X16, offsetof(JitHelpers, softVAddrMiss));
+            blr(X16);
+            cbzXLabel(X0, kLabelTrapExit);
+            emitLoadAt(X0, XZR);
+            patchHere(fDone);
+            return;
+        }
+
+        // MemoryMode::Packed32: segId = p >> 20, finalOff = (p & 0xFFFFF) + off
+        ubfxW(X10, X0, 0, MemoryStore::kPackedOffsetBits);
+        ubfxW(X0, X0, MemoryStore::kPackedOffsetBits, 32u - MemoryStore::kPackedOffsetBits);
+        addW(X1, X10, X1);
         ldrW(X2, X19, offsetof(JitContext, blocksLen));
         cmpW(X0, X2);
         size_t fIdOob = pos(); bCondRel(kCondHS, 0);
         ldrX(X3, X19, offsetof(JitContext, blocksPtr));
-        addX(X3, X3, X0, 4); // &blocks[h] (sizeof(Block) == 16)
-        ldpX(X4, X5, X3, 0); // X4 = data, W5 = size (X5 low 32 bits)
-        movW(X5, X5);        // zero-extend size to 64-bit X5
-        addXImm(X6, X1, width); // 64-bit off + width; catches null (size==0), freed (size==0), and OOB
+        addX(X3, X3, X0, 4); // &blocks[id] (sizeof(Block) == 16)
+        ldpX(X4, X5, X3, 0); // X4 = data, W5 = size
+        movW(X5, X5);
+        addXImm(X6, X1, width);
         cmpX(X6, X5);
         size_t fOob = pos(); bCondRel(kCondHI, 0);
-
-        // Fast-path native load!
-        if (width == 1) {
-            if (signExt) ldrsbReg(X0, X4, X1); else ldrbReg(X0, X4, X1);
-        } else if (width == 2) {
-            if (signExt) ldrshReg(X0, X4, X1); else ldrhReg(X0, X4, X1);
-        } else if (width == 4) {
-            ldrWReg(X0, X4, X1);
-        } else {
-            ldrXReg(X0, X4, X1);
-        }
+        emitLoadAt(X4, X1);
         size_t fDone = pos(); bRel(0);
 
-        // Slow-path trap
         patchHere(fIdOob);
         patchHere(fOob);
-        movW(X2, X1); // off -> arg2 (w2)
-        movW(X1, X0); // h   -> arg1 (w1)
+        movW(X2, X1);
+        movW(X1, X0);
         movX(X0, X19);
         movImm32(X3, width);
         callHelperCheckTrap(offsetof(JitHelpers, trapMemRead));
-
         patchHere(fDone);
     }
 
-    // Inline MemoryStore bounds-checked + read-only-checked write fast path:
-    // Input: W0 = handle, W1 = offset, X2 = value to store.
-    void emitInlineMemWrite(uint32_t width) {
-        movW(X0, X0);
-        movW(X1, X1);
+    // Inline MemoryStore write fast path, specialized at JIT compile time for `mode`:
+    // Input: W0 = 32-bit PtrVal p, W1 = 32-bit offset, X2 = value to store.
+    void emitInlineMemWrite(MemoryMode mode, uint32_t width) {
+        auto emitStoreAt = [&](uint32_t baseReg, uint32_t idxReg) {
+            if (width == 1)      strbReg(X2, baseReg, idxReg);
+            else if (width == 2) strhReg(X2, baseReg, idxReg);
+            else if (width == 4) strWReg(X2, baseReg, idxReg);
+            else                 strXReg(X2, baseReg, idxReg);
+        };
+
+        if (mode == MemoryMode::MmapTlsf) {
+            addW(X9, X0, X1);
+            ldrX(X4, X19, offsetof(JitContext, mmapBasePtr));
+            emitStoreAt(X4, X9);
+            return;
+        }
+
+        if (mode == MemoryMode::SoftVAddr) {
+            addW(X9, X0, X1);
+            ubfxW(X10, X9, MemoryStore::kVAddrPageShift, 32u - MemoryStore::kVAddrPageShift);
+            ubfxW(X11, X10, 0, MemoryStore::kTlbBits);
+            ldrX(X3, X19, offsetof(JitContext, softTlbPtr));
+            addX(X3, X3, X11, 5);
+            ldrW(X4, X3, offsetof(SoftTlbEntry, vpage));
+            cmpW(X4, X10);
+            size_t fTagMiss = pos(); bCondRel(kCondNE, 0);
+            ldrW(X6, X3, offsetof(SoftTlbEntry, flags));
+            size_t fRo = pos(); tbnzWRel(X6, MemoryStore::kReadOnlyFlagBit, 0);
+            ldrW(X4, X3, offsetof(SoftTlbEntry, base));
+            ldrW(X5, X3, offsetof(SoftTlbEntry, size));
+            subW(X11, X9, X4);
+            addXImm(X12, X11, width);
+            cmpX(X12, X5);
+            size_t fOob = pos(); bCondRel(kCondHI, 0);
+            ldrX(X4, X3, offsetof(SoftTlbEntry, data));
+            emitStoreAt(X4, X11);
+            size_t fDone = pos(); bRel(0);
+
+            // Cold TLB refill / trap path (preserve X2 across C++ helper call)
+            patchHere(fTagMiss);
+            patchHere(fRo);
+            patchHere(fOob);
+            subXImm(SP, SP, 16);
+            strX(X2, SP, 0);
+            movW(X2, X1); // off
+            movW(X1, X0); // p
+            movX(X0, X19);
+            movImm32(X3, width);
+            movImm32(X4, 1); // isWrite = true
+            ldrX(X16, X19, offsetof(JitContext, helpers));
+            ldrX(X16, X16, offsetof(JitHelpers, softVAddrMiss));
+            blr(X16);
+            ldrX(X2, SP, 0);
+            addXImm(SP, SP, 16);
+            cbzXLabel(X0, kLabelTrapExit);
+            emitStoreAt(X0, XZR);
+            patchHere(fDone);
+            return;
+        }
+
+        // MemoryMode::Packed32
+        ubfxW(X10, X0, 0, MemoryStore::kPackedOffsetBits);
+        ubfxW(X0, X0, MemoryStore::kPackedOffsetBits, 32u - MemoryStore::kPackedOffsetBits);
+        addW(X1, X10, X1);
         ldrW(X3, X19, offsetof(JitContext, blocksLen));
         cmpW(X0, X3);
         size_t fIdOob = pos(); bCondRel(kCondHS, 0);
         ldrX(X3, X19, offsetof(JitContext, blocksPtr));
         addX(X3, X3, X0, 4);
-        ldpX(X4, X5, X3, 0); // X4 = data, W5 = size
+        ldpX(X4, X5, X3, 0);
         movW(X5, X5);
         ldrX(X6, X19, offsetof(JitContext, blockFlagsPtr));
         ldrbReg(X6, X6, X0);
         size_t fRo = pos(); tbnzWRel(X6, MemoryStore::kReadOnlyFlagBit, 0);
-        addXImm(X6, X1, width); // catches null (size==0), freed (size==0), and OOB
+        addXImm(X6, X1, width);
         cmpX(X6, X5);
         size_t fOob = pos(); bCondRel(kCondHI, 0);
-
-        // Fast-path native store!
-        if (width == 1)      strbReg(X2, X4, X1);
-        else if (width == 2) strhReg(X2, X4, X1);
-        else if (width == 4) strWReg(X2, X4, X1);
-        else                 strXReg(X2, X4, X1);
+        emitStoreAt(X4, X1);
         size_t fDone = pos(); bRel(0);
 
-        // Slow-path trap
         patchHere(fIdOob);
         patchHere(fRo);
         patchHere(fOob);
@@ -459,7 +575,6 @@ public:
         movX(X0, X19);
         movImm32(X3, width);
         callHelperCheckTrap(offsetof(JitHelpers, trapMemWrite));
-
         patchHere(fDone);
     }
 };
@@ -467,6 +582,7 @@ public:
 // Returns false if `fn` uses an opcode we leave to the interpreter fallback.
 bool compileFuncA64(const CompiledModule& mod,
                     const CompiledFunc& fn,
+                    MemoryMode mode,
                     A64Emitter& e) {
     // Prologue: save x29, x30, x19, x20, x21, x22 (48 bytes)
     e.stpXPre(X29, X30, SP, -48);
@@ -1089,12 +1205,11 @@ bool compileFuncA64(const CompiledModule& mod,
                 // Runtime no-ops on the 8-byte Slot
                 break;
 
-            // ---- Packed i64 Pointer Ops ----
+            // ---- 32-bit Pointer Ops ----
             case Op::PtrAdd:
                 e.popX(X1);
                 e.popX(X0);
-                e.addW(X1, X0, X1);
-                e.bfiLow32(X0, X1);
+                e.emitPtrAdd(mode);
                 e.pushX(X0);
                 break;
             case Op::PtrAlloc:
@@ -1103,62 +1218,37 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.movX(X2, X21);
                 e.strX(XZR, X21, 0);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memAlloc));
-                e.ldrW(X0, X21, 0);
-                e.lslX32(X0, X0);
-                e.strX(X0, X21, 0);
                 e.addXImm(X21, X21, 8);
                 break;
-            case Op::PtrFree: {
-                e.popX(X9); // p
-                size_t ok = e.pos(); e.cbzWRel(X9, 0);
-                e.emitTrapMsg("ptr.free: non-zero pointer offset");
-                e.patchHere(ok);
-                e.lsrX32(X1, X9);
+            case Op::PtrFree:
+                e.popX(X1); // p
                 e.movX(X0, X19);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memFree));
                 break;
-            }
             case Op::PtrFrameAlloc:
                 e.popX(X1); // size
                 e.movX(X0, X19);
                 e.movX(X2, X21);
                 e.strX(XZR, X21, 0);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memFrameAlloc));
-                e.ldrW(X0, X21, 0);
-                e.lslX32(X0, X0);
-                e.strX(X0, X21, 0);
                 e.addXImm(X21, X21, 8);
                 break;
-            case Op::PtrFrameFree: {
-                e.popX(X9); // p
-                size_t ok = e.pos(); e.cbzWRel(X9, 0);
-                e.emitTrapMsg("ptr.frame_free: non-zero pointer offset");
-                e.patchHere(ok);
-                e.lsrX32(X1, X9);
+            case Op::PtrFrameFree:
+                e.popX(X1); // p
                 e.movX(X0, X19);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memFrameFree));
                 break;
-            }
-            case Op::PtrRealloc: {
+            case Op::PtrRealloc:
                 e.popX(X2); // newSize
-                e.popX(X9); // p
-                size_t ok = e.pos(); e.cbzWRel(X9, 0);
-                e.emitTrapMsg("ptr.realloc: non-zero pointer offset");
-                e.patchHere(ok);
-                e.lsrX32(X1, X9);
+                e.popX(X1); // p
                 e.movX(X0, X19);
                 e.movX(X3, X21);
                 e.strX(XZR, X21, 0);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memRealloc));
-                e.ldrW(X0, X21, 0);
-                e.lslX32(X0, X0);
-                e.strX(X0, X21, 0);
                 e.addXImm(X21, X21, 8);
                 break;
-            }
             case Op::PtrLen:
                 e.popX(X1);
-                e.lsrX32(X1, X1);
                 e.movX(X0, X19);
                 e.movX(X2, X21);
                 e.strX(XZR, X21, 0);
@@ -1169,50 +1259,44 @@ bool compileFuncA64(const CompiledModule& mod,
                 e.ldrX(X9, X19, offsetof(JitContext, dataHandlesPtr));
                 e.movImm32(X10, ins.b * 4);
                 e.ldrWReg(X0, X9, X10);
-                e.lslX32(X0, X0);
                 e.pushX(X0);
                 break;
 
-            case Op::PtrReadU8:  e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(1, false); e.pushX(X0); break;
-            case Op::PtrReadI8:  e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(1, true);  e.pushX(X0); break;
-            case Op::PtrReadU16: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(2, false); e.pushX(X0); break;
-            case Op::PtrReadI16: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(2, true);  e.pushX(X0); break;
-            case Op::PtrReadI32: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(4, false); e.pushX(X0); break;
-            case Op::PtrReadI64: e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemRead(8, false); e.pushX(X0); break;
+            case Op::PtrReadU8:  e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 1, false); e.pushX(X0); break;
+            case Op::PtrReadI8:  e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 1, true);  e.pushX(X0); break;
+            case Op::PtrReadU16: e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 2, false); e.pushX(X0); break;
+            case Op::PtrReadI16: e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 2, true);  e.pushX(X0); break;
+            case Op::PtrReadI32: e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 4, false); e.pushX(X0); break;
+            case Op::PtrReadI64: e.popX(X1); e.popX(X0); e.emitInlineMemRead(mode, 8, false); e.pushX(X0); break;
 
-            case Op::PtrWriteU8:  e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(1); break;
-            case Op::PtrWriteU16: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(2); break;
-            case Op::PtrWriteI32: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(4); break;
-            case Op::PtrWriteI64: e.popX(X2); e.popX(X1); e.popX(X0); e.addW(X1, X0, X1); e.lsrX32(X0, X0); e.emitInlineMemWrite(8); break;
+            case Op::PtrWriteU8:  e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(mode, 1); break;
+            case Op::PtrWriteU16: e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(mode, 2); break;
+            case Op::PtrWriteI32: e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(mode, 4); break;
+            case Op::PtrWriteI64: e.popX(X2); e.popX(X1); e.popX(X0); e.emitInlineMemWrite(mode, 8); break;
 
             case Op::PtrCopy:
                 e.popX(X5); // len
-                e.popX(X9); // src
-                e.popX(X10); // dst
-                e.movW(X4, X9);
-                e.lsrX32(X3, X9);
-                e.movW(X2, X10);
-                e.lsrX32(X1, X10);
+                e.popX(X3); // src
+                e.popX(X1); // dst
+                e.movImm32(X2, 0);
+                e.movImm32(X4, 0);
                 e.movX(X0, X19);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memCopy));
                 break;
             case Op::PtrFill:
                 e.popX(X4); // len
                 e.popX(X3); // val
-                e.popX(X9); // dst
-                e.movW(X2, X9);
-                e.lsrX32(X1, X9);
+                e.popX(X1); // dst
+                e.movImm32(X2, 0);
                 e.movX(X0, X19);
                 e.callHelperCheckTrap(offsetof(JitHelpers, memFill));
                 break;
             case Op::PtrCmp:
                 e.popX(X5); // len
-                e.popX(X9); // b
-                e.popX(X10); // a
-                e.movW(X4, X9);
-                e.lsrX32(X3, X9);
-                e.movW(X2, X10);
-                e.lsrX32(X1, X10);
+                e.popX(X3); // b
+                e.popX(X1); // a
+                e.movImm32(X2, 0);
+                e.movImm32(X4, 0);
                 e.movX(X0, X19);
                 e.movX(X6, X21);
                 e.strX(XZR, X21, 0);
@@ -1271,112 +1355,85 @@ bool compileFuncA64(const CompiledModule& mod,
             case Op::LocalPtrReadI32:
                 e.loadLocal(X0, ins.a);
                 e.loadLocal(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(4, false);
+                e.emitInlineMemRead(mode, 4, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadI32Imm:
                 e.loadLocal(X0, ins.a);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(4, false);
+                e.emitInlineMemRead(mode, 4, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadI64:
                 e.loadLocal(X0, ins.a);
                 e.loadLocal(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(8, false);
+                e.emitInlineMemRead(mode, 8, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadI64Imm:
                 e.loadLocal(X0, ins.a);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(8, false);
+                e.emitInlineMemRead(mode, 8, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadU8:
                 e.loadLocal(X0, ins.a);
                 e.loadLocal(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(1, false);
+                e.emitInlineMemRead(mode, 1, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadU8Imm:
                 e.loadLocal(X0, ins.a);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(1, false);
+                e.emitInlineMemRead(mode, 1, false);
                 e.pushX(X0);
                 break;
             case Op::LocalPtrReadI32ToLocal:
                 e.loadLocal(X0, ins.a >> 8);
                 e.loadLocal(X1, ins.a & 0xFFu);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(4, false);
+                e.emitInlineMemRead(mode, 4, false);
                 e.storeLocal(X0, ins.b);
                 break;
             case Op::LocalPtrReadI32ImmToLocal:
                 e.loadLocal(X0, ins.a >> 8);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(4, false);
+                e.emitInlineMemRead(mode, 4, false);
                 e.storeLocal(X0, ins.a & 0xFFu);
                 break;
             case Op::LocalPtrReadI64ImmToLocal:
                 e.loadLocal(X0, ins.a >> 8);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(8, false);
+                e.emitInlineMemRead(mode, 8, false);
                 e.storeLocal(X0, ins.a & 0xFFu);
                 break;
             case Op::LocalPtrReadU8ToLocal:
                 e.loadLocal(X0, ins.a >> 8);
                 e.loadLocal(X1, ins.a & 0xFFu);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
-                e.emitInlineMemRead(1, false);
+                e.emitInlineMemRead(mode, 1, false);
                 e.storeLocal(X0, ins.b);
                 break;
             case Op::LocalPtrWriteI32Imm:
                 e.loadLocal(X0, ins.a >> 8);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
                 e.loadLocal(X2, ins.a & 0xFFu);
-                e.emitInlineMemWrite(4);
+                e.emitInlineMemWrite(mode, 4);
                 break;
             case Op::LocalPtrWriteI64Imm:
                 e.loadLocal(X0, ins.a >> 8);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
                 e.loadLocal(X2, ins.a & 0xFFu);
-                e.emitInlineMemWrite(8);
+                e.emitInlineMemWrite(mode, 8);
                 break;
             case Op::LocalPtrWriteU8Imm:
                 e.loadLocal(X0, ins.a >> 8);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.lsrX32(X0, X0);
                 e.loadLocal(X2, ins.a & 0xFFu);
-                e.emitInlineMemWrite(1);
+                e.emitInlineMemWrite(mode, 1);
                 break;
             case Op::LocalPtrAddImm:
                 e.loadLocal(X0, ins.a);
                 e.movImm32(X1, ins.b);
-                e.addW(X1, X0, X1);
-                e.bfiLow32(X0, X1);
+                e.emitPtrAdd(mode);
                 e.pushX(X0);
                 break;
             case Op::JumpIfLocalGeSmallC: {
@@ -1509,7 +1566,7 @@ bool compileFuncA64(const CompiledModule& mod,
 
 } // namespace
 
-JitModuleCode compileModuleJit(const CompiledModule& mod) {
+JitModuleCode compileModuleJit(const CompiledModule& mod, MemoryMode mode) {
     JitModuleCode out;
     out.funcs.resize(mod.funcs.size(), nullptr);
     if (mod.funcs.empty()) return out;
@@ -1520,7 +1577,7 @@ JitModuleCode compileModuleJit(const CompiledModule& mod) {
 
     for (size_t i = 0; i < mod.funcs.size(); ++i) {
         A64Emitter emitter;
-        if (compileFuncA64(mod, mod.funcs[i], emitter)) {
+        if (compileFuncA64(mod, mod.funcs[i], mode, emitter)) {
             funcOffsets[i] = combined.size();
             combined.insert(combined.end(), emitter.code.begin(), emitter.code.end());
             ++out.compiledCount;
@@ -1568,7 +1625,7 @@ JitModuleCode compileModuleJit(const CompiledModule& mod) {
 
 bool isJitSupported() noexcept { return false; }
 
-JitModuleCode compileModuleJit(const CompiledModule& mod) {
+JitModuleCode compileModuleJit(const CompiledModule& mod, MemoryMode) {
     JitModuleCode out;
     out.funcs.resize(mod.funcs.size(), nullptr);
     return out;

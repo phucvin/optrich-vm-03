@@ -1,7 +1,7 @@
 # Comparing SegMem WAT vs. Optimized Linear-Memory WAT
 
 > [!NOTE]
-> **Status — Deferred:** Wait for [`docs/targeting-wasm32.md`](targeting-wasm32.md) to be completed before executing this plan, and revisit this document at that point. Once SegMem targets `wasm32` instead of `wasm64`, the baseline options (`wasm32` vs. `wasm64`), struct layouts, and expected codegen differences below should be re-evaluated accordingly.
+> **Status — Ready for `wasm32` Comparison:** [`docs/targeting-wasm32.md`](targeting-wasm32.md) has landed, so SegMem now targets `wasm32-unknown-unknown` directly. Option B (`wasm32-unknown-unknown` linear memory vs. `wasm32-unknown-unknown` SegMem) is now a direct apples-to-apples comparison without any 32-bit vs. 64-bit ABI mismatch.
 
 This document outlines the methodology, options, and recommended plan for compiling project examples to heavily optimized **linear-memory WebAssembly (WAT)** so they can be compared apples-to-apples against their **SegMem WAT** counterparts.
 

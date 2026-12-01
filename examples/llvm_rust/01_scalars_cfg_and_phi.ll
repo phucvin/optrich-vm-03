@@ -1,10 +1,10 @@
 ; ModuleID = '01_scalars_cfg_and_phi.49a76bf13a18c507-cgu.0'
 source_filename = "01_scalars_cfg_and_phi.49a76bf13a18c507-cgu.0"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
 @alloc_9fdaed080098daf3f5db093c87dc3bc9 = private unnamed_addr constant [45 x i8] c"examples/llvm_rust/01_scalars_cfg_and_phi.rs\00", align 1
-@alloc_a1ff2ae8ff61cfce75c06f6cab159df6 = private unnamed_addr constant <{ ptr, [16 x i8] }> <{ ptr @alloc_9fdaed080098daf3f5db093c87dc3bc9, [16 x i8] c",\00\00\00\00\00\00\00 \00\00\00\1A\00\00\00" }>, align 8
+@alloc_449f05b4635a9c1f9067cbee3c07cf4d = private unnamed_addr constant <{ ptr, [12 x i8] }> <{ ptr @alloc_9fdaed080098daf3f5db093c87dc3bc9, [12 x i8] c",\00\00\00 \00\00\00\1A\00\00\00" }>, align 4
 @alloc_3e8127a0080dc0e15f0fe82a16145fd1 = private unnamed_addr constant [5 x i8] c"fib10", align 1
 @alloc_117ff4180158c6cec9261fdb2b254639 = private unnamed_addr constant [6 x i8] c"op_add", align 1
 @alloc_7ced08b9f906ae5e497da7c7ac7076c5 = private unnamed_addr constant [6 x i8] c"op_mul", align 1
@@ -59,7 +59,7 @@ bb8:                                              ; preds = %bb7
 
 panic1:                                           ; preds = %bb7
 ; call core::panicking::panic_const::panic_const_div_overflow
-  tail call void @_RNvNtNtCsdYfpy0cm6B4_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24) @alloc_a1ff2ae8ff61cfce75c06f6cab159df6) #9
+  tail call void @_RNvNtNtCsif6UbKzGJsO_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable(16) @alloc_449f05b4635a9c1f9067cbee3c07cf4d) #9
   unreachable
 }
 
@@ -124,7 +124,7 @@ start:
 
 ; core::panicking::panic_const::panic_const_div_overflow
 ; Function Attrs: cold noinline noreturn nounwind
-declare dso_local void @_RNvNtNtCsdYfpy0cm6B4_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(24)) unnamed_addr #4
+declare dso_local void @_RNvNtNtCsif6UbKzGJsO_4core9panicking11panic_const24panic_const_div_overflow(ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable(16)) unnamed_addr #4
 
 ; host::ffi::trace_i32
 ; Function Attrs: nounwind
@@ -144,14 +144,14 @@ declare i32 @llvm.fptosi.sat.i32.f64(double) #8
 ; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
 declare i32 @llvm.fptoui.sat.i32.f64(double) #8
 
-attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #1 = { nofree noinline norecurse nosync nounwind memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #3 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #4 = { cold noinline noreturn nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
-attributes #6 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i64" }
-attributes #7 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_f64" }
+attributes #0 = { noinline nounwind "target-cpu"="generic" }
+attributes #1 = { nofree noinline norecurse nosync nounwind memory(none) "target-cpu"="generic" }
+attributes #2 = { nounwind "target-cpu"="generic" }
+attributes #3 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" }
+attributes #4 = { cold noinline noreturn nounwind "target-cpu"="generic" }
+attributes #5 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #6 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_i64" }
+attributes #7 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_f64" }
 attributes #8 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
 attributes #9 = { noreturn nounwind }
 attributes #10 = { nounwind }

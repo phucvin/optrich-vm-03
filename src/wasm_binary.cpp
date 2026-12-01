@@ -521,8 +521,8 @@ public:
             {"ptr.is_null",      SegMemSubOp::PtrIsNull},
             {"ptr.eq",           SegMemSubOp::PtrEq},
             {"ptr.ne",           SegMemSubOp::PtrNe},
-            {"ptr.to_i64",       SegMemSubOp::PtrToI64},
-            {"ptr.from_i64",     SegMemSubOp::PtrFromI64},
+            {"ptr.to_i32",       SegMemSubOp::PtrToI32},
+            {"ptr.from_i32",     SegMemSubOp::PtrFromI32},
             {"ptr.read_u8",      SegMemSubOp::PtrReadU8},
             {"ptr.read_i8",      SegMemSubOp::PtrReadI8},
             {"ptr.read_u16",     SegMemSubOp::PtrReadU16},
@@ -1482,15 +1482,15 @@ private:
             case SegMemSubOp::PtrNull:
                 emit(Op::PtrNull); pushType(ValType::Ptr); break;
             case SegMemSubOp::PtrIsNull:
-                popExpect(ValType::Ptr); emit(Op::I64Eqz); pushType(ValType::I32); break;
+                popExpect(ValType::Ptr); emit(Op::I32Eqz); pushType(ValType::I32); break;
             case SegMemSubOp::PtrEq:
-                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Eq); pushType(ValType::I32); break;
+                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I32Eq); pushType(ValType::I32); break;
             case SegMemSubOp::PtrNe:
-                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I64Ne); pushType(ValType::I32); break;
-            case SegMemSubOp::PtrToI64:
-                popExpect(ValType::Ptr); pushType(ValType::I64); break;
-            case SegMemSubOp::PtrFromI64:
-                popExpect(ValType::I64); pushType(ValType::Ptr); break;
+                popExpect(ValType::Ptr); popExpect(ValType::Ptr); emit(Op::I32Ne); pushType(ValType::I32); break;
+            case SegMemSubOp::PtrToI32:
+                popExpect(ValType::Ptr); pushType(ValType::I32); break;
+            case SegMemSubOp::PtrFromI32:
+                popExpect(ValType::I32); pushType(ValType::Ptr); break;
             case SegMemSubOp::PtrAdd:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrAdd); pushType(ValType::Ptr); break;
             case SegMemSubOp::PtrAlloc:
@@ -1522,14 +1522,14 @@ private:
             case SegMemSubOp::PtrReadI64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::I64); break;
             case SegMemSubOp::PtrReadF32: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::F32); break;
             case SegMemSubOp::PtrReadF64: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::F64); break;
-            case SegMemSubOp::PtrReadPtr: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI64); pushType(ValType::Ptr); break;
+            case SegMemSubOp::PtrReadPtr: popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrReadI32); pushType(ValType::Ptr); break;
             case SegMemSubOp::PtrWriteU8:  popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU8);  break;
             case SegMemSubOp::PtrWriteU16: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteU16); break;
             case SegMemSubOp::PtrWriteI32: popExpect(ValType::I32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
             case SegMemSubOp::PtrWriteI64: popExpect(ValType::I64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
             case SegMemSubOp::PtrWriteF32: popExpect(ValType::F32); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
             case SegMemSubOp::PtrWriteF64: popExpect(ValType::F64); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
-            case SegMemSubOp::PtrWritePtr: popExpect(ValType::Ptr); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI64); break;
+            case SegMemSubOp::PtrWritePtr: popExpect(ValType::Ptr); popExpect(ValType::I32); popExpect(ValType::Ptr); emit(Op::PtrWriteI32); break;
             case SegMemSubOp::PtrCopy:
                 popExpect(ValType::I32); popExpect(ValType::Ptr); popExpect(ValType::Ptr);
                 emit(Op::PtrCopy);

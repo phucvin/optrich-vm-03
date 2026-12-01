@@ -183,7 +183,7 @@ static void testNullAndForgedHandles() {
 
     const HandleId badIds[] = {
         kNullHandle,
-        live + 1,
+        live + 0x100000u,
         999999u,
         std::numeric_limits<uint32_t>::max()
     };
@@ -506,6 +506,59 @@ static void testExternalSharedBuffersAndRevocation() {
     EXPECT_EQ(hostRw[5], 77u);
 }
 
+static void testAllMemoryModes() {
+    for (MemoryMode mode : {MemoryMode::Packed32, MemoryMode::SoftVAddr, MemoryMode::MmapTlsf}) {
+        MemoryStore mem(mode);
+        EXPECT_EQ(mem.mode(), mode);
+
+        // Alloc, typed RW, ptrAdd, realloc, copy/fill/cmp, free
+        PtrVal a = mem.alloc(64);
+        PtrVal b = mem.alloc(64);
+        EXPECT_TRUE(a != kNullPtr);
+        EXPECT_TRUE(b != kNullPtr);
+        EXPECT_TRUE(mem.isLive(a));
+        EXPECT_EQ(mem.byteLen(a), 64u);
+
+        mem.writeI32(a, 0, 111);
+        mem.writeI64(mem.ptrAdd(a, 8), 0, 0x0102030405060708LL);
+        EXPECT_EQ(mem.readI32(a, 0), 111);
+        EXPECT_EQ(mem.readI64(a, 8), 0x0102030405060708LL);
+
+        mem.copy(b, 0, a, 0, 16);
+        EXPECT_EQ(mem.cmp(a, 0, b, 0, 16), 0);
+
+        a = mem.realloc(a, 256);
+        EXPECT_EQ(mem.byteLen(a), 256u);
+        EXPECT_EQ(mem.readI32(a, 0), 111);
+        EXPECT_EQ(mem.readI64(a, 8), 0x0102030405060708LL);
+        EXPECT_EQ(mem.readU8(a, 200), 0u); // zero-initialized growth
+
+        // Uniform zero-copy allocShared works across all 3 modes (including MmapTlsf)
+        SharedBuffer sb = mem.allocShared(32);
+        EXPECT_TRUE(sb.ptr != kNullPtr && sb.data != nullptr);
+        sb.data[0] = 0x5A;
+        EXPECT_EQ(mem.readU8(sb.ptr, 0), 0x5Au);
+        mem.writeU8(sb.ptr, 1, 0xA5);
+        EXPECT_EQ(sb.data[1], 0xA5u);
+
+        // Immutable static data traps on write in all 3 modes (including PROT_READ in MmapTlsf)
+        const uint8_t roBytes[8] = {10, 20, 30, 40, 50, 60, 70, 80};
+        PtrVal ro = mem.allocReadOnlyData(roBytes, 8);
+        EXPECT_EQ(mem.readU8(ro, 3), 40u);
+        EXPECT_TRAP(mem.writeU8(ro, 0, 99));
+
+        // Null / funcref-range dereference traps in all 3 modes (guard page 0 in MmapTlsf)
+        EXPECT_TRAP(mem.readI32(kNullPtr, 0));
+        EXPECT_TRAP(mem.readI32(16u, 0));
+
+        // Double-free traps in all 3 modes
+        mem.free(sb.ptr);
+        EXPECT_TRAP(mem.free(sb.ptr));
+        mem.free(a);
+        mem.free(b);
+    }
+}
+
 int main() {
     RUN_TEST(testAllocZeroInitAndTypedRW);
     RUN_TEST(testZeroSizeAlloc);
@@ -517,6 +570,7 @@ int main() {
     RUN_TEST(testFrameArenaLifoAndSafety);
     RUN_TEST(testCumulativeMemoryStats);
     RUN_TEST(testExternalSharedBuffersAndRevocation);
+    RUN_TEST(testAllMemoryModes);
 
     std::cout << "[Phase 1] All " << gPassed << " MemoryStore host-safety tests passed!\n";
     return 0;

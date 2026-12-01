@@ -1,12 +1,12 @@
 ; ModuleID = 'traps.b9028942e296a1b9-cgu.0'
 source_filename = "traps.b9028942e296a1b9-cgu.0"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
 ; Function Attrs: nounwind
 define dso_local void @trap_double_free() unnamed_addr #0 {
 start:
-  %p = tail call noundef ptr @segmem_alloc(i64 noundef 8) #2
+  %p = tail call noundef ptr @segmem_alloc(i32 noundef 8) #2
   tail call void @segmem_free(ptr noundef %p) #2
   tail call void @segmem_free(ptr noundef %p) #2
   ret void
@@ -15,34 +15,34 @@ start:
 ; Function Attrs: nounwind
 define dso_local noundef i32 @trap_forged_funcref() unnamed_addr #0 {
 start:
-  %_0 = tail call noundef i32 inttoptr (i64 777 to ptr)(i32 noundef 10) #2
+  %_0 = tail call noundef i32 inttoptr (i32 777 to ptr)(i32 noundef 10) #2
   ret i32 %_0
 }
 
 ; Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(read, inaccessiblemem: none, target_mem: none)
 define dso_local noundef i32 @trap_forged_handle() unnamed_addr #1 {
 start:
-  %_0 = load i32, ptr inttoptr (i64 4290672328704 to ptr), align 4294967296, !noundef !1
+  %_0 = load i32, ptr inttoptr (i32 -559087616 to ptr), align 65536, !noundef !1
   ret i32 %_0
 }
 
 ; Function Attrs: nounwind
 define dso_local noundef i32 @trap_oob() unnamed_addr #0 {
 start:
-  %_2 = tail call noundef ptr @segmem_alloc(i64 noundef 8) #2
-  %_3 = getelementptr inbounds nuw i8, ptr %_2, i64 16
+  %_2 = tail call noundef ptr @segmem_alloc(i32 noundef 8) #2
+  %_3 = getelementptr inbounds nuw i8, ptr %_2, i32 16
   %_0 = load i32, ptr %_3, align 4, !noundef !1
   ret i32 %_0
 }
 
 ; Function Attrs: nounwind
-declare dso_local noundef ptr @segmem_alloc(i64 noundef) unnamed_addr #0
+declare dso_local noundef ptr @segmem_alloc(i32 noundef) unnamed_addr #0
 
 ; Function Attrs: nounwind
 declare dso_local void @segmem_free(ptr noundef) unnamed_addr #0
 
-attributes #0 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #1 = { mustprogress nofree norecurse nosync nounwind willreturn memory(read, inaccessiblemem: none, target_mem: none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #0 = { nounwind "target-cpu"="generic" }
+attributes #1 = { mustprogress nofree norecurse nosync nounwind willreturn memory(read, inaccessiblemem: none, target_mem: none) "target-cpu"="generic" }
 attributes #2 = { nounwind }
 
 !llvm.ident = !{!0}

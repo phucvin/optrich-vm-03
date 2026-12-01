@@ -53,7 +53,7 @@ static void printTypedValue(const TypedValue& tv) {
         case ValType::I64:     std::cout << tv.val.i64; break;
         case ValType::F32:     std::cout << tv.val.f32; break;
         case ValType::F64:     std::cout << tv.val.f64; break;
-        case ValType::Ptr:     std::cout << "ptr(" << (tv.val.u64 >> 32) << "+" << static_cast<uint32_t>(tv.val.u64) << ")"; break;
+        case ValType::Ptr:     std::cout << "ptr(" << tv.val.u32 << ")"; break;
         case ValType::FuncRef: std::cout << "funcref(" << tv.val.funcref << ")"; break;
     }
 }
@@ -65,6 +65,7 @@ static void printUsage() {
         << "  -L <dir>                  Add directory to search for imported modules (repeatable;\n"
         << "                            the entrypoint's parent directory is always searched)\n"
         << "  --link <name>=<file>      Explicitly link a dependency module before entrypoint (repeatable)\n"
+        << "  --mem-mode=<mode>         Memory backend: vaddr (default), packed, or mmap\n"
         << "  --no-rust-alloc           Disable automatic registration of built-in `rust_alloc` module\n"
         << "  --jit                     Enable native baseline JIT backend (AArch64)\n"
         << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
     bool showMemStats      = false;
     bool enableJit         = false;
     bool autoLoadRustAlloc = true;
+    MemoryMode memMode     = MemoryMode::SoftVAddr;
 
     int argi = 1;
     while (argi < argc) {
@@ -99,6 +101,26 @@ int main(int argc, char** argv) {
                 return 1;
             }
             searchDirs.emplace_back(argv[++argi]);
+            ++argi;
+        } else if (a.rfind("--mem-mode=", 0) == 0) {
+            try {
+                memMode = parseMemoryMode(a.substr(11));
+            } catch (const std::exception& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return 1;
+            }
+            ++argi;
+        } else if (a == "--mem-mode") {
+            if (argi + 1 >= argc) {
+                printUsage();
+                return 1;
+            }
+            try {
+                memMode = parseMemoryMode(argv[++argi]);
+            } catch (const std::exception& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return 1;
+            }
             ++argi;
         } else if (a == "--no-rust-alloc") {
             autoLoadRustAlloc = false;
@@ -143,7 +165,7 @@ int main(int argc, char** argv) {
     }
 
     try {
-        Runtime rt;
+        Runtime rt(memMode);
         rt.setJitEnabled(enableJit);
         rt.setAutoLoadRustAlloc(autoLoadRustAlloc);
         rt.registerHostFuncs(std::cout);

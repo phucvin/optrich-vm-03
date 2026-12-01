@@ -1,7 +1,7 @@
 ; ModuleID = '05_static_globals_and_slices.31a1454a378b3fda-cgu.0'
 source_filename = "05_static_globals_and_slices.31a1454a378b3fda-cgu.0"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0 = internal unnamed_addr global i32 100, align 4
 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7WEIGHTS = internal constant [16 x i8] c"\03\00\00\00\05\00\00\00\07\00\00\00\0B\00\00\00", align 4
@@ -12,75 +12,75 @@ target triple = "wasm64-unknown-unknown"
 
 ; 05_static_globals_and_slices::slice_sum
 ; Function Attrs: nofree noinline norecurse nosync nounwind memory(argmem: read)
-define dso_local noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address) %s.0, i64 noundef range(i64 0, 2305843009213693952) %s.1) unnamed_addr #0 {
+define dso_local noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address) %s.0, i32 noundef range(i32 0, 536870912) %s.1) unnamed_addr #0 {
 start:
-  %_172 = icmp eq i64 %s.1, 0
+  %_172 = icmp eq i32 %s.1, 0
   br i1 %_172, label %bb2, label %bb3.preheader
 
 bb3.preheader:                                    ; preds = %start
-  %0 = add nuw nsw i64 %s.1, 4611686018427387903
-  %1 = and i64 %0, 4611686018427387903
-  %2 = add nuw nsw i64 %1, 1
-  %xtraiter = and i64 %2, 7
-  %3 = icmp samesign ult i64 %1, 7
+  %0 = add nuw nsw i32 %s.1, 1073741823
+  %1 = and i32 %0, 1073741823
+  %2 = add nuw nsw i32 %1, 1
+  %xtraiter = and i32 %2, 7
+  %3 = icmp samesign ult i32 %1, 7
   br i1 %3, label %bb3.epil.preheader, label %bb3.preheader.new
 
 bb3.preheader.new:                                ; preds = %bb3.preheader
-  %unroll_iter = and i64 %2, 9223372036854775800
+  %unroll_iter = and i32 %2, 2147483640
   br label %bb3
 
 bb3:                                              ; preds = %bb3, %bb3.preheader.new
   %acc.sroa.0.04 = phi i32 [ 0, %bb3.preheader.new ], [ %11, %bb3 ]
   %iter.sroa.0.03 = phi ptr [ %s.0, %bb3.preheader.new ], [ %_23.7, %bb3 ]
-  %niter = phi i64 [ 0, %bb3.preheader.new ], [ %niter.next.7, %bb3 ]
-  %_23 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 4
+  %niter = phi i32 [ 0, %bb3.preheader.new ], [ %niter.next.7, %bb3 ]
+  %_23 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 4
   %x = load i32, ptr %iter.sroa.0.03, align 4, !noundef !1
   %4 = add i32 %x, %acc.sroa.0.04
-  %_23.1 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 8
+  %_23.1 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 8
   %x.1 = load i32, ptr %_23, align 4, !noundef !1
   %5 = add i32 %x.1, %4
-  %_23.2 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 12
+  %_23.2 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 12
   %x.2 = load i32, ptr %_23.1, align 4, !noundef !1
   %6 = add i32 %x.2, %5
-  %_23.3 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 16
+  %_23.3 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 16
   %x.3 = load i32, ptr %_23.2, align 4, !noundef !1
   %7 = add i32 %x.3, %6
-  %_23.4 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 20
+  %_23.4 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 20
   %x.4 = load i32, ptr %_23.3, align 4, !noundef !1
   %8 = add i32 %x.4, %7
-  %_23.5 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 24
+  %_23.5 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 24
   %x.5 = load i32, ptr %_23.4, align 4, !noundef !1
   %9 = add i32 %x.5, %8
-  %_23.6 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 28
+  %_23.6 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 28
   %x.6 = load i32, ptr %_23.5, align 4, !noundef !1
   %10 = add i32 %x.6, %9
-  %_23.7 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i64 32
+  %_23.7 = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03, i32 32
   %x.7 = load i32, ptr %_23.6, align 4, !noundef !1
   %11 = add i32 %x.7, %10
-  %niter.next.7 = add i64 %niter, 8
-  %niter.ncmp.7 = icmp eq i64 %niter.next.7, %unroll_iter
+  %niter.next.7 = add i32 %niter, 8
+  %niter.ncmp.7 = icmp eq i32 %niter.next.7, %unroll_iter
   br i1 %niter.ncmp.7, label %bb2.loopexit.unr-lcssa, label %bb3
 
 bb2.loopexit.unr-lcssa:                           ; preds = %bb3
-  %lcmp.mod.not = icmp eq i64 %xtraiter, 0
+  %lcmp.mod.not = icmp eq i32 %xtraiter, 0
   br i1 %lcmp.mod.not, label %bb2, label %bb3.epil.preheader
 
 bb3.epil.preheader:                               ; preds = %bb2.loopexit.unr-lcssa, %bb3.preheader
   %acc.sroa.0.04.epil.init = phi i32 [ 0, %bb3.preheader ], [ %11, %bb2.loopexit.unr-lcssa ]
   %iter.sroa.0.03.epil.init = phi ptr [ %s.0, %bb3.preheader ], [ %_23.7, %bb2.loopexit.unr-lcssa ]
-  %lcmp.mod6 = icmp ne i64 %xtraiter, 0
+  %lcmp.mod6 = icmp ne i32 %xtraiter, 0
   tail call void @llvm.assume(i1 %lcmp.mod6)
   br label %bb3.epil
 
 bb3.epil:                                         ; preds = %bb3.epil, %bb3.epil.preheader
   %acc.sroa.0.04.epil = phi i32 [ %12, %bb3.epil ], [ %acc.sroa.0.04.epil.init, %bb3.epil.preheader ]
   %iter.sroa.0.03.epil = phi ptr [ %_23.epil, %bb3.epil ], [ %iter.sroa.0.03.epil.init, %bb3.epil.preheader ]
-  %epil.iter = phi i64 [ %epil.iter.next, %bb3.epil ], [ 0, %bb3.epil.preheader ]
-  %_23.epil = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03.epil, i64 4
+  %epil.iter = phi i32 [ %epil.iter.next, %bb3.epil ], [ 0, %bb3.epil.preheader ]
+  %_23.epil = getelementptr inbounds nuw i8, ptr %iter.sroa.0.03.epil, i32 4
   %x.epil = load i32, ptr %iter.sroa.0.03.epil, align 4, !noundef !1
   %12 = add i32 %x.epil, %acc.sroa.0.04.epil
-  %epil.iter.next = add i64 %epil.iter, 1
-  %epil.iter.cmp.not = icmp eq i64 %epil.iter.next, %xtraiter
+  %epil.iter.next = add i32 %epil.iter, 1
+  %epil.iter.cmp.not = icmp eq i32 %epil.iter.next, %xtraiter
   br i1 %epil.iter.cmp.not, label %bb2, label %bb3.epil, !llvm.loop !2
 
 bb2:                                              ; preds = %bb2.loopexit.unr-lcssa, %bb3.epil, %start
@@ -92,7 +92,7 @@ bb2:                                              ; preds = %bb2.loopexit.unr-lc
 define dso_local noundef i32 @main() unnamed_addr #1 {
 start:
 ; call 05_static_globals_and_slices::slice_sum
-  %sum = tail call noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7WEIGHTS, i64 4), i64 noundef 3) #5
+  %sum = tail call noundef i32 @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices9slice_sum(ptr noalias nofree noundef nonnull readonly align 4 captures(address, read_provenance) getelementptr inbounds nuw (i8, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7WEIGHTS, i32 4), i32 noundef 3) #5
   %0 = load i32, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4, !noundef !1
   %1 = add i32 %0, %sum
   store i32 %1, ptr @_RNvCs4gb6A0kgLP2_28_05_static_globals_and_slices7COUNTER.0, align 4
@@ -116,10 +116,10 @@ declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_str(ptr noundef, i32
 ; Function Attrs: nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write)
 declare void @llvm.assume(i1 noundef) #4
 
-attributes #0 = { nofree noinline norecurse nosync nounwind memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #1 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #2 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
-attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_str" }
+attributes #0 = { nofree noinline norecurse nosync nounwind memory(argmem: read) "target-cpu"="generic" }
+attributes #1 = { nounwind "target-cpu"="generic" }
+attributes #2 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #3 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_str" }
 attributes #4 = { nocallback nofree nosync nounwind willreturn memory(inaccessiblemem: write) }
 attributes #5 = { nounwind }
 

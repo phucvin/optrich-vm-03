@@ -1,7 +1,7 @@
 ; ModuleID = 'examples/llvm_multilang/03_c_import_attrs/main.c'
 source_filename = "examples/llvm_multilang/03_c_import_attrs/main.c"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
 @main.lbl = internal constant [18 x i8] c"c.import_attr.fma\00", align 16
 

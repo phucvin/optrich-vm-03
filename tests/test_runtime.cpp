@@ -542,52 +542,56 @@ static void testCollisionSafeMinification() {
 }
 
 static void testVmPrimitives() {
-    // 1. Packed ptr low-bit tagging/untagging roundtrip via ptr.to_i64 / ptr.from_i64
+    // 1. 32-bit ptr low-bit tagging/untagging roundtrip via ptr.to_i32 / ptr.from_i32
     {
         const char* wat = R"(
             (module
               (func (export "roundtrip") (result i32)
                 (local $p ptr)
-                (local $tagged i64)
+                (local $tagged i32)
                 (local $untagged ptr)
                 (local $val i32)
                 (local.set $p (ptr.alloc (i32.const 16)))
                 (ptr.write_i32 (local.get $p) (i32.const 8) (i32.const 12345))
-                ;; low-bit tag & untag (bits 0..1) on packed (handle << 32) | 8
-                (local.set $tagged (i64.or (ptr.to_i64 (ptr.add (local.get $p) (i32.const 8))) (i64.const 1)))
-                (local.set $untagged (ptr.from_i64 (i64.and (local.get $tagged) (i64.const -4))))
+                ;; low-bit tag & untag (bits 0..1) on 32-bit ptr
+                (local.set $tagged (i32.or (ptr.to_i32 (ptr.add (local.get $p) (i32.const 8))) (i32.const 1)))
+                (local.set $untagged (ptr.from_i32 (i32.and (local.get $tagged) (i32.const -4))))
                 (local.set $val (ptr.read_i32 (local.get $untagged) (i32.const 0)))
                 (ptr.free (local.get $p))
                 (local.get $val)
               )
             )
         )";
-        Runtime rt;
-        auto& inst = rt.instantiateWat("m", wat);
-        auto res = inst.invoke("roundtrip");
-        EXPECT_EQ(res.size(), 1u);
-        EXPECT_EQ(res[0].val.i32, 12345);
-        EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
+        for (MemoryMode mode : {MemoryMode::Packed32, MemoryMode::SoftVAddr, MemoryMode::MmapTlsf}) {
+            Runtime rt(mode);
+            auto& inst = rt.instantiateWat("m", wat);
+            auto res = inst.invoke("roundtrip");
+            EXPECT_EQ(res.size(), 1u);
+            EXPECT_EQ(res[0].val.i32, 12345);
+            EXPECT_EQ(rt.memory().liveBlockCount(), 0u);
+        }
     }
 
-    // 2. Host safety: forged ptr via ptr.from_i64 traps on read and free
+    // 2. Host safety: forged ptr via ptr.from_i32 traps on read and free
     {
         const char* wat = R"(
             (module
               (func (export "bad_read") (result i32)
-                (ptr.read_i32 (ptr.from_i64 (i64.shl (i64.const 999) (i64.const 32))) (i32.const 0)))
+                (ptr.read_i32 (ptr.from_i32 (i32.const -559087616)) (i32.const 0)))
               (func (export "bad_free")
-                (ptr.free (ptr.from_i64 (i64.shl (i64.const 999) (i64.const 32)))))
+                (ptr.free (ptr.from_i32 (i32.const -559087616))))
             )
         )";
-        Runtime rt;
-        auto& inst = rt.instantiateWat("m", wat);
-        bool trappedRead = false;
-        try { inst.invoke("bad_read"); } catch (const TrapError&) { trappedRead = true; }
-        EXPECT_TRUE(trappedRead);
-        bool trappedFree = false;
-        try { inst.invoke("bad_free"); } catch (const TrapError&) { trappedFree = true; }
-        EXPECT_TRUE(trappedFree);
+        for (MemoryMode mode : {MemoryMode::Packed32, MemoryMode::SoftVAddr, MemoryMode::MmapTlsf}) {
+            Runtime rt(mode);
+            auto& inst = rt.instantiateWat("m", wat);
+            bool trappedRead = false;
+            try { inst.invoke("bad_read"); } catch (const TrapError&) { trappedRead = true; }
+            EXPECT_TRUE(trappedRead);
+            bool trappedFree = false;
+            try { inst.invoke("bad_free"); } catch (const TrapError&) { trappedFree = true; }
+            EXPECT_TRUE(trappedFree);
+        }
     }
 
     // 3. funcref.to_i32 / funcref.from_i32 roundtrip + forged/wrong-sig call_ref traps
@@ -671,78 +675,77 @@ static void testRustAllocRuntime() {
     const char* userWat = R"(
       (module
         (import "rust_alloc" "raw_vec_grow_one"
-          (func $grow_one (param ptr i64)))
+          (func $grow_one (param ptr i32)))
         (import "rust_alloc" "raw_vec_grow_amortized"
-          (func $grow_amortized (param ptr i64 i64 i64)))
+          (func $grow_amortized (param ptr i32 i32 i32)))
         (import "rust_alloc" "raw_vec_finish_grow"
-          (func $finish_grow (param ptr i64 i64) (result ptr)))
+          (func $finish_grow (param ptr i32 i32) (result ptr)))
 
-        (func (export "test_min_cap") (param $elem_size i64) (result i64)
+        (func (export "test_min_cap") (param $elem_size i32) (result i32)
           (local $rv ptr)
-          (local $cap i64)
+          (local $cap i32)
           (local $buf ptr)
-          (local.set $rv (ptr.frame_alloc (i32.const 16)))
-          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+          (local.set $rv (ptr.frame_alloc (i32.const 8)))
+          (ptr.write_i32 (local.get $rv) (i32.const 0) (i32.const 0))
           (call $grow_one (local.get $rv) (local.get $elem_size))
-          (local.set $cap (ptr.read_i64 (local.get $rv) (i32.const 0)))
-          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (local.set $cap (ptr.read_i32 (local.get $rv) (i32.const 0)))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 4)))
           (ptr.free (local.get $buf))
           (ptr.frame_free (local.get $rv))
           (local.get $cap))
 
-        (func (export "test_double_and_preserve") (result i64)
+        (func (export "test_double_and_preserve") (result i32)
           (local $rv ptr)
           (local $buf ptr)
           (local $i i32)
-          (local $sum i64)
-          (local.set $rv (ptr.frame_alloc (i32.const 16)))
-          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+          (local $sum i32)
+          (local.set $rv (ptr.frame_alloc (i32.const 8)))
+          (ptr.write_i32 (local.get $rv) (i32.const 0) (i32.const 0))
 
           ;; 0 -> 4 (elem_size=4)
-          (call $grow_one (local.get $rv) (i64.const 4))
-          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (call $grow_one (local.get $rv) (i32.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 4)))
           (ptr.write_i32 (local.get $buf) (i32.const 0) (i32.const 10))
           (ptr.write_i32 (local.get $buf) (i32.const 4) (i32.const 20))
           (ptr.write_i32 (local.get $buf) (i32.const 8) (i32.const 30))
           (ptr.write_i32 (local.get $buf) (i32.const 12) (i32.const 40))
 
           ;; 4 -> 8
-          (call $grow_one (local.get $rv) (i64.const 4))
-          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (call $grow_one (local.get $rv) (i32.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 4)))
           (ptr.write_i32 (local.get $buf) (i32.const 16) (i32.const 50))
 
           ;; 8 -> 20 via grow_amortized(len=5, additional=15)
-          (call $grow_amortized (local.get $rv) (i64.const 5) (i64.const 15) (i64.const 4))
-          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (call $grow_amortized (local.get $rv) (i32.const 5) (i32.const 15) (i32.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 4)))
 
           ;; Sum preserved elements + new cap (10+20+30+40+50 = 150, cap = 20 -> 150*100 + 20 = 15020)
           (local.set $sum
-            (i64.add
-              (i64.mul
-                (i64.extend_i32_s
+            (i32.add
+              (i32.mul
+                (i32.add
+                  (i32.add (ptr.read_i32 (local.get $buf) (i32.const 0))
+                           (ptr.read_i32 (local.get $buf) (i32.const 4)))
                   (i32.add
-                    (i32.add (ptr.read_i32 (local.get $buf) (i32.const 0))
-                             (ptr.read_i32 (local.get $buf) (i32.const 4)))
-                    (i32.add
-                      (i32.add (ptr.read_i32 (local.get $buf) (i32.const 8))
-                               (ptr.read_i32 (local.get $buf) (i32.const 12)))
-                      (ptr.read_i32 (local.get $buf) (i32.const 16)))))
-                (i64.const 100))
-              (ptr.read_i64 (local.get $rv) (i32.const 0))))
+                    (i32.add (ptr.read_i32 (local.get $buf) (i32.const 8))
+                             (ptr.read_i32 (local.get $buf) (i32.const 12)))
+                    (ptr.read_i32 (local.get $buf) (i32.const 16))))
+                (i32.const 100))
+              (ptr.read_i32 (local.get $rv) (i32.const 0))))
           (ptr.free (local.get $buf))
           (ptr.frame_free (local.get $rv))
           (local.get $sum))
 
-        (func (export "test_overflow") (param $cap i64) (param $elem_size i64)
+        (func (export "test_overflow") (param $cap i32) (param $elem_size i32)
           (local $rv ptr)
-          (local.set $rv (ptr.frame_alloc (i32.const 16)))
-          (ptr.write_i64 (local.get $rv) (i32.const 0) (local.get $cap))
+          (local.set $rv (ptr.frame_alloc (i32.const 8)))
+          (ptr.write_i32 (local.get $rv) (i32.const 0) (local.get $cap))
           (call $grow_one (local.get $rv) (local.get $elem_size)))
 
-        (func (export "test_amortized_overflow") (param $len i64) (param $add i64) (param $elem_size i64)
+        (func (export "test_amortized_overflow") (param $len i32) (param $add i32) (param $elem_size i32)
           (local $rv ptr)
-          (local.set $rv (ptr.frame_alloc (i32.const 16)))
-          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+          (local.set $rv (ptr.frame_alloc (i32.const 8)))
+          (ptr.write_i32 (local.get $rv) (i32.const 0) (i32.const 0))
           (call $grow_amortized (local.get $rv) (local.get $len) (local.get $add) (local.get $elem_size)))
       )
     )";
@@ -755,28 +758,28 @@ static void testRustAllocRuntime() {
         EXPECT_TRUE(rt.hasInstance("rust_alloc"));
 
         // MIN_NON_ZERO_CAP: 8 for size 1, 4 for size 2..1024, 1 for size > 1024
-        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(1)})[0].val.i64, 8);
-        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(4)})[0].val.i64, 4);
-        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(1024)})[0].val.i64, 4);
-        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(2048)})[0].val.i64, 1);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i32(1)})[0].val.i32, 8);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i32(4)})[0].val.i32, 4);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i32(1024)})[0].val.i32, 4);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i32(2048)})[0].val.i32, 1);
 
         // Doubling growth + grow_amortized preserves all bytes and frees cleanly
-        EXPECT_EQ(inst.invoke("test_double_and_preserve")[0].val.i64, 15020);
+        EXPECT_EQ(inst.invoke("test_double_and_preserve")[0].val.i32, 15020);
         EXPECT_EQ(rt.memory().stats().liveBlocks, 0u);
 
         // Traps: ZST (elem_size=0), negative elem_size, byte overflow (> i32::MAX), len+add overflow
-        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(0), TypedValue::i64(0)}));
-        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(0), TypedValue::i64(-4)}));
-        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(1 << 29), TypedValue::i64(8)}));
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i32(0), TypedValue::i32(0)}));
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i32(0), TypedValue::i32(-4)}));
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i32(1 << 29), TypedValue::i32(8)}));
         EXPECT_TRAP(inst.invoke("test_amortized_overflow",
-                                {TypedValue::i64(0x7fffffffffffffffLL), TypedValue::i64(1), TypedValue::i64(4)}));
+                                {TypedValue::i32(0x7fffffff), TypedValue::i32(1), TypedValue::i32(4)}));
     }
 
     // 3. OOM trap when exceeding Runtime maxBlockSize
     {
         Runtime rt(1024); // 1 KiB max block size
         auto& inst = rt.instantiateWat("user", userWat);
-        EXPECT_TRAP(inst.invoke("test_min_cap", {TypedValue::i64(2048)}));
+        EXPECT_TRAP(inst.invoke("test_min_cap", {TypedValue::i32(2048)}));
     }
 
     // 4. Disabling auto-load traps if rust_alloc is not explicitly registered
@@ -791,17 +794,17 @@ static void testRustAllocRuntime() {
         const char* mixedWat = R"(
           (module
             (import "host" "print_i32" (func $print_i32 (param i32)))
-            (import "rust_alloc" "raw_vec_grow_one" (func $grow_one (param ptr i64)))
-            (func (export "main") (result i64)
+            (import "rust_alloc" "raw_vec_grow_one" (func $grow_one (param ptr i32)))
+            (func (export "main") (result i32)
               (local $rv ptr)
-              (local $cap i64)
+              (local $cap i32)
               (local $buf ptr)
-              (local.set $rv (ptr.frame_alloc (i32.const 16)))
-              (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
-              (call $grow_one (local.get $rv) (i64.const 4))
-              (local.set $cap (ptr.read_i64 (local.get $rv) (i32.const 0)))
-              (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
-              (call $print_i32 (i32.wrap_i64 (local.get $cap)))
+              (local.set $rv (ptr.frame_alloc (i32.const 8)))
+              (ptr.write_i32 (local.get $rv) (i32.const 0) (i32.const 0))
+              (call $grow_one (local.get $rv) (i32.const 4))
+              (local.set $cap (ptr.read_i32 (local.get $rv) (i32.const 0)))
+              (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 4)))
+              (call $print_i32 (local.get $cap))
               (ptr.free (local.get $buf))
               (ptr.frame_free (local.get $rv))
               (local.get $cap)))
@@ -822,7 +825,7 @@ static void testRustAllocRuntime() {
         rt.registerHostFuncs(out);
         auto& inst = rt.instantiateWasm("main", encodeWatModuleToWasm(wm));
         EXPECT_TRUE(rt.hasInstance("rust_alloc"));
-        EXPECT_EQ(inst.invoke("main")[0].val.i64, 4);
+        EXPECT_EQ(inst.invoke("main")[0].val.i32, 4);
         EXPECT_EQ(out.str(), "4\n");
         EXPECT_EQ(rt.memory().stats().liveBlocks, 0u);
     }

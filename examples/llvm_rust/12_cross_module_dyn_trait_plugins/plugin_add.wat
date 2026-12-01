@@ -1,10 +1,10 @@
 (module
   (data $g_ADD_INSTANCE "\07\00\00\00")
-  (data $vtable_0 "\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\00\00\00\00\00\00\00\00")
+  (data $vtable_0 "\00\00\00\00\04\00\00\00\04\00\00\00\00\00\00\00")
   (export "get~9PP" (func $fn_get_9PP))
   (start $__segmem_init)
   (func $__segmem_init
-    (ptr.write_i64 (ptr.data $vtable_0) (i32.const 24) (i64.extend_i32_u (funcref.to_i32 (ref.func $fn_appl_JMz))))
+    (ptr.write_i32 (ptr.data $vtable_0) (i32.const 12) (funcref.to_i32 (ref.func $fn_appl_JMz)))
   )
   (func $fn_get_9PP (result ptr ptr)
     (ptr.data $g_ADD_INSTANCE)

@@ -14,7 +14,7 @@ For `segmem-vm-01`, our threat model is **host sandboxing + trusted/cooperative 
 | :--- | :--- | :--- |
 | Tracing GC & root scanning | **Removed** | Replaced by manual `ptr.alloc` / `ptr.free` / `ptr.realloc` (matching C). Eliminates pauses and runtime `ValType` tags on the stack. |
 | Split Blocks (`bytes` vs. `refs`) | **Removed** | Replaced by flat `uint8_t` byte segments so C structs, `memcpy`, `void*`, and unions work naturally. |
-| `ro_handle` vs. `rw_handle` | **Unified → single `ptr` (`0x6E`)** | Every pointer is a 64-bit packed `(segment_id: u32, offset: u32)` value. Simplifies the type system, C/Rust lowering, and VM stack slots. |
+| `ro_handle` vs. `rw_handle` | **Unified → single 32-bit `ptr` (`0x6E`)** | Every pointer is an opaque 32-bit value backed by a runtime-selectable `MemoryMode` (`vaddr`, `packed`, or `mmap`). Matches `wasm32-unknown-unknown` 4-byte `sizeof(void*)` and `usize`. |
 | `mem.span` / `kFlagOwner` / `generation` | **Removed** | Avoids span-slot leaks without GC and keeps segment IDs at **4 bytes** (`uint32_t`). Slices are passed C-style as `(ptr, len)`. |
 | 1-bit/2-bit side tags | **Removed** | Forgeable segment IDs are fine when host safety is enforced by `MemoryStore` bounds/liveness checks. |
 
@@ -22,13 +22,18 @@ For `segmem-vm-01`, our threat model is **host sandboxing + trusted/cooperative 
 
 ## 2. Memory Model & Host-Safety Invariants
 
-### Compact `Block` Table & Packed 64-Bit `ptr`
+### Pluggable 32-Bit `MemoryMode` Backends (`vaddr`, `packed`, `mmap`)
 
-A `ptr` (`0x6E`) packs a 32-bit `segment_id` in the upper 32 bits and a 32-bit byte `offset` in the lower 32 bits (`(uint64_t(segment_id) << 32) | offset`; `0` = `null`). `MemoryStore` owns a flat vector of 16-byte block descriptors and a `freeList_` for ID recycling:
+A `ptr` (`0x6E`) is an opaque 32-bit value (`PtrVal = uint32_t`, `0` = `null`; low `0x0000_0000..0x0000_FFFF` reserved for null + `funcref` IDs). All three backends share the exact same `.wasm` bytecode and are selected at runtime via `Runtime(MemoryMode)` / `--mem-mode=vaddr|packed|mmap` (with zero per-access dispatch overhead via templated interpreter loops and compile-time JIT codegen):
+
+* **`SoftVAddr` (`--mem-mode=vaddr`, default):** 32-bit software virtual address space using 4 KiB virtual pages, a lazy 2-level `1024×1024` page table, and a 256-entry L1 direct-mapped Software TLB (`SoftTlbEntry`, 32 B). Preserves full 4 GiB capacity, exact per-allocation OOB/UAF/read-only traps, and zero-copy `attachExternal`.
+* **`Packed32` (`--mem-mode=packed`):** Bit-packed `(segment_id: u12 << 20) | (offset: u20)` (4,095 live segments, ~1 MiB max single allocation) with direct O(1) `blocks_[p >> 20]` indexing and `freeList_` recycling.
+* **`MmapTlsf` (`--mem-mode=mmap`):** 8 GiB `PROT_NONE | MAP_NORESERVE` guard-paged `mmap` arena with an out-of-band O(1) TLSF allocator in host memory, `PROT_READ` static segments, branchless `*(T*)(base + (uint32_t)(p + off))` loads/stores, and a `SIGSEGV` → `TrapError` guard.
 
 ```cpp
+using PtrVal   = uint32_t;
 using HandleId = uint32_t;
-constexpr HandleId kNullHandle = 0;
+constexpr PtrVal kNullPtr = 0;
 
 struct Block {
     uint8_t* data = nullptr; // nullptr when freed
@@ -38,12 +43,13 @@ struct Block {
 
 ### Host-Safety Guarantees (Even with Forged Pointers)
 
-Even if guest code overwrites a stored `ptr` in memory with arbitrary integers and reads it back (or constructs one with `ptr.from_i64`), **host memory can never be corrupted**:
+Even if guest code overwrites a stored `ptr` in memory with arbitrary integers and reads it back (or constructs one with `ptr.from_i32`), **host memory can never be corrupted**:
 
-1. **ID bounds check:** `id > 0 && id < blocks_.size()` rejects `null` and out-of-range forged IDs.
-2. **Overflow-safe access check:** `off <= blk.size && width <= blk.size - off`. Because freed blocks have `size == 0`, this single check catches both out-of-bounds accesses *and* accesses to freed slots (`width > 0`).
-3. **Safe `ptr.free(p)`:** Extracts `segment_id`, checks `id > 0 && id < blocks_.size() && blocks_[id].data != nullptr` before freeing, then sets `{ nullptr, 0 }` and pushes `id` to `freeList_`. Double-free traps deterministically.
-4. **Safe `ptr.realloc(p, new_size)`:** Reallocates the backing buffer in place and updates `blocks_[id].data` and `blocks_[id].size`. Because guests hold segment IDs rather than raw host pointers, existing aliases never become dangling host pointers.
+1. **ID / page / guard-page checks:** `SoftVAddr` checks the L1 TLB / 2-level page table (rejecting null, unmapped, and freed pages); `Packed32` checks `segId < blocks_.size()` and `off + width <= blk.size`; `MmapTlsf` relies on page-0 / upper `PROT_NONE` guard pages and `PROT_READ` static pages with `SIGSEGV` → `TrapError`.
+2. **Overflow-safe access check:** `SoftVAddr` and `Packed32` enforce `static_cast<uint64_t>(off) + width <= blk.size` per allocation (catching both OOB and freed-block accesses).
+3. **Safe `ptr.free(p)`:** Validates `p` is a live allocation base with zero offset (trapping on null, non-base interior pointers, external buffers, and double-free).
+4. **Safe `ptr.realloc(p, new_size)`:** Reallocates the backing buffer (preserving bytes up to `min(old, new)` and zero-filling growth) and returns the updated `ptr`.
+5. **Uniform zero-copy host sharing:** `MemoryStore::allocShared(size)` returns `{PtrVal, uint8_t* data, uint32_t size}` uniformly across all three modes (in addition to `attachExternal` / `attachExternalReadOnly` in `vaddr` and `packed`).
 
 > **Known guest-level tradeoff (ABA):** If segment `5` is freed and later recycled for a new allocation, a stale pointer to segment `5` will silently access the new guest block (within its valid bounds)—identical to native C `malloc`/`free`, and still 100% host-safe.
 
@@ -59,7 +65,7 @@ Because there is no GC root scanning and `ptr` is 64 bits, every VM value fits i
 | `i64` | 8 B | 64-bit integer |
 | `f32` | 4 B | IEEE-754 single |
 | `f64` | 8 B | IEEE-754 double |
-| `ptr` (`0x6E`) | 8 B | Packed `(segment_id: u32 << 32) \| offset: u32` (`0` = null) |
+| `ptr` (`0x6E`) | 4 B | Opaque 32-bit pointer (`0` = null; low 64 KiB reserved for `funcref` IDs) |
 | `funcref` | 4 B | `uint32_t` flat runtime function ID (`0` = null) |
 
 ---
@@ -67,16 +73,16 @@ Because there is no GC root scanning and `ptr` is 64 bits, every VM value fits i
 ## 4. Core `ptr.*` & Runtime Opcodes (`0xF0` Prefix)
 
 ### Memory Lifecycle, Arena & Queries
-* `ptr.alloc (size: i32) -> ptr` — Allocate zero-initialized flat segment of `size` bytes (returns `(id << 32) | 0`).
-* `ptr.free (p: ptr)` — Free segment and recycle ID (traps on null/invalid/double-free).
-* `ptr.realloc (p: ptr, new_size: i32) -> ptr` — Resize segment in place (preserves existing bytes up to `min(old, new)`, zero-fills growth).
+* `ptr.alloc (size: i32) -> ptr` — Allocate zero-initialized flat segment of `size` bytes.
+* `ptr.free (p: ptr)` — Free segment and recycle ID/pages (traps on null/invalid/non-base/double-free).
+* `ptr.realloc (p: ptr, new_size: i32) -> ptr` — Resize segment (preserves existing bytes up to `min(old, new)`, zero-fills growth).
 * `ptr.frame_alloc (size: i32) -> ptr` / `ptr.frame_free (p: ptr)` — Fast LIFO stack-frame arena allocation/deallocation for function-local `alloca`s.
 * `ptr.len (p: ptr) -> i32` — Current byte size of segment (traps on invalid/freed).
-* `ptr.add (p: ptr, delta: i32) -> ptr` — Add byte offset `delta` to `p`'s low 32-bit offset, preserving `segment_id`.
+* `ptr.add (p: ptr, delta: i32) -> ptr` — Add byte offset `delta` (wrapping low 20 bits in `packed`; plain 32-bit add in `vaddr`/`mmap`).
 * `ptr.null -> ptr` — Pushes `0`.
 * `ptr.is_null (p: ptr) -> i32` — Returns `1` if `p == 0`, else `0`.
 * `ptr.eq (a: ptr, b: ptr) -> i32` / `ptr.ne (a: ptr, b: ptr) -> i32` — Pointer equality / inequality.
-* `ptr.to_i64 (p: ptr) -> i64` / `ptr.from_i64 (v: i64) -> ptr` — Zero-cost bitcast between `ptr` and `i64`.
+* `ptr.to_i32 (p: ptr) -> i32` / `ptr.from_i32 (v: i32) -> ptr` — Zero-cost bitcast between `ptr` and `i32`.
 
 ### Typed Loads & Stores
 * `ptr.read_u8`, `ptr.read_i8`, `ptr.read_u16`, `ptr.read_i16`, `ptr.read_i32`, `ptr.read_i64`, `ptr.read_f32`, `ptr.read_f64`, `ptr.read_ptr` — `(p: ptr, off: i32) -> T`

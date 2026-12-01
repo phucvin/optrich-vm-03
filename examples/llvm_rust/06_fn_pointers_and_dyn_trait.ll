@@ -1,10 +1,10 @@
 ; ModuleID = '06_fn_pointers_and_dyn_trait.e8c8c8370315564e-cgu.0'
 source_filename = "06_fn_pointers_and_dyn_trait.e8c8c8370315564e-cgu.0"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
-@vtable.0 = private unnamed_addr constant <{ [24 x i8], ptr }> <{ [24 x i8] c"\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00", ptr @_RNvXCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_traitNtB2_5AdderNtB2_2Op5apply }>, align 8
-@vtable.1 = private unnamed_addr constant <{ [24 x i8], ptr }> <{ [24 x i8] c"\00\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00\04\00\00\00\00\00\00\00", ptr @_RNvXs_CsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_traitNtB4_10MultiplierNtB4_2Op5apply }>, align 8
+@vtable.0 = private unnamed_addr constant <{ [12 x i8], ptr }> <{ [12 x i8] c"\00\00\00\00\04\00\00\00\04\00\00\00", ptr @_RNvXCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_traitNtB2_5AdderNtB2_2Op5apply }>, align 4
+@vtable.1 = private unnamed_addr constant <{ [12 x i8], ptr }> <{ [12 x i8] c"\00\00\00\00\04\00\00\00\04\00\00\00", ptr @_RNvXs_CsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_traitNtB4_10MultiplierNtB4_2Op5apply }>, align 4
 @alloc_1613cfe9e04a128e4a1ce6f15db12dab = private unnamed_addr constant [7 x i8] c"fn_some", align 1
 @alloc_27108293204b9f08a6b1ece81d5350d7 = private unnamed_addr constant [7 x i8] c"fn_none", align 1
 @alloc_fe5850eb2fe46d47af75bdd93a21fc26 = private unnamed_addr constant [7 x i8] c"dyn_add", align 1
@@ -36,10 +36,10 @@ start:
 
 ; 06_fn_pointers_and_dyn_trait::run_dyn
 ; Function Attrs: noinline nounwind
-define internal fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %op.0, ptr noalias nofree noundef readonly align 8 captures(none) dereferenceable(32) %op.1, i32 noundef %x) unnamed_addr #0 {
+define internal fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %op.0, ptr noalias nofree noundef readonly align 4 captures(none) dereferenceable(16) %op.1, i32 noundef %x) unnamed_addr #0 {
 start:
-  %0 = getelementptr inbounds nuw i8, ptr %op.1, i64 24
-  %1 = load ptr, ptr %0, align 8, !invariant.load !2, !nonnull !2
+  %0 = getelementptr inbounds nuw i8, ptr %op.1, i32 12
+  %1 = load ptr, ptr %0, align 4, !invariant.load !2, !nonnull !2
   %_0 = tail call noundef i32 %1(ptr noundef nonnull %op.0, i32 noundef %x) #6
   ret i32 %_0
 }
@@ -76,9 +76,9 @@ start:
   call void @llvm.lifetime.start.p0(ptr nonnull %mul)
   store i32 4, ptr %mul, align 4
 ; call 06_fn_pointers_and_dyn_trait::run_dyn
-  %d1 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %add, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.0, i32 noundef %f1) #6
+  %d1 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %add, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable(16) @vtable.0, i32 noundef %f1) #6
 ; call 06_fn_pointers_and_dyn_trait::run_dyn
-  %d2 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %mul, ptr noalias nofree noundef readonly align 8 captures(address, read_provenance) dereferenceable(32) @vtable.1, i32 noundef %d1) #6
+  %d2 = call fastcc noundef i32 @_RNvCsjZ6x8cFj1OQ_28_06_fn_pointers_and_dyn_trait7run_dyn(ptr noundef nonnull %mul, ptr noalias nofree noundef readonly align 4 captures(address, read_provenance) dereferenceable(16) @vtable.1, i32 noundef %d1) #6
 ; call host::ffi::trace_i32
   call void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef nonnull @alloc_1613cfe9e04a128e4a1ce6f15db12dab, i32 noundef 7, i32 noundef %f1) #6
 ; call host::ffi::trace_i32
@@ -103,12 +103,12 @@ declare dso_local void @_RNvNtCs7xKZxqRwfJo_4host3ffi9trace_i32(ptr noundef, i32
 ; Function Attrs: mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite)
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #4
 
-attributes #0 = { noinline nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #2 = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
-attributes #3 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" }
+attributes #0 = { noinline nounwind "target-cpu"="generic" }
+attributes #1 = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) "target-cpu"="generic" }
+attributes #2 = { mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: read) "target-cpu"="generic" }
+attributes #3 = { nounwind "target-cpu"="generic" }
 attributes #4 = { mustprogress nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
-attributes #5 = { nounwind "target-cpu"="generic" "target-features"="+bulk-memory,+mutable-globals,+sign-ext,+nontrapping-fptoint" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
+attributes #5 = { nounwind "target-cpu"="generic" "wasm-import-module"="host" "wasm-import-name"="trace_i32" }
 attributes #6 = { nounwind }
 
 !llvm.ident = !{!0}

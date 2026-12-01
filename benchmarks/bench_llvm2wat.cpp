@@ -31,6 +31,8 @@ static double timeMs(int iters, auto&& fn) {
     return std::chrono::duration<double, std::milli>(t1 - t0).count();
 }
 
+static MemoryMode gMemMode = MemoryMode::SoftVAddr;
+
 static void benchSingle(const char* label,
                         const fs::path& watPath,
                         const char* fnName,
@@ -41,7 +43,7 @@ static void benchSingle(const char* label,
 
     auto run = [&](bool jit) -> double {
         std::ostringstream sink;
-        Runtime rt;
+        Runtime rt(gMemMode);
         rt.setJitEnabled(jit);
         rt.registerHostFuncs(sink);
         auto& inst = rt.instantiate("__main__", compileWasmBinary(wasmBin));
@@ -74,7 +76,7 @@ static void benchMulti(const char* label,
 
     auto run = [&](bool jit) -> double {
         std::ostringstream sink;
-        Runtime rt;
+        Runtime rt(gMemMode);
         rt.setJitEnabled(jit);
         rt.registerHostFuncs(sink);
         auto resolve = [&](std::string_view modName) -> CompiledModule {
@@ -96,8 +98,17 @@ static void benchMulti(const char* label,
               << "   wasm=" << std::setw(6) << totalWasm << " B\n";
 }
 
-int main() {
-    std::cout << "=== SegMem VM 01: llvm2wat (.wasm) Benchmarks ===\n";
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a.rfind("--mem-mode=", 0) == 0) {
+            gMemMode = parseMemoryMode(a.substr(11));
+        } else if (a == "--mem-mode" && i + 1 < argc) {
+            gMemMode = parseMemoryMode(argv[++i]);
+        }
+    }
+    std::cout << "=== SegMem VM 01: llvm2wat (.wasm) Benchmarks [mem-mode="
+              << memoryModeName(gMemMode) << "] ===\n";
     fs::path root = "examples/llvm_rust";
 
     benchSingle("01 fib(40) x 50k",

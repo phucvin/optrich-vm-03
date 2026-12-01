@@ -1,7 +1,7 @@
 ; ModuleID = 'examples/llvm_multilang/03_c_import_attrs/mathlib.c'
 source_filename = "examples/llvm_multilang/03_c_import_attrs/mathlib.c"
-target datalayout = "e-m:e-p:64:64-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
-target triple = "wasm64-unknown-unknown"
+target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-n32:64-S128-ni:1:10:20"
+target triple = "wasm32-unknown-unknown"
 
 ; Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(none)
 define hidden i32 @fma_i32(i32 noundef %0, i32 noundef %1, i32 noundef %2) local_unnamed_addr #0 {

@@ -52,9 +52,9 @@ uint32_t LlvmModule::typeAlign(const LlvmType& ty) const {
             if (t.intBits <= 64) return 8;
             return 16;
         case LlvmType::Kind::Float:
+        case LlvmType::Kind::Ptr:
             return 4;
         case LlvmType::Kind::Double:
-        case LlvmType::Kind::Ptr:
             return 8;
         case LlvmType::Kind::Array:
             return t.elem ? typeAlign(*t.elem) : 1;
@@ -82,9 +82,9 @@ uint32_t LlvmModule::typeSize(const LlvmType& ty) const {
         case LlvmType::Kind::Int:
             return (t.intBits + 7) / 8;
         case LlvmType::Kind::Float:
+        case LlvmType::Kind::Ptr:
             return 4;
         case LlvmType::Kind::Double:
-        case LlvmType::Kind::Ptr:
             return 8;
         case LlvmType::Kind::Array:
             return static_cast<uint32_t>(t.arrayLen) * (t.elem ? typeSize(*t.elem) : 0);

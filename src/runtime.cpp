@@ -170,8 +170,8 @@ TypedValue LinkedInstance::getGlobal(std::string_view exportName) const {
 // Runtime & Linker
 // ============================================================================
 
-Runtime::Runtime(uint32_t maxBlockSize)
-    : mem_(maxBlockSize),
+Runtime::Runtime(MemoryMode mode, uint32_t maxBlockSize)
+    : mem_(mode, maxBlockSize),
       stack_(kDefaultStackSlots),
       frames_(kMaxCallDepth) {
     // Reserve index 0 as kNullFuncRef sentinel.
@@ -193,9 +193,9 @@ FuncRef Runtime::registerHostFunc(std::string_view modName,
 }
 
 void Runtime::registerHostFuncs(std::ostream& out) {
-    auto readPtrStr = [](MemoryStore& mem, uint64_t p, uint32_t len) {
+    auto readPtrStr = [](MemoryStore& mem, PtrVal p, uint32_t len) {
         std::string s(len, '\0');
-        if (len > 0) mem.readBytes(static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p), s.data(), len);
+        if (len > 0) mem.readBytes(p, 0, s.data(), len);
         return s;
     };
 
@@ -220,57 +220,55 @@ void Runtime::registerHostFuncs(std::ostream& out) {
     registerHostFunc("host", "print_str",
                      FuncType{{ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         out << readPtrStr(mem, args[0].val.u64, args[1].val.u32) << "\n";
+                         out << readPtrStr(mem, args[0].val.u32, args[1].val.u32) << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_i32",
                      FuncType{{ValType::Ptr, ValType::I32, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
                          out << label << ": " << args[2].val.i32 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_i64",
                      FuncType{{ValType::Ptr, ValType::I32, ValType::I64}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
                          out << label << ": " << args[2].val.i64 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_f64",
                      FuncType{{ValType::Ptr, ValType::I32, ValType::F64}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
                          out << label << ": " << args[2].val.f64 << "\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_str",
                      FuncType{{ValType::Ptr, ValType::I32, ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
-                         std::string val   = readPtrStr(mem, args[2].val.u64, args[3].val.u32);
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
+                         std::string val   = readPtrStr(mem, args[2].val.u32, args[3].val.u32);
                          out << label << ": \"" << val << "\"\n";
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_handle",
                      FuncType{{ValType::Ptr, ValType::I32, ValType::Ptr}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
-                         uint64_t p        = args[2].val.u64;
-                         HandleId h        = static_cast<HandleId>(p >> 32);
-                         uint32_t off      = static_cast<uint32_t>(p);
-                         if (h == kNullHandle) {
-                             out << label << ": null off=" << off << "\n";
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
+                         MemoryStore::PtrInfo info = mem.describePtr(args[2].val.u32);
+                         if (info.handle == kNullHandle) {
+                             out << label << ": null off=" << info.offset << "\n";
                          } else {
-                             out << label << ": h=" << h << " off=" << off
-                                 << " len=" << mem.byteLen(h) << "\n";
+                             out << label << ": h=" << info.handle << " off=" << info.offset
+                                 << " len=" << info.len << "\n";
                          }
                          return std::vector<TypedValue>{};
                      });
     registerHostFunc("host", "trace_mem_stats",
                      FuncType{{ValType::Ptr, ValType::I32}, {}},
                      [&out, readPtrStr](MemoryStore& mem, const std::vector<TypedValue>& args) {
-                         std::string label = readPtrStr(mem, args[0].val.u64, args[1].val.u32);
+                         std::string label = readPtrStr(mem, args[0].val.u32, args[1].val.u32);
                          MemoryStats st    = mem.stats();
                          out << label
                              << ": live_blocks=" << st.liveBlocks
@@ -309,42 +307,34 @@ std::string_view rustAllocWatSource() noexcept {
 ;; growth helpers. Loaded once per Runtime instance and imported by compiled Rust
 ;; modules via first-class `ptr` capability handles (zero marshaling).
 ;;
-;; RawVecInner layout (64-bit / wasm64):
-;;   offset 0: cap: i64 (usize)
-;;   offset 8: ptr: ptr (Unique<u8>)
+;; RawVecInner layout (32-bit / wasm32):
+;;   offset 0: cap: i32 (usize)
+;;   offset 4: ptr: ptr (Unique<u8>)
 (module
-  ;; raw_vec_finish_grow(self: ptr, new_cap: i64, elem_size: i64) -> ptr
-  ;;
-  ;; Allocates (if old_cap == 0) or reallocates (if old_cap != 0) a buffer for
-  ;; `new_cap * elem_size` bytes, returning the new `ptr` handle. Traps on invalid
-  ;; arguments, byte-size overflow (> i32::MAX), or OOM (null allocation).
   (func $raw_vec_finish_grow (export "raw_vec_finish_grow")
-    (param $self ptr) (param $new_cap i64) (param $elem_size i64)
+    (param $self ptr) (param $new_cap i32) (param $elem_size i32)
     (result ptr)
     (local $new_bytes i32)
-    (local $old_cap i64)
+    (local $old_cap i32)
     (local $new_ptr ptr)
 
-    ;; Reject non-positive elem_size or new_cap (ZST overflow or invalid capacity)
-    (if (i32.or (i64.le_s (local.get $elem_size) (i64.const 0))
-                (i64.le_s (local.get $new_cap) (i64.const 0)))
+    (if (i32.or (i32.le_s (local.get $elem_size) (i32.const 0))
+                (i32.le_s (local.get $new_cap) (i32.const 0)))
       (then (unreachable)))
 
-    ;; Overflow check: new_cap * elem_size must fit in signed 32-bit byte count (<= 0x7fffffff)
-    (if (i64.gt_u (local.get $new_cap)
-                  (i64.div_u (i64.const 2147483647) (local.get $elem_size)))
+    (if (i32.gt_u (local.get $new_cap)
+                  (i32.div_u (i32.const 2147483647) (local.get $elem_size)))
       (then (unreachable)))
 
-    (local.set $new_bytes
-      (i32.wrap_i64 (i64.mul (local.get $new_cap) (local.get $elem_size))))
-    (local.set $old_cap (ptr.read_i64 (local.get $self) (i32.const 0)))
+    (local.set $new_bytes (i32.mul (local.get $new_cap) (local.get $elem_size)))
+    (local.set $old_cap (ptr.read_i32 (local.get $self) (i32.const 0)))
 
-    (if (i64.eqz (local.get $old_cap))
+    (if (i32.eqz (local.get $old_cap))
       (then
         (local.set $new_ptr (ptr.alloc (local.get $new_bytes))))
       (else
         (local.set $new_ptr
-          (ptr.realloc (ptr.read_ptr (local.get $self) (i32.const 8))
+          (ptr.realloc (ptr.read_ptr (local.get $self) (i32.const 4))
                        (local.get $new_bytes)))))
 
     (if (ptr.is_null (local.get $new_ptr))
@@ -353,77 +343,63 @@ std::string_view rustAllocWatSource() noexcept {
     (local.get $new_ptr)
   )
 
-  ;; raw_vec_grow_amortized(self: ptr, len: i64, additional: i64, elem_size: i64)
-  ;;
-  ;; Grows RawVecInner capacity to at least max(old_cap * 2, len + additional, min_non_zero_cap),
-  ;; reallocates the backing buffer, and updates self.cap (offset 0) and self.ptr (offset 8).
   (func $raw_vec_grow_amortized (export "raw_vec_grow_amortized")
-    (param $self ptr) (param $len i64) (param $additional i64) (param $elem_size i64)
-    (local $old_cap i64)
-    (local $required_cap i64)
-    (local $doubled i64)
-    (local $min_cap i64)
-    (local $new_cap i64)
+    (param $self ptr) (param $len i32) (param $additional i32) (param $elem_size i32)
+    (local $old_cap i32)
+    (local $required_cap i32)
+    (local $doubled i32)
+    (local $min_cap i32)
+    (local $new_cap i32)
     (local $new_ptr ptr)
 
-    ;; Reject non-positive elem_size or negative len/additional
-    (if (i32.or (i64.le_s (local.get $elem_size) (i64.const 0))
-                (i32.or (i64.lt_s (local.get $len) (i64.const 0))
-                        (i64.lt_s (local.get $additional) (i64.const 0))))
+    (if (i32.or (i32.le_s (local.get $elem_size) (i32.const 0))
+                (i32.or (i32.lt_s (local.get $len) (i32.const 0))
+                        (i32.lt_s (local.get $additional) (i32.const 0))))
       (then (unreachable)))
 
-    ;; required_cap = len + additional (trap on overflow)
-    (local.set $required_cap (i64.add (local.get $len) (local.get $additional)))
-    (if (i32.or (i64.lt_u (local.get $required_cap) (local.get $len))
-                (i64.lt_s (local.get $required_cap) (i64.const 0)))
+    (local.set $required_cap (i32.add (local.get $len) (local.get $additional)))
+    (if (i32.or (i32.lt_u (local.get $required_cap) (local.get $len))
+                (i32.lt_s (local.get $required_cap) (i32.const 0)))
       (then (unreachable)))
 
-    (local.set $old_cap (ptr.read_i64 (local.get $self) (i32.const 0)))
-    (if (i64.lt_s (local.get $old_cap) (i64.const 0))
+    (local.set $old_cap (ptr.read_i32 (local.get $self) (i32.const 0)))
+    (if (i32.lt_s (local.get $old_cap) (i32.const 0))
       (then (unreachable)))
 
-    ;; doubled = old_cap * 2 (trap if doubling overflows signed i64)
-    (if (i64.gt_u (local.get $old_cap) (i64.const 4611686018427387903))
+    (if (i32.gt_u (local.get $old_cap) (i32.const 1073741823))
       (then (unreachable)))
-    (local.set $doubled (i64.shl (local.get $old_cap) (i64.const 1)))
+    (local.set $doubled (i32.shl (local.get $old_cap) (i32.const 1)))
 
-    ;; cap = max(doubled, required_cap)
     (local.set $new_cap
       (select (local.get $doubled)
               (local.get $required_cap)
-              (i64.gt_u (local.get $doubled) (local.get $required_cap))))
+              (i32.gt_u (local.get $doubled) (local.get $required_cap))))
 
-    ;; min_cap matches Rust RawVec::MIN_NON_ZERO_CAP:
-    ;;   8 if elem_size == 1, 4 if elem_size <= 1024, else 1
     (local.set $min_cap
-      (select (i64.const 8)
-              (select (i64.const 4)
-                      (i64.const 1)
-                      (i64.le_u (local.get $elem_size) (i64.const 1024)))
-              (i64.eq (local.get $elem_size) (i64.const 1))))
+      (select (i32.const 8)
+              (select (i32.const 4)
+                      (i32.const 1)
+                      (i32.le_u (local.get $elem_size) (i32.const 1024)))
+              (i32.eq (local.get $elem_size) (i32.const 1))))
 
-    ;; new_cap = max(new_cap, min_cap)
     (local.set $new_cap
       (select (local.get $new_cap)
               (local.get $min_cap)
-              (i64.gt_u (local.get $new_cap) (local.get $min_cap))))
+              (i32.gt_u (local.get $new_cap) (local.get $min_cap))))
 
     (local.set $new_ptr
       (call $raw_vec_finish_grow (local.get $self) (local.get $new_cap) (local.get $elem_size)))
 
-    (ptr.write_i64 (local.get $self) (i32.const 0) (local.get $new_cap))
-    (ptr.write_ptr (local.get $self) (i32.const 8) (local.get $new_ptr))
+    (ptr.write_i32 (local.get $self) (i32.const 0) (local.get $new_cap))
+    (ptr.write_ptr (local.get $self) (i32.const 4) (local.get $new_ptr))
   )
 
-  ;; raw_vec_grow_one(self: ptr, elem_size: i64)
-  ;;
-  ;; Fast entry point for Vec::push cold path: grows capacity for one additional element.
   (func $raw_vec_grow_one (export "raw_vec_grow_one")
-    (param $self ptr) (param $elem_size i64)
+    (param $self ptr) (param $elem_size i32)
     (call $raw_vec_grow_amortized
       (local.get $self)
-      (ptr.read_i64 (local.get $self) (i32.const 0))
-      (i64.const 1)
+      (ptr.read_i32 (local.get $self) (i32.const 0))
+      (i32.const 1)
       (local.get $elem_size))
   )
 )
@@ -519,7 +495,7 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
                 inst->globals_[i] = Slot::fromFuncRef(inst->funcRefs_[g.initIndex]);
                 break;
             case CompiledGlobal::InitKind::PtrData:
-                inst->globals_[i].u64 = static_cast<uint64_t>(inst->dataHandles_[g.initIndex]) << 32;
+                inst->globals_[i] = Slot::fromPtr(inst->dataHandles_[g.initIndex]);
                 break;
         }
     }
@@ -832,15 +808,18 @@ struct JitRuntimeBridge {
     }
     static int trapMemRead(JitContext* ctx, HandleId h, uint32_t off, uint32_t len) {
         try {
-            (void)ctx->mem->checkedReadPtr(h, off, len);
-            throw TrapError("memory trap: read check failed");
+            ctx->mem->trapReadAccess(h, off, len);
         } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
     }
     static int trapMemWrite(JitContext* ctx, HandleId h, uint32_t off, uint32_t len) {
         try {
-            (void)ctx->mem->checkedWritePtr(h, off, len);
-            throw TrapError("memory trap: write check failed");
+            ctx->mem->trapWriteAccess(h, off, len);
         } catch (...) { ctx->pendingTrap = std::current_exception(); return 1; }
+    }
+    static uint8_t* softVAddrMiss(JitContext* ctx, PtrVal p, uint32_t off, uint32_t len, uint32_t isWrite) {
+        try {
+            return ctx->mem->softVAddrMiss(p, off, len, isWrite != 0);
+        } catch (...) { ctx->pendingTrap = std::current_exception(); return nullptr; }
     }
     static int trapMsg(JitContext* ctx, const char* msg) {
         ctx->pendingTrap = std::make_exception_ptr(TrapError(msg));
@@ -865,6 +844,7 @@ static const JitHelpers kJitHelpers = {
     &JitRuntimeBridge::memCmp,
     &JitRuntimeBridge::trapMemRead,
     &JitRuntimeBridge::trapMemWrite,
+    &JitRuntimeBridge::softVAddrMiss,
     &JitRuntimeBridge::trapMsg,
     &JitRuntimeBridge::popcnt32,
     &JitRuntimeBridge::popcnt64,
@@ -872,7 +852,7 @@ static const JitHelpers kJitHelpers = {
 
 void Runtime::ensureJitCompiled(LinkedInstance* inst) {
     if (!inst->jitCompiled_) {
-        inst->jitCode_     = compileModuleJit(*inst->mod_);
+        inst->jitCode_     = compileModuleJit(*inst->mod_, mem_.mode());
         inst->jitCompiled_ = true;
     }
 }
@@ -906,7 +886,8 @@ bool Runtime::executeGuestJit(LinkedInstance* inst,
     ctx.maxCallDepth   = static_cast<uint32_t>(kMaxCallDepth);
     ctx.syncMemory();
 
-    int rc = fnPtr(&ctx, argBase);
+    int rc = 0;
+    mem_.withMmapGuard([&]() { rc = fnPtr(&ctx, argBase); });
     if (rc != 0) {
         if (ctx.pendingTrap) {
             std::rethrow_exception(ctx.pendingTrap);
@@ -925,6 +906,23 @@ bool Runtime::executeGuestJit(LinkedInstance* inst,
 #endif
 
 void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase) {
+    switch (mem_.mode()) {
+        case MemoryMode::Packed32:
+            executeGuestImpl<MemoryMode::Packed32>(startInst, definedFuncIdx, argBase);
+            return;
+        case MemoryMode::SoftVAddr:
+            executeGuestImpl<MemoryMode::SoftVAddr>(startInst, definedFuncIdx, argBase);
+            return;
+        case MemoryMode::MmapTlsf:
+            mem_.withMmapGuard([&]() {
+                executeGuestImpl<MemoryMode::MmapTlsf>(startInst, definedFuncIdx, argBase);
+            });
+            return;
+    }
+}
+
+template <MemoryMode Mode>
+void Runtime::executeGuestImpl(LinkedInstance* startInst, uint32_t definedFuncIdx, Slot* argBase) {
     LinkedInstance* inst = startInst;
     const CompiledFunc* allFuncs    = inst->mod_->funcs.data();
     Slot*               globals     = inst->globals_.data();
@@ -950,13 +948,44 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     const Block* blocks       = mem.blocksData();
     const uint8_t* blockFlags = mem.blockFlagsData();
     uint32_t blockCount       = mem.blocksCount();
+    SoftTlbEntry* softTlb     = mem.softTlbData();
+    uint8_t* mmapBase         = mem.mmapBase();
     const FuncEntry* funcTable = funcTable_.data();
     const size_t funcTableSize = funcTable_.size();
 
+    auto readMem = [&]<typename T>(PtrVal p, uint32_t off) -> T {
+        if constexpr (Mode == MemoryMode::Packed32) {
+            return mem.readPodPacked32<T>(blocks, blockCount, p, off);
+        } else if constexpr (Mode == MemoryMode::SoftVAddr) {
+            return mem.readPodSoftVAddr<T>(softTlb, p, off);
+        } else {
+            return MemoryStore::readPodMmap<T>(mmapBase, p, off);
+        }
+    };
+    auto writeMem = [&]<typename T>(PtrVal p, uint32_t off, T val) {
+        if constexpr (Mode == MemoryMode::Packed32) {
+            mem.writePodPacked32<T>(blocks, blockFlags, blockCount, p, off, val);
+        } else if constexpr (Mode == MemoryMode::SoftVAddr) {
+            mem.writePodSoftVAddr<T>(softTlb, p, off, val);
+        } else {
+            MemoryStore::writePodMmap<T>(mmapBase, p, off, val);
+        }
+    };
+    auto ptrAddOp = [](PtrVal p, uint32_t delta) -> PtrVal {
+        if constexpr (Mode == MemoryMode::Packed32) {
+            return (p & ~MemoryStore::kPackedOffsetMask) |
+                   ((p + delta) & MemoryStore::kPackedOffsetMask);
+        } else {
+            return p + delta;
+        }
+    };
+
 #define REFRESH_MEM_CACHE() do { \
-    blocks     = mem.blocksData(); \
-    blockFlags = mem.blockFlagsData(); \
-    blockCount = mem.blocksCount(); \
+    if constexpr (Mode == MemoryMode::Packed32) { \
+        blocks     = mem.blocksData(); \
+        blockFlags = mem.blockFlagsData(); \
+        blockCount = mem.blocksCount(); \
+    } \
 } while (0)
 
     auto bindInstance = [&](LinkedInstance* nextInst) {
@@ -1484,82 +1513,70 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
     CASE(FuncRefToI32)      { sp[-1].u64 = sp[-1].funcref; DISPATCH(); }
     CASE(FuncRefFromI32)    { sp[-1].u64 = sp[-1].u32; DISPATCH(); }
 
-    // ---- Packed i64 Pointer Ops ----
+    // ---- 32-bit Pointer Ops ----
     CASE(PtrAdd) {
         --sp;
-        uint64_t p = sp[-1].u64;
-        sp[-1].u64 = (p & 0xFFFFFFFF00000000ULL) | static_cast<uint32_t>(static_cast<uint32_t>(p) + sp[0].u32);
+        sp[-1].u64 = ptrAddOp(sp[-1].u32, sp[0].u32);
         DISPATCH();
     }
     CASE(PtrAlloc) {
-        sp[-1].u64 = static_cast<uint64_t>(mem.alloc(sp[-1].u32)) << 32;
+        sp[-1].u64 = mem.alloc(sp[-1].u32);
         REFRESH_MEM_CACHE();
         DISPATCH();
     }
     CASE(PtrFree) {
-        uint64_t p = (--sp)->u64;
-        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.free: non-zero pointer offset");
-        mem.free(static_cast<HandleId>(p >> 32));
+        mem.free((--sp)->u32);
         DISPATCH();
     }
     CASE(PtrFrameAlloc) {
-        sp[-1].u64 = static_cast<uint64_t>(mem.allocFrame(sp[-1].u32)) << 32;
+        sp[-1].u64 = mem.allocFrame(sp[-1].u32);
         REFRESH_MEM_CACHE();
         DISPATCH();
     }
     CASE(PtrFrameFree) {
-        uint64_t p = (--sp)->u64;
-        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.frame_free: non-zero pointer offset");
-        mem.freeFrame(static_cast<HandleId>(p >> 32));
+        mem.freeFrame((--sp)->u32);
         DISPATCH();
     }
     CASE(PtrRealloc) {
         --sp;
-        uint64_t p = sp[-1].u64;
-        if (static_cast<uint32_t>(p) != 0) [[unlikely]] throw TrapError("ptr.realloc: non-zero pointer offset");
-        sp[-1].u64 = static_cast<uint64_t>(mem.realloc(static_cast<HandleId>(p >> 32), sp[0].u32)) << 32;
+        sp[-1].u64 = mem.realloc(sp[-1].u32, sp[0].u32);
+        REFRESH_MEM_CACHE();
         DISPATCH();
     }
     CASE(PtrLen) {
-        sp[-1].u32 = mem.byteLen(static_cast<HandleId>(sp[-1].u64 >> 32));
+        sp[-1].u64 = mem.byteLen(sp[-1].u32);
         DISPATCH();
     }
     CASE(PtrData) {
-        (sp++)->u64 = static_cast<uint64_t>(dataHandles[ins.b]) << 32;
+        (sp++)->u64 = dataHandles[ins.b];
         DISPATCH();
     }
 
-    CASE(PtrReadU8)  { --sp; uint64_t p = sp[-1].u64; sp[-1].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
-    CASE(PtrReadI8)  { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
-    CASE(PtrReadU16) { --sp; uint64_t p = sp[-1].u64; sp[-1].u32 = mem.readPodFast<uint16_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
-    CASE(PtrReadI16) { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int16_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
-    CASE(PtrReadI32) { --sp; uint64_t p = sp[-1].u64; sp[-1].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
-    CASE(PtrReadI64) { --sp; uint64_t p = sp[-1].u64; sp[-1].i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[0].u32); DISPATCH(); }
+    CASE(PtrReadU8)  { --sp; sp[-1].u64 = readMem.template operator()<uint8_t>(sp[-1].u32, sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI8)  { --sp; sp[-1].i32 = readMem.template operator()<int8_t>(sp[-1].u32, sp[0].u32); DISPATCH(); }
+    CASE(PtrReadU16) { --sp; sp[-1].u64 = readMem.template operator()<uint16_t>(sp[-1].u32, sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI16) { --sp; sp[-1].i32 = readMem.template operator()<int16_t>(sp[-1].u32, sp[0].u32); DISPATCH(); }
+    CASE(PtrReadI32) { --sp; sp[-1].u64 = static_cast<uint32_t>(readMem.template operator()<int32_t>(sp[-1].u32, sp[0].u32)); DISPATCH(); }
+    CASE(PtrReadI64) { --sp; sp[-1].i64 = readMem.template operator()<int64_t>(sp[-1].u32, sp[0].u32); DISPATCH(); }
 
-    CASE(PtrWriteU8)  { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, static_cast<uint8_t>(sp[2].u32)); DISPATCH(); }
-    CASE(PtrWriteU16) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<uint16_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, static_cast<uint16_t>(sp[2].u32)); DISPATCH(); }
-    CASE(PtrWriteI32) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, sp[2].i32); DISPATCH(); }
-    CASE(PtrWriteI64) { sp -= 3; uint64_t p = sp[0].u64; mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + sp[1].u32, sp[2].i64); DISPATCH(); }
+    CASE(PtrWriteU8)  { sp -= 3; writeMem.template operator()<uint8_t>(sp[0].u32, sp[1].u32, static_cast<uint8_t>(sp[2].u32)); DISPATCH(); }
+    CASE(PtrWriteU16) { sp -= 3; writeMem.template operator()<uint16_t>(sp[0].u32, sp[1].u32, static_cast<uint16_t>(sp[2].u32)); DISPATCH(); }
+    CASE(PtrWriteI32) { sp -= 3; writeMem.template operator()<int32_t>(sp[0].u32, sp[1].u32, sp[2].i32); DISPATCH(); }
+    CASE(PtrWriteI64) { sp -= 3; writeMem.template operator()<int64_t>(sp[0].u32, sp[1].u32, sp[2].i64); DISPATCH(); }
 
     CASE(PtrCopy) {
         sp -= 3;
-        uint64_t dst = sp[0].u64, src = sp[1].u64;
-        mem.copy(static_cast<HandleId>(dst >> 32), static_cast<uint32_t>(dst),
-                 static_cast<HandleId>(src >> 32), static_cast<uint32_t>(src), sp[2].u32);
+        mem.copy(sp[0].u32, 0, sp[1].u32, 0, sp[2].u32);
         DISPATCH();
     }
     CASE(PtrFill) {
         sp -= 3;
-        uint64_t dst = sp[0].u64;
-        mem.fill(static_cast<HandleId>(dst >> 32), static_cast<uint32_t>(dst),
-                 static_cast<uint8_t>(sp[1].u32), sp[2].u32);
+        mem.fill(sp[0].u32, 0, static_cast<uint8_t>(sp[1].u32), sp[2].u32);
         DISPATCH();
     }
     CASE(PtrCmp) {
         sp -= 2;
-        uint64_t a = sp[-1].u64, b = sp[0].u64;
-        sp[-1].i32 = mem.cmp(static_cast<HandleId>(a >> 32), static_cast<uint32_t>(a),
-                             static_cast<HandleId>(b >> 32), static_cast<uint32_t>(b), sp[1].u32);
+        sp[-1].i32 = mem.cmp(sp[-1].u32, 0, sp[0].u32, 0, sp[1].u32);
         DISPATCH();
     }
 
@@ -1599,73 +1616,59 @@ void Runtime::executeGuest(LinkedInstance* startInst, uint32_t definedFuncIdx, S
         DISPATCH();
     }
     CASE(LocalPtrReadI32) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        (sp++)->u64 = static_cast<uint32_t>(readMem.template operator()<int32_t>(locals[ins.a].u32, locals[ins.b].u32));
         DISPATCH();
     }
     CASE(LocalPtrReadI32Imm) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        (sp++)->u64 = static_cast<uint32_t>(readMem.template operator()<int32_t>(locals[ins.a].u32, ins.b));
         DISPATCH();
     }
     CASE(LocalPtrReadI64) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        (sp++)->i64 = readMem.template operator()<int64_t>(locals[ins.a].u32, locals[ins.b].u32);
         DISPATCH();
     }
     CASE(LocalPtrReadI64Imm) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        (sp++)->i64 = readMem.template operator()<int64_t>(locals[ins.a].u32, ins.b);
         DISPATCH();
     }
     CASE(LocalPtrReadU8) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.b].u32);
+        (sp++)->u64 = readMem.template operator()<uint8_t>(locals[ins.a].u32, locals[ins.b].u32);
         DISPATCH();
     }
     CASE(LocalPtrReadU8Imm) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        (sp++)->u64 = readMem.template operator()<uint8_t>(locals[ins.a].u32, ins.b);
         DISPATCH();
     }
     CASE(LocalPtrReadI32ToLocal) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        locals[ins.b].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.a & 0xFFu].u32);
+        locals[ins.b].u64 = static_cast<uint32_t>(readMem.template operator()<int32_t>(locals[ins.a >> 8].u32, locals[ins.a & 0xFFu].u32));
         DISPATCH();
     }
     CASE(LocalPtrReadI32ImmToLocal) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        locals[ins.a & 0xFFu].i32 = mem.readPodFast<int32_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        locals[ins.a & 0xFFu].u64 = static_cast<uint32_t>(readMem.template operator()<int32_t>(locals[ins.a >> 8].u32, ins.b));
         DISPATCH();
     }
     CASE(LocalPtrReadI64ImmToLocal) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        locals[ins.a & 0xFFu].i64 = mem.readPodFast<int64_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b);
+        locals[ins.a & 0xFFu].i64 = readMem.template operator()<int64_t>(locals[ins.a >> 8].u32, ins.b);
         DISPATCH();
     }
     CASE(LocalPtrReadU8ToLocal) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        locals[ins.b].u32 = mem.readPodFast<uint8_t>(blocks, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + locals[ins.a & 0xFFu].u32);
+        locals[ins.b].u64 = readMem.template operator()<uint8_t>(locals[ins.a >> 8].u32, locals[ins.a & 0xFFu].u32);
         DISPATCH();
     }
     CASE(LocalPtrWriteI32Imm) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        mem.writePodFast<int32_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, locals[ins.a & 0xFFu].i32);
+        writeMem.template operator()<int32_t>(locals[ins.a >> 8].u32, ins.b, locals[ins.a & 0xFFu].i32);
         DISPATCH();
     }
     CASE(LocalPtrWriteI64Imm) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        mem.writePodFast<int64_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, locals[ins.a & 0xFFu].i64);
+        writeMem.template operator()<int64_t>(locals[ins.a >> 8].u32, ins.b, locals[ins.a & 0xFFu].i64);
         DISPATCH();
     }
     CASE(LocalPtrWriteU8Imm) {
-        uint64_t p = locals[ins.a >> 8].u64;
-        mem.writePodFast<uint8_t>(blocks, blockFlags, blockCount, static_cast<HandleId>(p >> 32), static_cast<uint32_t>(p) + ins.b, static_cast<uint8_t>(locals[ins.a & 0xFFu].u32));
+        writeMem.template operator()<uint8_t>(locals[ins.a >> 8].u32, ins.b, static_cast<uint8_t>(locals[ins.a & 0xFFu].u32));
         DISPATCH();
     }
     CASE(LocalPtrAddImm) {
-        uint64_t p = locals[ins.a].u64;
-        (sp++)->u64 = (p & 0xFFFFFFFF00000000ULL) | static_cast<uint32_t>(static_cast<uint32_t>(p) + ins.b);
+        (sp++)->u64 = ptrAddOp(locals[ins.a].u32, ins.b);
         DISPATCH();
     }
     CASE(JumpIfLocalGeSmallC) {
