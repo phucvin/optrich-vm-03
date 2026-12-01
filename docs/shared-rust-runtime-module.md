@@ -11,7 +11,7 @@ When compiling `#![no_std]` + `extern crate alloc` Rust crates to SegMem WAT/Was
 1. **Duplicated `liballoc` slow-path bodies across modules:**
    - `RawVec<T>::grow_one` is generic, so `liballoc.rlib` does not ship a precompiled symbol for `RawVec<u32>::grow_one` — `rustc` monomorphizes it directly into each crate's `.ll` file (e.g. `_RNvMs7_NtCs..._5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs..._3dsu`).
    - At `-O`, `rustc` also pulls the non-generic `RawVecInner::finish_grow` / `RawVecInner::grow_amortized` bodies out of `liballoc.rlib`'s inlineable MIR/bitcode into each `.ll` file as `define internal fastcc ...`.
-   - As a result, every Rust module that uses `Vec::push` carries its own 45–60 line copy of `RawVec` growth logic, complete with `sret` `ptr.frame_alloc` frames, `Result` tag unpacking, and `ptr.to_i64`/`ptr.from_i64` sentinel roundtrips. In `examples/`, this repeats across:
+   - As a result, every Rust module that uses `Vec::push` carries its own 45–60 line copy of `RawVec` growth logic, complete with `sret` `ptr.frame_alloc` frames, `Result` tag unpacking, and `ptr.to_i32`/`ptr.from_i32` sentinel roundtrips. In `examples/`, this repeats across:
      - [`examples/llvm_rust/03_heap_vec_and_box.wat`](../examples/llvm_rust/03_heap_vec_and_box.wat) (`$fn_grow_VBu`)
      - [`examples/llvm_rust/07_disjoint_set_library/dsu.wat`](../examples/llvm_rust/07_disjoint_set_library/dsu.wat) (`$fn_grow_5Sx`)
      - [`examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat`](../examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat) (`$fn_grow_cYF`)

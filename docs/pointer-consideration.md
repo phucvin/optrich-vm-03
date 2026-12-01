@@ -124,3 +124,16 @@ Even when a pointer is stored internally as an 8-byte `uint64_t` `(handle << 32)
 * **`.wasm` size overhead is very small (+0% to +4.1%, +1.9% on the largest 10.8 KB benchmark)**, mostly because Binaryen's `coalesce-locals` cannot merge `ptr` and `i64` locals into a single local type run and `ptr.null`/`ptr.is_null`/`ptr.eq` use 2-byte `0xFE` prefixed opcodes instead of 1-byte `i64` opcodes.
 * **Runtime performance is essentially neutral** (within noise on most benchmarks, and ~12% faster on `16 reactive signals` JIT), while gaining full compile-time and link-time `ptr` type safety and self-documenting WAT.
 
+---
+
+## 6. Evolution to 32-bit `ptr` (`wasm32-unknown-unknown`) & Pluggable `MemoryMode` Backends
+
+Following the `ValType::Ptr` (`0x6E`) transition, `segmem-vm-01` narrowed `ptr` from **64-bit** `(segment_id: u32, offset: u32)` to an opaque **32-bit** value targeting standard **`wasm32-unknown-unknown`** (`sizeof(void*) == 4`, `ptr.to_i32` / `ptr.from_i32`, 4-byte `ptr.read_ptr` / `ptr.write_ptr`).
+
+* **Why 32-bit `ptr`:** Eliminates the need for nightly Rust / `-Z build-std` (`wasm32-unknown-unknown` is a stable Tier 2 target with prebuilt `core`/`alloc`), removes `i32.wrap_i64` index conversions, shrinks guest heap footprints by **~29–32%**, and shrinks multi-module `.wasm` sizes by **2–5%**.
+* **Pluggable runtime backends (`--mem-mode=vaddr|packed|mmap`):** Because `ptr` (`0x6E`) is an opaque value type in the ISA, the exact same `.wasm` bytecode runs unchanged across three runtime representations:
+  * **`vaddr` (default):** 32-bit software virtual address space (2-level page table + L1 software TLB) with full 4 GiB capacity, per-allocation OOB/UAF/RO traps, and zero-copy `attachExternal`.
+  * **`packed`:** 32-bit bit-packed `(segment_id: u12 << 20) | offset: u20` (4,095 live segments, ~1 MiB max allocation) with direct O(1) `blocks[p >> 20]` lookup.
+  * **`mmap`:** 8 GiB guard-paged `mmap` reservation + out-of-band O(1) TLSF allocator with branchless direct loads/stores (`*(T*)(base + (uint32_t)(p + off))`) and `SIGSEGV` → `TrapError` guard pages.
+* **Benchmarks & full design:** See [`docs/targeting-wasm32.md`](targeting-wasm32.md) (including §6 A/B/C benchmark results across `wasm64` vs. `wasm32` `packed`/`vaddr`/`mmap`).
+

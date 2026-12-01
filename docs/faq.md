@@ -7,19 +7,19 @@
 `segmem-vm-01` is a clean-slate design tailored for **unmodified systems languages** (C, C++, Rust) and **zero-copy cross-module composition**:
 
 * **No GC & no Split Blocks:** Every allocation is a single flat byte segment (`ptr.alloc`, `ptr.free`, `ptr.realloc`). Normal C/Rust layouts (`sizeof`, `offsetof`, `memcpy`, unions, interior pointers, mixed pointer/scalar structs) work directly without separating pointer fields from scalar fields or maintaining GC write barriers.
-* **Unified 64-bit `ptr` (`0x6E`) type:** Dropping read-only handle variants, generation counters, ownership bits, and `mem.span` reduces every pointer to a packed 64-bit `(segment_id: u32, offset: u32)` value. Every VM `Value` stack slot fits in **8 bytes**, matching native 64-bit `sizeof(void*)`.
+* **Unified 32-bit `ptr` (`0x6E`) type:** Dropping read-only handle variants, generation counters, ownership bits, and `mem.span` reduces every pointer to an opaque 32-bit value backed by a pluggable `MemoryMode` (`vaddr`, `packed`, or `mmap`). Every `ptr` fits in 4 bytes in guest memory (matching standard `wasm32-unknown-unknown` `sizeof(void*) == 4`) and in a single **8-byte** VM `Slot` on the operand stack.
 
 See [Architecture & Memory Model](architecture.md) for the full design rationale.
 
 ---
 
-### If segment IDs are just 32-bit integers and can be forged, isn't that unsafe?
+### If `ptr` values are just 32-bit integers and can be forged, isn't that unsafe?
 
 `segmem-vm-01` explicitly scopes its security boundary to **host memory safety**, not guest-to-guest isolation:
 
-* Every `ptr.read_*` / `ptr.write_*` bounds-checks both the segment ID (`id < blocks.size()`) and the byte range (`off + width <= blk.size`).
-* Freed segments have `blk.size` set to `0`, so reads/writes through a freed pointer and double-frees trap cleanly instead of touching freed host memory.
-* A buggy or malicious guest that forges a pointer (e.g., via `ptr.from_i64` or memory corruption) can trap or corrupt other live guest segments inside the shared `MemoryStore`, but **can never read or corrupt host memory**.
+* In `vaddr` (default) and `packed` modes, every `ptr.read_*` / `ptr.write_*` bounds-checks the resolved segment and byte range, and freed segments are unmapped / have `blk.size` set to `0`, so use-after-free and double-frees trap cleanly instead of touching freed host memory.
+* In `mmap` mode, accesses are sandboxed inside an 8 GiB guard-paged `mmap` reservation (`SIGSEGV` → `TrapError`), static `(data ...)` segments are `PROT_READ`, and double-frees trap via out-of-band TLSF metadata.
+* A buggy or malicious guest that forges a pointer (e.g., via `ptr.from_i32` or memory corruption) can trap or corrupt other live guest allocations inside the shared `MemoryStore`, but **can never read or corrupt host memory**.
 
 ---
 
@@ -27,7 +27,7 @@ See [Architecture & Memory Model](architecture.md) for the full design rationale
 
 Standard `wasm32` erases pointer provenance into flat 32-bit offsets inside a single linear memory. Once lowered to `wasm32`, a transpiler cannot reliably distinguish pointers from integers or recover which allocation a pointer belongs to, so idiomatic Rust/C structs (e.g., `&[T]`, `Vec<T>`, structs containing pointers) cannot be automatically lowered to per-allocation `ptr` values for zero-copy sharing across modules.
 
-Lowering directly from **LLVM IR** preserves opaque `ptr` types, allowing `llvm2wat` to map every pointer uniformly to a packed 64-bit `ptr` (`(segment_id << 32) | offset`) while keeping guest C/C++/Rust code idiomatic.
+Lowering directly from **LLVM IR** (`wasm32-unknown-unknown`) preserves opaque `ptr` types, allowing `llvm2wat` to map every pointer uniformly to a 32-bit `ptr` (`0x6E`) while keeping guest C/C++/Rust code idiomatic.
 
 See [Standard `wasm32` Transpiler (Deprecated)](standard-wasm32-transpiler.md) and [LLVM IR → SegMem WAT Backend](llvm-ir-backend.md).
 
@@ -46,11 +46,11 @@ See [Memory Access Performance §4](memory-access-performance.md#4-comparison-wi
 
 ## LLVM IR, Targets & Compilation Pipeline
 
-### Why does `segmem-vm-01` target `wasm64-unknown-unknown` (and nightly Rust) instead of `wasm32-unknown-unknown`?
+### Why does `segmem-vm-01` target `wasm32-unknown-unknown` (and how do 32-bit `ptr` values work)?
 
-In `segmem-vm-01`, every native pointer is an 8-byte `ptr` (`0x6E`) packing `(segment_id: u32, offset: u32)`. Targeting `wasm64-unknown-unknown` makes `clang`/`clang++` and `rustc` emit LLVM IR with `sizeof(void*) == 8` and 64-bit `usize`/`size_t` out of the box, so struct field offsets, fat pointers (`&[T]`, `&dyn Trait`), and `offsetof` match the VM's 64-bit pointer representation without rewriting struct layouts.
+In `segmem-vm-01`, every native pointer is a 4-byte `ptr` (`0x6E`) matching standard `wasm32-unknown-unknown` (`sizeof(void*) == 4`, 32-bit `usize`/`size_t`). Targeting `wasm32-unknown-unknown` means **stable Rust Tier 2** (`rustc --target wasm32-unknown-unknown`, with prebuilt `core`/`alloc` rlibs—no nightly or `-Z build-std` required) and standard `clang --target=wasm32-unknown-unknown` emit LLVM IR whose struct layouts, fat pointers (`&[T]`, `&dyn Trait`), and `offsetof` match the VM directly, while shrinking guest heap footprints ~30% compared to the earlier 64-bit `wasm64` prototype.
 
-For Rust, `wasm64-unknown-unknown` is a Tier 3 target without prebuilt `core`/`alloc` rlibs, so regenerating `.ll` files uses nightly `rustc` with `-Z build-std=core,alloc` (via `scripts/regen_ll.sh`).
+At runtime, the same `.wasm` bytecode runs unchanged across three selectable `MemoryMode` backends (`--mem-mode=vaddr|packed|mmap`): `vaddr` (default, 32-bit software virtual address space with full 4 GiB capacity + per-allocation OOB/UAF traps), `packed` (`(segment_id: u12 << 20) | offset: u20` direct table lookup), and `mmap` (8 GiB guard-paged `mmap` + out-of-band TLSF allocator). See [Targeting `wasm32-unknown-unknown`](targeting-wasm32.md) for the full design and A/B/C benchmarks.
 
 ---
 
@@ -101,10 +101,10 @@ Two categories of blocks are already allocated in the shared `MemoryStore` by th
 #### Concrete example: `examples/llvm_rust/03_heap_vec_and_box`
 
 * **5 `(data ...)` segments:** `"before"` (6 B) + `"list_sum"` (8 B) + `"vec_len"` (7 B) + `"vec_sum"` (7 B) + `"after"` (5 B) = **5 blocks, 33 bytes**
-* **1 stack frame in `main()`:** `(ptr.frame_alloc (i32.const 24))` = **1 block, 24 bytes**
-* **Baseline at `before:`:** `live_blocks=6 live_bytes=57`
+* **1 stack frame in `main()`:** `(ptr.frame_alloc (i32.const 12))` = **1 block, 12 bytes**
+* **Baseline at `before:`:** `live_blocks=6 live_bytes=45`
 
-Returning to the exact same `live_blocks=6 live_bytes=57` at `after:` (with `total_allocs=13 total_frees=7`) proves that every heap allocation performed inside `main()` was freed with zero leaks.
+Returning to the exact same `live_blocks=6 live_bytes=45` at `after:` (with `total_allocs=11 total_frees=5`) proves that every heap allocation performed inside `main()` was freed with zero leaks.
 
 #### Per-instance independence & why `(data ...)` segments are copied instead of aliased
 
@@ -145,19 +145,19 @@ See [Memory Access Performance](memory-access-performance.md) for the full break
 
 ---
 
-### Are `ptr.read_ptr` / `ptr.read_f64` different from `ptr.read_i64` at runtime?
+### Are `ptr.read_ptr` / `ptr.read_f32` / `ptr.read_f64` different from `ptr.read_i32` / `ptr.read_i64` at runtime?
 
-At runtime, no—`ptr` values are 8-byte packed `(segment_id << 32) | offset` bit patterns and `f32`/`f64` values are raw 4-byte/8-byte IEEE-754 bit patterns stored in the same 8-byte `Value` slot. The typed `ptr.read_*` / `ptr.write_*` opcodes exist for WAT readability and static type validation, and are unified to untyped 32-bit/64-bit loads and stores in internal VM bytecode.
+At runtime, no—`ptr` values are 4-byte 32-bit bit patterns (stored zero-extended in the 8-byte VM `Slot`), `f32` is a raw 4-byte IEEE-754 bit pattern, and `f64` is a raw 8-byte IEEE-754 bit pattern. The typed `ptr.read_*` / `ptr.write_*` opcodes exist for WAT readability and static type validation, and are unified to untyped 32-bit/64-bit loads and stores in internal VM bytecode.
 
 ---
 
 ### Why do `ptr.read_*` / `ptr.write_*` take an extra `offset: i32` operand when `ptr` already contains an offset?
 
-Even though a `ptr` packs `(segment_id << 32) | base_offset`, every `ptr.read_* (p: ptr, off: i32)` and `ptr.write_* (p: ptr, off: i32, val: T)` takes a second `i32` displacement (added with 32-bit wrapping arithmetic to `p`'s low 32 bits before bounds checking; pass `0` to read directly at `p`):
+Even though a `ptr` already points to a byte offset within its segment (or 32-bit virtual address), every `ptr.read_* (p: ptr, off: i32)` and `ptr.write_* (p: ptr, off: i32, val: T)` takes a second `i32` displacement (added to `p` before bounds checking; pass `0` to read directly at `p`):
 
-1. **Avoids `ptr.add` / repacking on struct fields and array indexing:** Accessing `p->field` (e.g., `+12`) or `buf[off]` would otherwise require emitting a `ptr.add` before every load/store. Folding `off` into the load/store performs the 32-bit addition directly on the unpacked low half in one instruction.
+1. **Avoids `ptr.add` on struct fields and array indexing:** Accessing `p->field` (e.g., `+12`) or `buf[off]` would otherwise require emitting a `ptr.add` before every load/store. Folding `off` into the load/store performs the addition directly in one instruction.
 2. **Enables VM/JIT superinstruction fusion:** The bytecode compiler (`src/compiler.cpp`) fuses `local.get $p` + `i32.const k` (or `local.get $off`) + `ptr.read_*` into single superinstructions (`LocalPtrReadI32Imm`, `LocalPtrReadI32`, and `*ToLocal` variants), eliminating intermediate stack pushes and dispatches.
-3. **Keeps the base pointer invariant for hoisting:** Leaving `$p` unchanged while varying `off` makes `segment_id` (`p >> 32`) manifestly loop-invariant, simplifying `blocks[p >> 32]` hoisting compared to mutating `$p` with `ptr.add`.
+3. **Keeps the base pointer invariant for hoisting:** Leaving `$p` unchanged while varying `off` keeps the base segment/TLB lookup manifestly loop-invariant, simplifying hoisting compared to mutating `$p` with `ptr.add`.
 4. **Continuity from the original `(handle, i32)` ISA:** Retaining the `(p, off)` shape when migrating from `mem.read_* (h: handle, off: i32)` preserved existing superinstructions and `llvm2wat` struct/array lowering patterns.
 
 See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-adopted) for the full design rationale.
@@ -174,18 +174,18 @@ See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-ad
    * In hand-written WAT, functions can be passed directly as `funcref` values (`ref.func $fn`) and invoked with `(call_ref (type $sig) ...)`.
 
 2. **How C / C++ / Rust function pointers fit into `ptr` (`src/llvm2wat.cpp`):**
-   * Because LLVM uses opaque `ptr` for both data and function pointers (so function pointers can live in structs, arrays, vtables, and `Option<fn(...)>`), `llvm2wat` packs a function pointer into a 64-bit `ptr` with `segment_id = 0` and `offset = funcref_id`:
+   * Because LLVM uses opaque `ptr` for both data and function pointers (so function pointers can live in structs, arrays, vtables, and `Option<fn(...)>`), `llvm2wat` packs a function pointer into a 32-bit `ptr` in the reserved low address range (`0x0000_0001..0x0000_FFFF`, i.e., segment 0 in `packed` or guard page 0 in `vaddr`/`mmap`):
      ```wat
-     (ptr.from_i64 (i64.extend_i32_u (funcref.to_i32 (ref.func $fn))))
+     (ptr.from_i32 (funcref.to_i32 (ref.func $fn)))
      ```
    * Because every valid `FuncRef` is `>= 1`, a valid function pointer is always non-zero, preserving C null checks and Rust's `Option<fn(...)>` niche optimization.
-   * Static function pointers and vtables (such as Rust `&dyn Trait` or C++ vtables) are stored in `(data ...)` segments and patched at instantiation time by `(start $__segmem_init)` using `ptr.write_i64` with the instance's `ref.func` IDs.
+   * Static function pointers and vtables (such as Rust `&dyn Trait` or C++ vtables) are stored in `(data ...)` segments and patched at instantiation time by `(start $__segmem_init)` using `ptr.write_i32` with the instance's `ref.func` IDs.
 
 3. **Indirect calls (`call_ref`):**
-   * Indirect calls unpack the low 32-bit `FuncRef` ID and dispatch through a deduplicated `(type $__sig_N ...)`:
+   * Indirect calls unpack the 32-bit `FuncRef` ID and dispatch through a deduplicated `(type $__sig_N ...)`:
      ```wat
      (call_ref (type $__sig_N) args...
-       (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 $fn_ptr))))
+       (funcref.from_i32 (ptr.to_i32 $fn_ptr)))
      ```
    * `funcref.to_i32` and `funcref.from_i32` are zero-cost bit-casts on the 8-byte VM `Slot`.
 
@@ -194,7 +194,7 @@ See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-ad
 
 5. **Host safety:**
    * Every `call_ref` validates at runtime that `fref != 0` (non-null), `fref < funcTableSize` (in bounds), and `entry.sig == expectedType` (exact signature match), trapping cleanly on null, forged, or wrong-signature function pointers.
-   * Accidentally dereferencing a function pointer as data (`ptr.read_*` / `ptr.write_*`) also traps cleanly because its high 32 bits are `segment_id = 0` (the reserved null segment).
+   * Accidentally dereferencing a function pointer as data (`ptr.read_*` / `ptr.write_*`) also traps cleanly because IDs `1..65535` live in the reserved unmapped guard page (`vaddr`/`mmap`) or segment 0 (`packed`).
 
 **Examples:** Start with [`examples/llvm_rust/06_fn_pointers_and_dyn_trait.rs`](../examples/llvm_rust/06_fn_pointers_and_dyn_trait.rs) → [`06_fn_pointers_and_dyn_trait.wat`](../examples/llvm_rust/06_fn_pointers_and_dyn_trait.wat) for a compact end-to-end example of `$__segmem_init` vtable patching and `call_ref`. For cross-module dispatch and safety traps, see [`11_cross_module_callbacks_and_closures`](../examples/llvm_rust/11_cross_module_callbacks_and_closures), [`12_cross_module_dyn_trait_plugins`](../examples/llvm_rust/12_cross_module_dyn_trait_plugins), [`02_cpp_shapes_vtable`](../examples/llvm_multilang/02_cpp_shapes_vtable), and [`15_host_safety_and_trap_guards`](../examples/llvm_rust/15_host_safety_and_trap_guards).
 
@@ -224,14 +224,14 @@ Historically, lowered Rust `Vec` drops had **two** nested `if` guards before `pt
 They require no special VM opcodes:
 
 * **Generics / polymorphic types (`Signal<i64>`, `Signal<String>`, etc.):** `rustc` monomorphizes all generic types and functions before emitting LLVM IR, so `llvm2wat` lowers concrete functions and layouts directly.
-* **`Rc<T>`:** Lowers to ordinary heap allocations (`ptr.alloc` via `#[global_allocator]`) with reference-count increments/decrements lowered to standard `ptr.read_i64` / `ptr.write_i64` operations.
-* **Closures & `dyn Trait`:** Capture structs lower to normal stack/heap memory, and trait objects / closure calls lower to function pointers stored inside packed `ptr` values invoked via `call_ref`.
+* **`Rc<T>`:** Lowers to ordinary heap allocations (`ptr.alloc` via `#[global_allocator]`) with reference-count increments/decrements lowered to standard `ptr.read_i32` / `ptr.write_i32` operations.
+* **Closures & `dyn Trait`:** Capture structs lower to normal stack/heap memory, and trait objects / closure calls lower to function pointers stored inside 32-bit `ptr` values invoked via `call_ref`.
 
 ---
 
 ### How are `.ll`, `.wat`, and `.wasm` files in `examples/` managed?
 
-* **`.ll` files:** Checked into git so `make test` works without requiring nightly `rustc` or `clang` installed. Regenerate them from `.rs`/`.c`/`.cpp` sources with `make regen-ll`.
+* **`.ll` files:** Checked into git so `make test` works without requiring `rustc` or `clang` installed. Regenerate them from `.rs`/`.c`/`.cpp` sources with `make regen-ll` (uses standard stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown`).
 * **`.wat` files:** Checked into git and verified against live `llvm2wat` output during `make test` so snapshots cannot silently drift. Regenerate them after `llvm2wat` changes with `make regen-wat`.
 * **`.wasm` files:** Generated at build time by `make all` / `make wasm` and excluded via `.gitignore`.
 

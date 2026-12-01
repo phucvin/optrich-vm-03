@@ -1,9 +1,9 @@
 # Supporting GC Languages on SegMem VM 01
 
 > [!NOTE]
-> **ISA Update (`ptr` / `ptr.*`):** `segmem-vm-01` has unified `(handle, i32)` and `mem.*` into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, `ptr.to_i64` / `ptr.from_i64`). Where the design notes below say `mem.alloc` / `mem.free` / `(handle, off)`, read `ptr.alloc` / `ptr.free` / `ptr`.
+> **ISA Update (`ptr` / `ptr.*`):** `segmem-vm-01` uses a unified 32-bit `ptr` (`0x6E`) value type (`wasm32-unknown-unknown`) and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, `ptr.to_i32` / `ptr.from_i32`). Where the design notes below say `mem.alloc` / `mem.free` / `(handle, off)`, read `ptr.alloc` / `ptr.free` / `ptr`.
 
-`segmem-vm-01` is intentionally a **no-GC, flat-segment** VM (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, and packed 64-bit `ptr` values). Even so, garbage-collected languages (Go, Java, OCaml, Swift, Nim, JavaScript, Python, Lua, Koka, Scheme, etc.) can target `segmem-vm-01` **without embedding a tracing garbage collector in the VM itself**.
+`segmem-vm-01` is intentionally a **no-GC, flat-segment** VM (`ptr.alloc`, `ptr.free`, `ptr.realloc`, `ptr.frame_alloc`, and 32-bit `ptr` values). Even so, garbage-collected languages (Go, Java, OCaml, Swift, Nim, JavaScript, Python, Lua, Koka, Scheme, etc.) can target `segmem-vm-01` **without embedding a tracing garbage collector in the VM itself**.
 
 This document tracks the design space, trade-offs, and open questions for compiling or hosting GC languages on `segmem-vm-01`.
 
@@ -44,7 +44,7 @@ Target languages that manage memory via **automatic reference counting + optiona
 * **Why it fits well:**
   * No VM stack scanning, safepoints, or shadow stacks.
   * Objects never move, so passing borrowed slices/pointers to Rust or C is zero-copy `(handle, off, len)`. Ownership transfers simply increment the refcount.
-  * Languages that compile to C (Nim `--mm:orc`, Koka) can go through the existing `clang -target wasm64 → llvm2wat` pipeline immediately.
+  * Languages that compile to C (Nim `--mm:orc`, Koka) can go through the existing `clang --target=wasm32-unknown-unknown → llvm2wat` pipeline immediately.
 
 ---
 
@@ -105,7 +105,7 @@ If we want **fast, precise tracing GC without shadow-stack overhead** while keep
 * **Zero steady-state cost:** Normal execution (C, C++, Rust, Zig, and GC mutator code) pays **zero** runtime overhead—no shadow stack pushes/pops, no write barriers, no tagged values, and no GC in the VM.
 * **Automatic cross-language FFI pinning:** Because Rust and C modules in `segmem-vm-01` also store pointers as typed `handle` locals, if a GC language passes a `handle` into a Rust/C function and that function calls back into the GC language and triggers collection, `vm.visit_stack_handles` **automatically discovers the live `handle` sitting on the Rust/C call frame** without any manual FFI pinning protocol.
 * **Caveats to consider:**
-  * Handles packed into `i64` (e.g., `(handle << 32) | off` in memory or during `ptrtoint`) would only be seen if kept in `handle` locals/slots or if the guest collector also scans its own heap objects via type maps.
+  * Pointers cast to `i32` (e.g., via `ptr.to_i32` / `ptrtoint`) would only be seen if kept in `ptr` locals/slots or if the guest collector also scans its own heap objects via type maps.
   * In JIT mode (`--jit`), stack maps or frame-slot descriptors would need to mirror the interpreter's local layout so `vm.visit_stack_handles` works identically under both VM and JIT.
   * A `vm.visit_stack_handles` callback sees *all* handles on the stack (including non-GC Rust/C handles), so the guest GC must check whether a visited `handle` belongs to its managed set (e.g., via a bitset/table indexed by `handle.to_i32`) and ignore foreign handles.
 
@@ -123,7 +123,7 @@ Yes — many major GC languages already emit LLVM IR, which means they can poten
 | **D. Conservative C-Stack Scanning** (Boehm-style `sp` walk) | **Crystal**, **Codon (Python)**, **D (LDC)**, **TinyGo (`-gc=conservative`)**, **Clasp (Common Lisp)** | **Incompatible as-is** (SegMem's VM call stack is opaque). Requires switching the frontend to shadow-stack/Wasm mode or adding `vm.visit_stack_handles`. |
 
 ### Most Practical LLVM-to-SegMem Candidates
-1. **TinyGo (`wasm` / `wasm64` + `-gc=precise` or `-gc=leaking`):** Already emits LLVM IR with Wasm-friendly shadow-stack / arena GC — no C-stack scanning required.
+1. **TinyGo (`wasm-unknown` / `wasm32` + `-gc=precise` or `-gc=leaking`):** Already emits LLVM IR with Wasm-friendly shadow-stack / arena GC — no C-stack scanning required.
 2. **Swift (`swiftc -emit-ir`):** Emits LLVM IR with ARC (`swift_retain`/`swift_release`) and value types; no tracing stack scan needed (though `libswiftCore` runtime size is non-trivial).
 3. **Kotlin/Native:** Emits LLVM IR with an explicit shadow-stack tracing GC designed to be target-independent.
 4. **Julia:** Uses `addrspace(10)` tracked pointers lowered to explicit shadow-stack GC frames in LLVM IR before codegen.
@@ -156,5 +156,5 @@ See [`docs/supporting-go.md`](supporting-go.md) for the full breakdown, Standard
 * [ ] **Prototype Go via TinyGo (Zero VM changes):** See [`docs/supporting-go.md`](supporting-go.md).
 
 * [ ] **Prototype Option 1 (Zero VM changes):** Test compiling a small **Nim (`--mm:orc`)** or **Koka** program through `clang → llvm2wat` to measure codegen size and Rust/C zero-copy interop.
-* [ ] **Prototype Option 3 (Zero VM changes):** Evaluate compiling **QuickJS** or **Lua 5.4** via `clang -target wasm64 → llvm2wat` as a real-world C stress test + zero-copy `ArrayBuffer` interop demo.
+* [ ] **Prototype Option 3 (Zero VM changes):** Evaluate compiling **QuickJS** or **Lua 5.4** via `clang --target=wasm32-unknown-unknown → llvm2wat` as a real-world C stress test + zero-copy `ArrayBuffer` interop demo.
 * [ ] **Design Option 5 (If tracing GC becomes a priority):** Specify exact semantics for `vm.visit_stack_handles` across interpreter frames, JIT frames, and re-entrant `call_ref` boundaries.

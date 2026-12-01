@@ -3,7 +3,7 @@
 `segmem-vm-01` runs a native C++ **Lower → Binaryen → Lift** optimization bridge ([`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp)) by default inside `compileLlvmToWat()` (`Llvm2WatOptions::optimizeWithBinaryen = true`, `-O3`; pass `--no-binaryen` to disable). It reuses Binaryen's passes (`--coalesce-locals`, `--simplify-locals`, `--reorder-locals`, `--local-cse`, `--optimize-instructions`, `--remove-unused-brs`, `--merge-blocks`, `--vacuum`, `--dce`) without requiring Python at runtime or re-implementing CFG liveness and register-like slot allocation.
 
 The bridge supports two execution modes:
-1. **In-process `libbinaryen.a` (`SEGMEM_USE_LIBBINARYEN`, recommended):** Auto-enabled by [`Makefile`](../Makefile) whenever `third_party/binaryen/build/lib/libbinaryen.a` is present. Eliminates `fork`/`execvp` and `/tmp` file I/O, and models pure SegMem value shims (`ptr.add`, `ptr.to_i64`, `ptr.from_i64`, `funcref.to_i32`, `funcref.from_i32`) as effect-free and non-generative so Binaryen's `LocalCSE`, `DCE`, and `CodePushing` can optimize them.
+1. **In-process `libbinaryen.a` (`SEGMEM_USE_LIBBINARYEN`, recommended):** Auto-enabled by [`Makefile`](../Makefile) whenever `third_party/binaryen/build/lib/libbinaryen.a` is present. Eliminates `fork`/`execvp` and `/tmp` file I/O, and models pure SegMem value shims (`ptr.add`, `ptr.to_i32`, `ptr.from_i32`, `funcref.to_i32`, `funcref.from_i32`) as effect-free and non-generative so Binaryen's `LocalCSE`, `DCE`, and `CodePushing` can optimize them.
 2. **Subprocess `wasm-opt` fallback (`USE_LIBBINARYEN=0`):** Used automatically when `libbinaryen.a` has not been built; requires only stock `wasm-opt` on `PATH` (all `"__segmem"` shims remain opaque imports).
 
 ---
@@ -30,7 +30,7 @@ Stock `wasm-opt` does not understand SegMem's `ptr` type (`0x6E`) or `ptr.*` ins
 | `(ptr.eq a b)` | `(ref.eq a b)` | Binaryen knows `ref.eq` is pure and folds `(ref.eq p (ref.null eq))` → `(ref.is_null p)`. |
 | `(ptr.ne a b)` | `(i32.eqz (ref.eq a b))` | Pure comparison foldable by Binaryen. |
 | `(ptr.data $g)` | `(global.get $__pdata_g)` | Lowered to an immutable imported global (`"__segmem_pdata"`) so Binaryen treats data-segment pointer lookups as pure. |
-| `ptr.add`, `ptr.to_i64`, `ptr.from_i64`, `funcref.to_i32`, `funcref.from_i32` | `(call $__op_...)` | Typed shim imports in `"__segmem"`. In `libbinaryen` mode, marked effect-free (`PassOptions::funcEffectsMap`) and non-generative ([`scripts/binaryen-pure-shims.patch`](../scripts/binaryen-pure-shims.patch)) so `LocalCSE`/`DCE` can deduplicate and eliminate them. |
+| `ptr.add`, `ptr.to_i32`, `ptr.from_i32`, `funcref.to_i32`, `funcref.from_i32` | `(call $__op_...)` | Typed shim imports in `"__segmem"`. In `libbinaryen` mode, marked effect-free (`PassOptions::funcEffectsMap`) and non-generative ([`scripts/binaryen-pure-shims.patch`](../scripts/binaryen-pure-shims.patch)) so `LocalCSE`/`DCE` can deduplicate and eliminate them. |
 | Other `ptr.*`, `call_ref` | `(call $__op_...)` | Typed shim imports in `"__segmem"` / `"__segmem_call_ref"`. Kept opaque so Binaryen conservatively preserves memory ordering, allocation/free lifetime, and traps. |
 | `(select a b c)` on `ptr`/`funcref` | `(select (result eqref\|funcref) a b c)` | Required by Wasm reference-types validation. |
 | `(ref.func $f)` | `(elem declare func ...)` | Required by Wasm reference-types validation. |
@@ -40,7 +40,7 @@ Stock `wasm-opt` does not understand SegMem's `ptr` type (`0x6E`) or `ptr.*` ins
 
 - **In-process `libbinaryen` (`SEGMEM_USE_LIBBINARYEN`):**
   1. Parses the lowered WAT in memory with `wasm::WATParser::parseModule` (`GC | Multivalue | ReferenceTypes | TruncSat | SignExt`).
-  2. Populates `PassOptions::funcEffectsMap` with zero-effect `wasm::EffectAnalyzer` entries for `__op_ptr_add`, `__op_ptr_to_i64`, `__op_ptr_from_i64`, `__op_funcref_to_i32`, and `__op_funcref_from_i32`.
+  2. Populates `PassOptions::funcEffectsMap` with zero-effect `wasm::EffectAnalyzer` entries for `__op_ptr_add`, `__op_ptr_to_i32`, `__op_ptr_from_i32`, `__op_funcref_to_i32`, and `__op_funcref_from_i32`.
   3. Runs `wasm::PassRunner::addDefaultOptimizationPasses()` at the requested opt level (`-O0`..`-O4`, `-Os`, `-Oz`). Because [`scripts/binaryen-pure-shims.patch`](../scripts/binaryen-pure-shims.patch) also exempts those 5 shims from `GenerativityScanner::visitCall` in Binaryen's `src/ir/properties.cpp`, `LocalCSE` caches repeated pure `ptr.add` expressions (e.g., frame-offset pointers passed across multiple calls) into locals automatically.
   4. Serializes the optimized `wasm::Module` back to WAT text in memory (`Colors::setEnabled(false)`).
 - **Subprocess fallback (`USE_LIBBINARYEN=0`):** Runs stock `wasm-opt` via `fork`/`execvp`:
@@ -120,7 +120,7 @@ Verified across all **58 `.wat` files** in `examples/` (all 58 lower, optimize w
 - `04_log_analytics_stress` (`--minify-dir` across all 4 modules): `19,079 B → 11,302 B` (**-40.8%**)
 
 ### Pure-Shim CSE Impact (`libbinaryen.a` + `binaryen-pure-shims.patch`)
-Modeling `ptr.add`, `ptr.to_i64`, `ptr.from_i64`, `funcref.to_i32`, and `funcref.from_i32` as effect-free and non-generative improved **20 `.wat` snapshots** across `examples/llvm_rust/` and `examples/llvm_multilang/`. For example, in [`examples/llvm_rust/07_disjoint_set_library/main.wat`](../examples/llvm_rust/07_disjoint_set_library/main.wat):
+Modeling `ptr.add`, `ptr.to_i32`, `ptr.from_i32`, `funcref.to_i32`, and `funcref.from_i32` as effect-free and non-generative improved **20 `.wat` snapshots** across `examples/llvm_rust/` and `examples/llvm_multilang/`. For example, in [`examples/llvm_rust/07_disjoint_set_library/main.wat`](../examples/llvm_rust/07_disjoint_set_library/main.wat):
 - **Before (stock `wasm-opt`):** `(ptr.add (local.get $0) (i32.const 112))` was recomputed **9 times** across calls to `dsu::new`, `dsu::union_batch`, `dsu::components`, and 6× `dsu::find`.
 - **After (`libbinaryen` pure shims):** Collapsed to **1× `(local.tee $1 (ptr.add (local.get $0) (i32.const 112)))`** + **8× `(local.get $1)`** (reusing `$1`, 0 extra locals), shrinking `main.wasm` from **633 B → 595 B (-6.0%)**.
 
@@ -136,7 +136,7 @@ Modeling `ptr.add`, `ptr.to_i64`, `ptr.from_i64`, `funcref.to_i32`, and `funcref
 
 Because memory and allocation `ptr.*` ops (`ptr.read_*`, `ptr.write_*`, `ptr.alloc`, `ptr.free`, etc.) remain opaque imports, Binaryen conservatively avoids reordering or eliminating across them:
 - **No load CSE / dead-load elimination** across `ptr.read_*` (safe by default, since `ptr.read_*` can trap on OOB).
-- **No SegMem-specific same-segment `ptrtoint` folding** (e.g., collapsing 64-bit `(segment_id << 32) | off` pointer comparisons to `i32.lt_u` when both segments are known equal—best handled directly in `llvm2wat.cpp`).
+- **No SegMem-specific same-segment `ptrtoint` folding** (e.g., collapsing `ptr.to_i32` roundtrips or pointer comparisons when both segments are known equal—best handled directly in `llvm2wat.cpp` or custom Binaryen IR passes).
 - **Optional future native fixes in `llvm2wat.cpp`:** Avoiding redundant `$__t` temps in `umin`/`umax` would also improve unoptimized WAT output when `--no-binaryen` is used.
 
 For a full audit of remaining Binaryen optimization opportunities across all 33 `.wat` files in `examples/llvm_rust/` (including `ptr.add` offset folding, inlining `hasCalls` exemption, `licm`, `ptr.is_null` flow, and `ptr.frame_alloc` SROA), see [`binaryen-optimization-opportunities.md`](binaryen-optimization-opportunities.md).

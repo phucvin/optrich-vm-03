@@ -7,7 +7,7 @@
 ## Phase 1: Flat Manual-Free `MemoryStore` & Host-Safety Suite
 *Build the minimal flat-segment memory layer and prove host safety.*
 
-* 4-byte `HandleId` (`uint32_t`, `0` = null; packed into 64-bit `ptr` as `(segment_id << 32) | offset`), flat `Block { uint8_t* data; uint32_t size; }` table, and `freeList_` recycling.
+* Flat `MemoryStore` with `Block { uint8_t* data; uint32_t size; }` table and `freeList_` recycling (originally 64-bit `(segment_id << 32) | offset`, later evolved to unified 32-bit `ptr` (`0x6E`) with pluggable `MemoryMode` backends `vaddr` / `packed` / `mmap` targeting `wasm32-unknown-unknown`; see [`docs/targeting-wasm32.md`](targeting-wasm32.md)).
 * Core operations: `alloc`, `free`, `realloc`, `byte_len`, `read_bytes`/`write_bytes`, `copy` (`memmove`), `fill` (`memset`), `cmp` (`memcmp`).
 * Unit & negative test suite: bounds checks, integer-overflow offset checks, null/forged segment IDs, double-free traps, access-after-free traps, and `realloc` preservation.
 

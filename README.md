@@ -44,7 +44,7 @@ A clean-slate, **no-GC** WebAssembly prototype virtual machine and LLVM IR backe
 * [Standard `wasm32` Transpiler (Deprecated)](docs/standard-wasm32-transpiler.md) — Archived Option 2 design notes (rolled back in favor of native LLVM IR lowering).
 * [Roadmap](docs/roadmap.md) — Phased implementation plan and milestones.
 * [TODO & Deferred Work](docs/todo.md) — Deferred / later items (`i128`, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, baseline JIT).
-* [FAQ](docs/faq.md) — Frequently asked questions covering the memory model, `wasm64`/LLVM IR pipeline, opcodes/performance, guest Rust conventions, and build/test workflows.
+* [FAQ](docs/faq.md) — Frequently asked questions covering the memory model, `wasm32`/LLVM IR pipeline, opcodes/performance, guest Rust conventions, and build/test workflows.
 * [Examples](examples/README.md) — Runnable `.wat`, `.ll`, and multi-language examples with `.expected.txt` golden outputs (including host-safety `.trap.wat` demos).
 
 ## Build & Test

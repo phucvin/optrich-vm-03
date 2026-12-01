@@ -11,9 +11,9 @@ Architecture and roadmap notes for compiling static-typed languages (**C, C++, R
 
 ## Architectural Context
 
-Because `segmem-vm-01` replaces standard WebAssembly linear memory with a **flat-segment `MemoryStore`**, **64-bit `ptr` (`0x6E`) values** packing `(segment_id: u32, offset: u32)`, and **`funcref` / `call_ref`** (with no GC), off-the-shelf `wasm32` toolchains cannot emit SegMem WAT directly.
+Because `segmem-vm-01` replaces standard WebAssembly linear memory with a **flat-segment `MemoryStore`**, **32-bit `ptr` (`0x6E`) values** backed by pluggable `MemoryMode` backends (`vaddr`, `packed`, `mmap`), and **`funcref` / `call_ref`** (with no GC), off-the-shelf linear-memory `wasm32` binaries cannot be executed directly without lowering from LLVM IR.
 
-One key design property of `segmem-vm-01` simplifies multi-language lowering considerably: because segment IDs are **4-byte forgeable IDs with no side tags** (host safety is enforced by `MemoryStore`), a `ptr` value is simply **64 bits** (`(u64(segment_id) << 32) | u64(u32(offset))`), matching native 64-bit `sizeof(void*)` (`wasm64-unknown-unknown`).
+One key design property of `segmem-vm-01` simplifies multi-language lowering considerably: because `ptr` is an opaque **32-bit value** (matching standard `wasm32-unknown-unknown` `sizeof(void*) == 4` and 32-bit `usize`/`size_t`), stable Rust Tier 2 (`wasm32-unknown-unknown`) and standard `clang --target=wasm32-unknown-unknown` emit LLVM IR whose struct layouts, fat pointers, and pointer-integer casts match the VM directly.
 
 ---
 
@@ -30,18 +30,18 @@ Most static-typed systems languages share **LLVM IR** as an output format:
 
 | LLVM IR Construct | SegMem VM 01 Lowering |
 | :--- | :--- |
-| `ptr` (opaque pointer) | `ptr` (`0x6E`), packed 64-bit `(segment_id << 32) \| offset` (8 bytes in structs, matching 64-bit targets) |
+| `ptr` (opaque pointer) | `ptr` (`0x6E`), opaque 32-bit segmented pointer (4 bytes in structs, matching `wasm32-unknown-unknown`) |
 | `alloca` | Per-function frame segment (`ptr.frame_alloc` on entry, `ptr.frame_free` on return) |
-| `getelementptr` (GEP) | `ptr.add` (adds `i32` delta to low 32-bit offset; preserves `segment_id`) |
+| `getelementptr` (GEP) | `ptr.add` (adds `i32` byte delta to pointer offset) |
 | `load` / `store` | `ptr.read_*` / `ptr.write_*` |
 | `llvm.memcpy` / `memmove` / `memset` | `ptr.copy` / `ptr.fill` |
 | `malloc` / `free` / `realloc` | `ptr.alloc` / `ptr.free` / `ptr.realloc` |
 | Globals & string constants | `(data $name ...)` + `ptr.data` |
 | Indirect calls | `funcref` + `call_ref` |
-| `ptrtoint` / `inttoptr` | Zero-cost `ptr.to_i64` / `ptr.from_i64` bitcast (still 100% host-safe) |
+| `ptrtoint` / `inttoptr` | Zero-cost `ptr.to_i32` / `ptr.from_i32` bitcast (still 100% host-safe) |
 
 ### Tradeoffs
-* **Pros:** One backend delivers true per-allocation `ptr` memory across C, C++, Rust, Zig, and TinyGo. Low-bit pointer tagging (Rust enum niches, `uintptr_t` bit-packing) works cleanly because `offset` occupies the low 32 bits of the packed 64-bit `ptr`.
+* **Pros:** One backend delivers true per-allocation `ptr` memory across C, C++, Rust, Zig, and TinyGo using standard `wasm32-unknown-unknown` toolchains. Low-bit pointer tagging (Rust enum niches, `uintptr_t` bit-packing) works cleanly because all three `MemoryMode` backends preserve aligned low bits.
 * **Cons:** Medium-high engineering effort to cover LLVM's full instruction/intrinsic surface and runtime/libc stubs.
 * **Full design & implementation plan:** see [`docs/llvm-ir-backend.md`](llvm-ir-backend.md).
 
@@ -73,8 +73,8 @@ Dedicated backends such as `rustc_codegen_*` (MIR/Cranelift) for Rust or a self-
 
 | Language | Phase 4 — Native `ptr` (Option 1) | Archived Option 2 (`wasm32`, deprecated) | Key Gotcha |
 | :--- | :--- | :--- | :--- |
-| **C** | `clang --target=wasm64-unknown-unknown -emit-llvm` | `clang --target=wasm32` | Minimal; VM is designed around C-ABI layouts. |
-| **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -emit-llvm` | `clang++ --target=wasm32` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
-| **Rust** | `rustc --target wasm64-unknown-unknown --emit=llvm-ir` | `wasm32-unknown-unknown` | `ptrtoint`/`usize` casts & niche optimizations map cleanly to `ptr.to_i64`/`from_i64`; `no_std` + `alloc` (`SegMemAlloc`) is easiest first. |
-| **Zig** | `zig -target wasm64-freestanding -femit-llvm-ir` | `wasm32-freestanding` | Very clean fit; explicit `Allocator` maps directly to `ptr.alloc`/`ptr.free`. |
+| **C** | `clang --target=wasm32-unknown-unknown -emit-llvm` | `clang --target=wasm32` | Minimal; VM is designed around C-ABI layouts. |
+| **C++** | `clang++ --target=wasm32-unknown-unknown -fno-exceptions -emit-llvm` | `clang++ --target=wasm32` | Exceptions (`-fno-exceptions` recommended), RTTI, `libc++` stubs. |
+| **Rust** | `rustc --target wasm32-unknown-unknown --emit=llvm-ir` | `wasm32-unknown-unknown` | Stable Tier 2 target; `ptrtoint`/`usize` casts & niche optimizations map cleanly to `ptr.to_i32`/`from_i32`; `no_std` + `alloc` (`SegMemAlloc`) is easiest first. |
+| **Zig** | `zig -target wasm32-freestanding -femit-llvm-ir` | `wasm32-freestanding` | Very clean fit; explicit `Allocator` maps directly to `ptr.alloc`/`ptr.free`. |
 | **Go** | **TinyGo** (`-gc=leaking` / custom allocator, `-scheduler=none`) | Standard Go (`GOOS=wasip1`) or TinyGo `wasm` | Full Go requires GC + goroutines, which do not fit a no-GC segmented heap without a runtime allocator/scheduler. |

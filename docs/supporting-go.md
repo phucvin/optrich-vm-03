@@ -1,7 +1,7 @@
 # Supporting Go (TinyGo) on SegMem VM 01
 
 > [!NOTE]
-> **ISA Update (`ptr` / `ptr.*`):** `segmem-vm-01` has unified `(handle, i32)` and `mem.*` into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.to_i64` / `ptr.from_i64`). Where the design notes below say `mem.alloc` / `mem.free` / `(handle, i32)`, read `ptr.alloc` / `ptr.free` / `ptr`.
+> **ISA & Target Update (32-bit `ptr` / `wasm32`):** `segmem-vm-01` now uses a unified 32-bit `ptr` (`0x6E`) value type (`ptr.alloc`, `ptr.free`, `ptr.to_i32` / `ptr.from_i32`) targeting **`wasm32-unknown-unknown`**. That simplifies TinyGo integration considerably: TinyGo's built-in 32-bit `wasm-unknown` / `wasm32` target matches `segmem-vm-01`'s pointer width directly without needing a custom 64-bit `wasm64` target spec. Where the design notes below say `mem.alloc` / `mem.free` / `(handle, i32)`, read `ptr.alloc` / `ptr.free` / `ptr`.
 
 **TinyGo** is the most practical path for compiling Go to `segmem-vm-01`: it compiles Go directly to **LLVM IR** (which can feed into `llvm2wat`) and replaces the heavy standard Go runtime with a modular, embedded/Wasm-friendly runtime that supports pluggable garbage collectors (`-gc=none`, `-gc=leaking`, `-gc=custom`, `-gc=conservative`, `-gc=precise`) and single-threaded execution (`-scheduler=none`).
 
@@ -17,7 +17,7 @@ Unlike Embedded Swift—which manages heap memory with deterministic ARC and nee
 | **Runtime library** | Full Go runtime (~1.5–2 MB min binary) | Heavy `libgo` + split-stack / POSIX deps (largely unmaintained) | **Compact modular runtime** (~10–50 KB for minimal programs; grows if `reflect`/`fmt` are used) |
 | **Garbage collector** | Concurrent tri-color mark-sweep + write barriers + OS threads | Conservative / `libgo` GC | **Pluggable** (`-gc=none`, `leaking`, `custom`, `conservative`, `precise`) |
 | **Goroutines / Scheduler** | M:N work-stealing scheduler, growable stacks, preemptive signals | OS threads / `ucontext` | **Optional:** `-scheduler=none` (single-threaded, zero stack-switching) or cooperative tasks/asyncify |
-| **Target flexibility** | Fixed `GOOS`/`GOARCH` matrix (Wasm is `wasm32` only) | Linux-centric | **Custom JSON target specs** (can target 64-bit `p:64:64` freestanding / `wasm64`) |
+| **Target flexibility** | Fixed `GOOS`/`GOARCH` matrix (Wasm is `wasm32` only) | Linux-centric | **Built-in `wasm-unknown` (`wasm32`) & custom JSON target specs** (matches `segmem-vm-01`'s 32-bit `p:32:32` directly) |
 | **Fit for `segmem-vm-01`** | Incompatible (no LLVM IR, `wasm32`, OS-thread runtime) | Poor (heavy `libgo`, POSIX deps) | **Best fit** (clean LLVM IR, pluggable GC, `-scheduler=none`) |
 
 ---
@@ -28,11 +28,11 @@ Unlike Embedded Swift—which manages heap memory with deterministic ARC and nee
 `segmem-vm-01`'s `llvm2wat` backend requires **64-bit little-endian LLVM IR (`p:64:64`, `sizeof(ptr) == 8`)** so that Go pointers, `uintptr`, and struct layouts match SegMem's 8-byte `(handle, i32)` representation with zero layout rewriting.
 
 * **The `wasm32` catch:** TinyGo's built-in WebAssembly targets (`-target=wasm`, `-target=wasi`, `-target=wasip1`, `-target=wasip2`) emit 32-bit pointers (`p:32:32`), which `llvm2wat` rejects.
-* **Custom 64-bit target JSON (`segmem-wasm64.json`):** TinyGo supports custom target specs where we can set `"llvm-target": "wasm64-unknown-unknown"` (or a 64-bit freestanding triple such as `aarch64-unknown-none-elf` if `wasm64` hits LLVM/runtime gaps), 8-byte pointers, `-scheduler=none`, and a dedicated GC build tag (`gc.custom` or `gc.leaking`), then emit LLVM IR directly via:
+* **32-bit `wasm-unknown` / custom target JSON (`segmem-wasm32.json`):** TinyGo natively targets `wasm32-unknown-unknown` (`p:32:32`, 4-byte pointers) with `-scheduler=none` and `-gc=custom` or `-gc=leaking`, emitting LLVM IR directly via:
   ```bash
-  tinygo build -target=segmem-wasm64.json -gc=custom -scheduler=none -opt=2 -o out.ll .
+  tinygo build -target=wasm-unknown -gc=custom -scheduler=none -opt=2 -o out.ll .
   ```
-* **64-bit `unsafe.Pointer` & `uintptr`:** Because `llvm2wat` stores `(handle, off)` in memory as `[off: u32, handle: u32]` (little-endian), making it bit-identical to `ptrtoint` (`(handle << 32) | off`), Go's `unsafe.Pointer` ↔ `uintptr` conversions, `unsafe.Add`, alignment masking, and low-bit tagging in TinyGo's interface/typecode machinery work naturally—as long as pointer arithmetic stays within the same allocation block.
+* **32-bit `unsafe.Pointer` & `uintptr`:** Because `ptr` is an opaque 32-bit value bit-identical to `ptr.to_i32` / `ptr.from_i32` across all three `MemoryMode` backends (`vaddr`, `packed`, `mmap`), Go's `unsafe.Pointer` ↔ `uintptr` conversions, `unsafe.Add`, alignment masking, and low-bit tagging in TinyGo's interface/typecode machinery work naturally—as long as pointer arithmetic stays within the same allocation block.
 
 ### 2. Garbage Collection Strategies on `segmem-vm-01`
 TinyGo's built-in `-gc=conservative` and `-gc=precise` collectors assume a **single contiguous linear heap (`heapStart..heapEnd`)** with a block-state bitmap and pointer-range checks (`ptr >= heapStart && ptr < heapEnd`). On `segmem-vm-01`, every `mem.alloc` returns an independent `(handle, 0)` block—there is **no contiguous address range across handles**, and subtracting pointers across unrelated blocks is meaningless.
@@ -129,9 +129,9 @@ Learning from the Embedded Swift evaluation (see [`docs/benchmark-swift-rust-c.m
 
 ### Phase 1: Toolchain Setup & Real IR Reconnaissance
 1. **Install TinyGo** (latest release matching the host Go toolchain) and verify `tinygo version` + `tinygo env`.
-2. **Create a 64-bit custom target spec (`segmem-wasm64.json`):**
-   * Target `wasm64-unknown-unknown` (or 64-bit freestanding fallback if TinyGo's `wasm` runtime assumes 32-bit `uintptr`), with `"scheduler": "none"` and `"gc": "leaking"` / `"gc": "custom"`.
-   * Verify `tinygo build -target=segmem-wasm64.json -gc=leaking -scheduler=none -opt=2 -o probe.ll` emits clean `e-...-p:64:64...` LLVM IR.
+2. **Configure a `wasm32` target spec (`wasm-unknown` or `segmem-wasm32.json`):**
+   * Target `wasm32-unknown-unknown` with `"scheduler": "none"` and `"gc": "leaking"` / `"gc": "custom"`.
+   * Verify `tinygo build -target=wasm-unknown -gc=leaking -scheduler=none -opt=2 -o probe.ll` emits clean `e-...-p:32:32...` LLVM IR.
 3. **Inspect real `.ll` output** from minimal Go probes (slices, `append`, strings, maps, `defer`, interfaces, closures, `//export`, `//go:wasmimport`) to catalog:
    * Exact runtime symbols emitted (`runtime.alloc`, `runtime.gcLayout`, `runtime.sliceAppend`, `runtime.hashmap*`, `runtime.runtimePanic`, `runtime.initAll`, `stackObjects` hooks).
    * Any LLVM IR constructs or intrinsics not yet handled by `src/llvm_parser.cpp` / `src/llvm2wat.cpp`.
@@ -147,7 +147,7 @@ Learning from the Embedded Swift evaluation (see [`docs/benchmark-swift-rust-c.m
    * Ensure `runtime.initAll` / package `init()` integrates cleanly with `__segmem_init` (and trap helpers like `runtime.runtimePanic` lower to `(unreachable)`).
 
 ### Phase 3: Shared `go_rt` Runtime Module
-Implement a freestanding `go_rt` module (written in C and compiled via `clang --target=wasm64-unknown-unknown` through `llvm2wat`, similar to `swift_rt`):
+Implement a freestanding `go_rt` module (written in C and compiled via `clang --target=wasm32-unknown-unknown` through `llvm2wat`):
 
 1. **Stage 1 — Arena / Leaking `go_rt` (~50 LoC):**
    * `go_rt_alloc(size, layout)` → `mem.alloc(size)` + record `handle` in a growable arena list.
@@ -177,7 +177,7 @@ Create `examples/llvm_go/` following the repo's golden-test convention (`.go` + 
 ## Toolchain & `llvm2wat` Prototyping Checklist
 
 * [ ] **Install TinyGo** and verify `tinygo build -o foo.ll` LLVM IR output.
-* [ ] **Author `segmem-wasm64.json` target spec** emitting 64-bit little-endian IR (`p:64:64`) with `-scheduler=none`.
+* [ ] **Configure `wasm-unknown` / `segmem-wasm32.json` target spec** emitting 32-bit little-endian IR (`p:32:32`) with `-scheduler=none`.
 * [ ] **IR reconnaissance:** Compile minimal Go probes (slices, maps, interfaces, closures, `defer`, `//export`, `//go:wasmimport`) and verify `llvm_parser` / `llvm2wat` compatibility.
 * [ ] **Stage 1 `go_rt` (Arena / Leaking):** Implement ~50 LoC `go_rt.c` over `mem.alloc`/`mem.free` and run a first Go module end-to-end on `segmem-vm-01`.
 * [ ] **Stage 2 `go_rt` (Per-Handle Mark-Sweep):** Wire TinyGo `stackObjects` + `gc_globals` into `go_rt` mark-sweep and verify cycle collection with `live_blocks=0`.

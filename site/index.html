@@ -568,7 +568,7 @@
     }
 
     /* =====================================================================
-       Section 3: Interactive 64-bit ptr & Host-Safety Simulator
+       Section 3: Interactive 32-bit ptr & Host-Safety Simulator
        ===================================================================== */
     .sim-shell {
       padding: 28px;
@@ -1197,16 +1197,16 @@
             WebAssembly <span class="gradient-text">Segmented Memory</span> for Systems Languages
           </h1>
           <p class="hero-desc reveal reveal-delay-2">
-            <strong>SegMem VM 01</strong> (<code>segmem-vm-01</code>) is a clean-slate, no-GC WebAssembly VM and LLVM IR backend where unmodified <strong>C, C++, Rust, and Zig</strong> compile to native 64-bit <code>ptr</code> segments and share memory across modules with <strong>zero copying</strong>.
+            <strong>SegMem VM 01</strong> (<code>segmem-vm-01</code>) is a clean-slate, no-GC WebAssembly VM and LLVM IR backend where unmodified <strong>C, C++, Rust, and Zig</strong> compile to native 32-bit <code>ptr</code> segments and share memory across modules with <strong>zero copying</strong>.
           </p>
           <div class="hero-cta reveal reveal-delay-3">
-            <a class="btn btn-primary" href="#pointer">Explore 64-bit ptr Model →</a>
+            <a class="btn btn-primary" href="#pointer">Explore 32-bit ptr Model →</a>
             <a class="btn btn-ghost" href="#pipeline">Inspect LLVM Pipeline</a>
           </div>
           <div class="hero-metrics reveal reveal-delay-4">
             <div class="metric-chip">
               <span class="metric-val" style="color: var(--cyan);">0x6E</span>
-              <span class="metric-label">64-bit <code>ptr</code> type</span>
+              <span class="metric-label">32-bit <code>ptr</code> type</span>
             </div>
             <div class="metric-chip">
               <span class="metric-val" style="color: var(--violet);">0xF0</span>
@@ -1229,7 +1229,7 @@
             <span>LIVE ADDRESS RESOLUTION</span>
             <span class="tag-chip tag-cyan">8-byte VM stack slot</span>
           </div>
-          <svg viewBox="0 0 500 350" width="100%" height="auto" role="img" aria-label="64-bit segmented pointer resolving to flat MemoryStore block">
+          <svg viewBox="0 0 500 350" width="100%" height="auto" role="img" aria-label="32-bit segmented pointer resolving to flat MemoryStore block">
             <defs>
               <linearGradient id="gCyan" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.28"/>
@@ -1245,15 +1245,15 @@
               </linearGradient>
             </defs>
 
-            <!-- 64-bit ptr register -->
-            <text x="20" y="24" fill="#94a3b8" font-family="monospace" font-size="11">WASM VALUE TYPE: ptr (0x6E)</text>
+            <!-- 32-bit ptr register (packed mode example; vaddr & mmap use same ISA) -->
+            <text x="20" y="24" fill="#94a3b8" font-family="monospace" font-size="11">WASM VALUE TYPE: 32-bit ptr (0x6E) · vaddr / packed / mmap</text>
             <rect x="20" y="34" width="230" height="58" rx="10" fill="url(#gCyan)" stroke="#22d3ee" stroke-width="1.5"/>
-            <text x="34" y="56" fill="#22d3ee" font-family="monospace" font-size="11" font-weight="700">bits 63..32 · segment_id: u32</text>
-            <text x="34" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x0000_0007</text>
+            <text x="34" y="56" fill="#22d3ee" font-family="monospace" font-size="11" font-weight="700">bits 31..20 · segment_id: u12</text>
+            <text x="34" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x007</text>
 
             <rect x="250" y="34" width="230" height="58" rx="10" fill="url(#gAmber)" stroke="#fbbf24" stroke-width="1.5"/>
-            <text x="264" y="56" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="700">bits 31..0 · offset: u32</text>
-            <text x="264" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x0000_0008</text>
+            <text x="264" y="56" fill="#fbbf24" font-family="monospace" font-size="11" font-weight="700">bits 19..0 · offset: u20</text>
+            <text x="264" y="78" fill="#eef2ff" font-family="monospace" font-size="15" font-weight="700">0x00008</text>
 
             <!-- Animated trace lines -->
             <path d="M 135 92 L 135 148" fill="none" stroke="#22d3ee" stroke-width="2" class="svg-flow-dash"/>
@@ -1367,7 +1367,7 @@
                 <td><strong style="color: var(--cyan);">Segmented Memory</strong></td>
                 <td>Fine-grained flat bytes</td>
                 <td>Manual (<code>alloc</code>/<code>free</code>)</td>
-                <td><strong style="color: var(--emerald);">Yes (native 64-bit ptr)</strong></td>
+                <td><strong style="color: var(--emerald);">Yes (native 32-bit ptr)</strong></td>
                 <td><strong style="color: var(--emerald);">Yes (shared MemoryStore)</strong></td>
               </tr>
             </tbody>
@@ -1377,27 +1377,27 @@
     </section>
 
     <!-- ===================================================================
-         3. INTERACTIVE 64-BIT PTR & HOST-SAFETY SIMULATOR
+         3. INTERACTIVE 32-BIT PTR & HOST-SAFETY SIMULATOR
          =================================================================== -->
     <section id="pointer">
       <div class="container">
         <span class="section-eyebrow reveal">02 · Memory Model &amp; Safety</span>
-        <h2 class="section-title reveal">Unified 64-bit <code>ptr</code> &amp; Deterministic Host Safety</h2>
+        <h2 class="section-title reveal">Unified 32-bit <code>ptr</code> &amp; Deterministic Host Safety</h2>
         <p class="section-lead reveal">
-          Every pointer is a packed 64-bit <code>(segment_id: u32, offset: u32)</code> value—matching native 64-bit <code>sizeof(void*)</code> and fitting in a single 8-byte untagged VM stack slot. Test how the VM bounds-checks every access below:
+          Every pointer is an opaque 32-bit value matching standard <code>wasm32-unknown-unknown</code> <code>sizeof(void*)</code>—backed at runtime by selectable <code>vaddr</code> (default), <code>packed</code> (shown below), or <code>mmap</code> backends. Test how the VM bounds-checks every access:
         </p>
 
         <div class="card sim-shell reveal">
           <div class="bitfield-bar">
             <div class="bit-half bit-hi">
-              <span class="bit-range">BITS 63 .. 32 (UPPER 32 BITS)</span>
-              <span class="bit-name" style="color: var(--cyan);">segment_id: u32</span>
-              <span class="bit-val" id="simSegVal">0x0000_0007 (block #7, size = 52 B)</span>
+              <span class="bit-range">BITS 31 .. 20 (UPPER 12 BITS · packed)</span>
+              <span class="bit-name" style="color: var(--cyan);">segment_id: u12</span>
+              <span class="bit-val" id="simSegVal">0x007 (block #7, size = 52 B)</span>
             </div>
             <div class="bit-half bit-lo">
-              <span class="bit-range">BITS 31 .. 0 (LOWER 32 BITS)</span>
-              <span class="bit-name" style="color: var(--amber);">offset: u32</span>
-              <span class="bit-val" id="simOffVal">0x0000_0008 (+8 bytes, width = 4 B)</span>
+              <span class="bit-range">BITS 19 .. 0 (LOWER 20 BITS · packed)</span>
+              <span class="bit-name" style="color: var(--amber);">offset: u20</span>
+              <span class="bit-val" id="simOffVal">0x00008 (+8 bytes, width = 4 B)</span>
             </div>
           </div>
 
@@ -1437,7 +1437,7 @@
         <span class="section-eyebrow reveal">03 · LLVM IR Backend</span>
         <h2 class="section-title reveal">Unmodified C, C++, and Rust → SegMem Wasm</h2>
         <p class="section-lead reveal">
-          Rather than maintaining a custom frontend per language, <code>llvm2wat</code> consumes standard <code>wasm64-unknown-unknown</code> LLVM IR, lowers native pointers directly to <code>ptr</code> values, structurizes CFGs with a loop-aware RPO Stackifier, and optimizes through stock Binaryen <code>wasm-opt -O3</code>.
+          Rather than maintaining a custom frontend per language, <code>llvm2wat</code> consumes standard <code>wasm32-unknown-unknown</code> LLVM IR (stable Rust Tier 2 + standard <code>clang</code>), lowers native pointers directly to 32-bit <code>ptr</code> values, structurizes CFGs with a loop-aware RPO Stackifier, and optimizes through stock Binaryen <code>wasm-opt -O3</code>.
         </p>
 
         <div class="pipeline-track reveal" id="pipelineTrack">
@@ -1448,8 +1448,8 @@
           </div>
           <div class="pipe-node" data-stage="1">
             <div class="pipe-step">STAGE 02</div>
-            <h4>wasm64 LLVM IR</h4>
-            <p>Opaque 64-bit <code>ptr</code> preserved in IR</p>
+            <h4>wasm32 LLVM IR</h4>
+            <p>Opaque 32-bit <code>ptr</code> preserved in IR</p>
           </div>
           <div class="pipe-node" data-stage="2">
             <div class="pipe-step">STAGE 03</div>
@@ -1478,7 +1478,7 @@
             <span class="tag-chip tag-cyan" id="pipeDetailTag">STAGE 01 · FRONTEND</span>
             <h4 id="pipeDetailTitle" style="margin:8px 0 4px;">Standard Systems Toolchains</h4>
             <p id="pipeDetailDesc" style="margin:0; color:var(--text-muted); font-size:0.92rem;">
-              Compile real Rust (<code>rustc --emit=llvm-ir --target=wasm64-unknown-unknown</code>) and C/C++ (<code>clang -S -emit-llvm</code>) without wrapper pointer types or custom allocators.
+              Compile real Rust (<code>rustc --emit=llvm-ir --target=wasm32-unknown-unknown</code>) and C/C++ (<code>clang --target=wasm32-unknown-unknown -S -emit-llvm</code>) without wrapper pointer types or custom allocators.
             </p>
           </div>
           <span class="mono" id="pipeDetailMeta" style="font-size:0.8rem; color:var(--emerald);">Zero source changes</span>
@@ -1759,13 +1759,13 @@
     document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
 
     /* =====================================================================
-       3. Interactive 64-bit ptr & Host-Safety Simulator
+       3. Interactive 32-bit ptr & Host-Safety Simulator
        ===================================================================== */
     const simData = {
       valid: {
         isTrap: false,
-        segVal: '0x0000_0007 (block #7, size = 52 B)',
-        offVal: '0x0000_0008 (+8 bytes, width = 4 B)',
+        segVal: '0x007 (block #7, size = 52 B)',
+        offVal: '0x00008 (+8 bytes, width = 4 B)',
         badge: 'SAFE · HOST MEMORY GUARANTEED',
         op: 'op: ptr.read_i32 (ptr(7, 8), imm=0)',
         check: 'check: seg_id(7) < len && (u64)8 + 4 <= 52  →  TRUE',
@@ -1782,15 +1782,15 @@
       },
       slice: {
         isTrap: false,
-        segVal: '0x0000_0007 (shared block #7, size = 52 B)',
-        offVal: '0x0000_000C (interior slice offset +12)',
+        segVal: '0x007 (shared block #7, size = 52 B)',
+        offVal: '0x0000C (interior slice offset +12)',
         badge: 'ZERO-COPY · CROSS-MODULE SLICE',
         op: 'op: call $parser::sum_records (ptr.add(p, 12), i32.const 16)',
         check: 'check: interior ptr(7, 12) stays in same segment #7  →  0 B copied',
         result: 'result: parser reads producer’s buffer directly via shared MemoryStore',
         memTitle: 'Shared MemoryStore::blocks_[7]',
         memSize: 'size = 52 B (borrowed)',
-        note: 'Interior pointers work identically to native Rust &[T] or C pointers: ptr.add updates only the low 32-bit offset.',
+        note: 'Interior pointers work identically to native Rust &[T] or C pointers: ptr.add advances the byte offset within the segment.',
         cells: [
           { off: '+0', val: 'HDR', cls: '' }, { off: '+4', val: 'HDR', cls: '' },
           { off: '+8', val: 'HDR', cls: '' }, { off: '+12', val: 'R0', cls: 'hit' },
@@ -1800,15 +1800,15 @@
       },
       uaf: {
         isTrap: true,
-        segVal: '0x0000_0007 (FREED · size == 0)',
-        offVal: '0x0000_0000 (+0 bytes, width = 4 B)',
+        segVal: '0x007 (FREED · size == 0)',
+        offVal: '0x00000 (+0 bytes, width = 4 B)',
         badge: 'TRAP · USE-AFTER-FREE CAUGHT',
         op: 'op: ptr.free(ptr(7, 0)) → ptr.read_i32(ptr(7, 0), 0)',
         check: 'check: blocks_[7].size == 0  →  0 + 4 <= 0  →  FALSE',
         result: 'trap: Deterministic VM trap ("out-of-bounds / freed segment") — host untouched',
         memTitle: 'MemoryStore::blocks_[7]',
         memSize: 'size = 0 B (FREED)',
-        note: 'Freeing a segment zeroes its size and returns the slot to freeList_. Any dangling read, write, or double-free traps cleanly.',
+        note: 'Freeing a segment zeroes its size (or unmaps its virtual range in vaddr mode). Any dangling read, write, or double-free traps cleanly.',
         cells: [
           { off: '+0', val: '--', cls: 'freed' }, { off: '+1', val: '--', cls: 'freed' },
           { off: '+2', val: '--', cls: 'freed' }, { off: '+3', val: '--', cls: 'freed' },
@@ -1818,15 +1818,15 @@
       },
       overflow: {
         isTrap: true,
-        segVal: '0x0000_0007 (block #7, size = 52 B)',
-        offVal: '0xFFFF_FFFC (+4294967292, width = 4 B)',
-        badge: 'TRAP · 32-BIT OVERFLOW CAUGHT',
-        op: 'op: ptr.read_i32 (ptr(7, 0xFFFFFFFC), imm=0)',
-        check: 'check: (u64)0xFFFFFFFC + 4 = 0x1_0000_0000 <= 52  →  FALSE',
-        result: 'trap: 64-bit widened bounds check prevents 32-bit wraparound exploits',
+        segVal: '0x007 (block #7, size = 52 B)',
+        offVal: '0xFFFFC (wraparound +4, width = 4 B)',
+        badge: 'TRAP · OVERFLOW OOB CAUGHT',
+        op: 'op: ptr.read_i32 (ptr(7, 0xFFFFC), imm=0)',
+        check: 'check: (u64)0xFFFFC + 4 = 0x100000 <= 52  →  FALSE',
+        result: 'trap: Widened bounds check prevents wraparound exploits',
         memTitle: 'MemoryStore::blocks_[7]',
         memSize: 'size = 52 B (guarded)',
-        note: 'Even crafted 32-bit wraparound offsets like 0xFFFFFFFC + 4 cannot wrap to 0 because bounds checks use 64-bit arithmetic.',
+        note: 'Even crafted wraparound offsets cannot wrap to 0 because bounds checks use widened 64-bit arithmetic.',
         cells: [
           { off: '+0', val: '0F', cls: '' }, { off: '+4', val: '11', cls: '' },
           { off: '+8', val: '07', cls: '' }, { off: '+12', val: '06', cls: '' },
@@ -1888,14 +1888,14 @@
       {
         tag: 'STAGE 01 · FRONTEND',
         title: 'Standard Systems Toolchains (C, C++, Rust, Zig)',
-        desc: 'Compile normal, unmodified Rust (rustc --emit=llvm-ir --target=wasm64-unknown-unknown) and C/C++ (clang -S -emit-llvm) with native structs, slices, and vtables.',
+        desc: 'Compile normal, unmodified Rust (rustc --emit=llvm-ir --target=wasm32-unknown-unknown) and C/C++ (clang --target=wasm32-unknown-unknown -S -emit-llvm) with native structs, slices, and vtables.',
         meta: 'Zero source changes'
       },
       {
         tag: 'STAGE 02 · LLVM IR',
-        title: 'wasm64-unknown-unknown Opaque Pointers',
-        desc: 'Unlike wasm32 (which erases pointers into i32 linear-memory offsets), wasm64 LLVM IR preserves opaque ptr values and 64-bit pointer widths end-to-end.',
-        meta: 'sizeof(void*) == 8'
+        title: 'wasm32-unknown-unknown Opaque Pointers',
+        desc: 'Rather than transpiling linear-memory wasm32 bytecode (which erases pointers into flat offsets), consuming wasm32 LLVM IR preserves opaque ptr values and 32-bit pointer widths end-to-end.',
+        meta: 'sizeof(void*) == 4'
       },
       {
         tag: 'STAGE 03 · LLVM2WAT',
@@ -2105,21 +2105,21 @@
       { name: 'ptr.len', cat: 'lifecycle', desc: 'Return total byte length of the segment referenced by ptr.' },
       { name: 'ptr.data <idx>', cat: 'lifecycle', desc: 'Materialize a ptr to a static (data ...) segment.' },
 
-      { name: 'ptr.add', cat: 'arith', desc: 'Advance low 32-bit offset within the same segment.' },
-      { name: 'ptr.null / is_null', cat: 'arith', desc: 'Produce or test the canonical null pointer (seg_id = 0).' },
-      { name: 'ptr.eq / ptr.ne', cat: 'arith', desc: 'Compare two 64-bit ptr values for equality.' },
-      { name: 'ptr.to_i64 / from_i64', cat: 'arith', desc: 'Lossless bitcast between ptr (0x6E) and i64 for niches/ptrtoint.' },
+      { name: 'ptr.add', cat: 'arith', desc: 'Advance byte offset within the same segment.' },
+      { name: 'ptr.null / is_null', cat: 'arith', desc: 'Produce or test the canonical null pointer (0).' },
+      { name: 'ptr.eq / ptr.ne', cat: 'arith', desc: 'Compare two 32-bit ptr values for equality.' },
+      { name: 'ptr.to_i32 / from_i32', cat: 'arith', desc: 'Lossless bitcast between ptr (0x6E) and i32 for niches/ptrtoint.' },
 
       { name: 'ptr.read_u8 / i8', cat: 'loads', desc: 'Bounds-checked 8-bit unsigned/signed load.' },
       { name: 'ptr.read_u16 / i16', cat: 'loads', desc: 'Bounds-checked 16-bit unsigned/signed load.' },
       { name: 'ptr.read_i32 / i64', cat: 'loads', desc: 'Bounds-checked 32-bit / 64-bit integer load.' },
       { name: 'ptr.read_f32 / f64', cat: 'loads', desc: 'Bounds-checked IEEE-754 floating-point load.' },
-      { name: 'ptr.read_ptr', cat: 'loads', desc: 'Bounds-checked 64-bit segmented pointer load.' },
+      { name: 'ptr.read_ptr', cat: 'loads', desc: 'Bounds-checked 32-bit segmented pointer load.' },
 
       { name: 'ptr.write_u8 / u16', cat: 'stores', desc: 'Bounds-checked 8-bit / 16-bit store.' },
       { name: 'ptr.write_i32 / i64', cat: 'stores', desc: 'Bounds-checked 32-bit / 64-bit integer store.' },
       { name: 'ptr.write_f32 / f64', cat: 'stores', desc: 'Bounds-checked IEEE-754 floating-point store.' },
-      { name: 'ptr.write_ptr', cat: 'stores', desc: 'Bounds-checked 64-bit segmented pointer store.' },
+      { name: 'ptr.write_ptr', cat: 'stores', desc: 'Bounds-checked 32-bit segmented pointer store.' },
 
       { name: 'ptr.copy', cat: 'bulk', desc: 'Overlap-safe memmove between bounds-checked segments.' },
       { name: 'ptr.fill', cat: 'bulk', desc: 'Bounds-checked memset across a byte range.' },

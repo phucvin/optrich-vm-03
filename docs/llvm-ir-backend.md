@@ -1,7 +1,7 @@
 # LLVM IR → SegMem WAT Backend (Phase 4 Design & Plan)
 
 > [!NOTE]
-> **ISA Update (`ptr` / `ptr.*`):** Phase 4 was originally designed and implemented using `(handle, i32)` pairs and `mem.*` opcodes (documented in the milestone history below). `segmem-vm-01` has since unified pointers into a single 64-bit `ptr` (`0x6E`) value type packing `(segment_id << 32) | offset` and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.add`, `ptr.read_*`, `ptr.write_*`, `ptr.copy`, `ptr.fill`, `ptr.cmp`, `ptr.to_i64`, `ptr.from_i64`). See [`docs/architecture.md`](architecture.md) and [`docs/pointer-consideration.md`](pointer-consideration.md) for the current ISA.
+> **ISA & Target Update (32-bit `ptr` / `wasm32-unknown-unknown`):** Phase 4 was originally designed and implemented using 64-bit `(handle, i32)` pairs (and then 64-bit `ptr`) targeting `wasm64-unknown-unknown` (preserved in the milestone history below). `segmem-vm-01` now targets **`wasm32-unknown-unknown`** with a unified **32-bit `ptr` (`0x6E`)** value type, pluggable `MemoryMode` backends (`vaddr`, `packed`, `mmap`), and `ptr.*` opcodes (`ptr.alloc`, `ptr.free`, `ptr.add`, `ptr.read_*`, `ptr.write_*`, `ptr.copy`, `ptr.fill`, `ptr.cmp`, `ptr.to_i32`, `ptr.from_i32`). See [`docs/architecture.md`](architecture.md) and [`docs/targeting-wasm32.md`](targeting-wasm32.md) for the current ISA and backends.
 
 This document details the architecture, lowering rules, ABI invariants, and phased implementation plan for compiling **LLVM IR** (from **C, C++, Rust, Zig, TinyGo**, etc.) directly to native per-allocation **`ptr` SegMem VM 01 WAT / Wasm**.
 
@@ -35,21 +35,21 @@ That matches standard **64-bit LLVM targets (`p:64:64:64`, `sizeof(void*) == siz
 
 ## 2. Target DataLayout & Frontend Invocation
 
-Frontends must emit LLVM IR targeting a **64-bit little-endian data layout** (`e-...-p:64:64...`) so that `sizeof(ptr) == 8` and `size_t`/`usize` is `i64`:
+Frontends emit LLVM IR targeting a **32-bit little-endian data layout** (`e-...-p:32:32...`) so that `sizeof(ptr) == 4` and `size_t`/`usize` is `i32`:
 
 | Frontend | Recommended Command | Notes |
 | :--- | :--- | :--- |
-| **C** | `clang --target=wasm64-unknown-unknown -O1 -S -emit-llvm foo.c -o foo.ll` | Clean 64-bit little-endian IR; avoids x86_64 SysV struct-register coercion hacks. |
-| **C++** | `clang++ --target=wasm64-unknown-unknown -fno-exceptions -fno-rtti -O1 -S -emit-llvm foo.cpp -o foo.ll` | Disables `invoke`/`landingpad` unwind tables. |
-| **Rust** | `rustc +nightly --target wasm64-unknown-unknown --sysroot ~/.local/share/segmem-wasm64-sysroot --crate-type=lib -O --emit=llvm-ir foo.rs` | `#![no_std]` + `extern crate alloc` (no per-module `GlobalAlloc`); `wasm64-unknown-unknown` is Tier 3 so it uses nightly + `rust-src` (`-Z build-std=core,alloc`), enabling `#[link(wasm_import_module = "...")]`. See `scripts/regen_ll.sh` (`make regen-ll`), which falls back to host 64-bit `rustc` if the sysroot is absent. |
-| **Zig** | `zig build-obj -target wasm64-freestanding -O ReleaseSmall -femit-llvm-ir foo.zig` | Explicit `std.mem.Allocator` maps directly to `mem.alloc`/`mem.free`. |
-| **TinyGo** | `tinygo build -gc=leaking -scheduler=none -o foo.ll ...` | Uses LLVM backend; requires 64-bit target spec or `wasm64` target. |
+| **C** | `clang --target=wasm32-unknown-unknown -O2 -fno-vectorize -fno-slp-vectorize -S -emit-llvm foo.c -o foo.ll` | Clean 32-bit little-endian IR; avoids x86_64 SysV struct-register coercion hacks. |
+| **C++** | `clang++ --target=wasm32-unknown-unknown -fno-exceptions -fno-rtti -O2 -fno-vectorize -fno-slp-vectorize -S -emit-llvm foo.cpp -o foo.ll` | Disables `invoke`/`landingpad` unwind tables. |
+| **Rust** | `rustc --target wasm32-unknown-unknown --crate-type=lib -C opt-level=2 -C panic=abort --emit=llvm-ir foo.rs` | Standard **stable Rust Tier 2** target (prebuilt `core`/`alloc` rlibs—no nightly or `-Z build-std` required); supports `#[link(wasm_import_module = "...")]`. See `scripts/regen_ll.sh` (`make regen-ll`). |
+| **Zig** | `zig build-obj -target wasm32-freestanding -O ReleaseSmall -femit-llvm-ir foo.zig` | Explicit `std.mem.Allocator` maps directly to `ptr.alloc`/`ptr.free`. |
+| **TinyGo** | `tinygo build -target=wasm -gc=leaking -scheduler=none -o foo.ll ...` | Uses LLVM backend; targets 32-bit WebAssembly natively. |
 
 > [!NOTE]
-> **Why `wasm64-unknown-unknown` as the default frontend target?**
-> 1. **64-bit pointers (`p:64:64`) & little-endian (`e`)** matching SegMem's 8-byte `(handle, i32)` layout.
-> 2. **Clean calling convention:** Unlike `x86_64` SysV ABI (which packs small structs into coerced `{ i64, i64 }` or `<2 x float>` registers), `wasm64` keeps scalar/pointer parameters clean and avoids OS-specific or inline-asm assumptions.
-> 3. The backend itself should accept any 64-bit little-endian LLVM IR module (`p:64:...`) and reject 32-bit pointer modules (`p:32:...`) with a clear diagnostic.
+> **Why `wasm32-unknown-unknown` as the default frontend target?**
+> 1. **32-bit pointers (`p:32:32`) & little-endian (`e`)** matching SegMem's 4-byte `ptr` (`0x6E`) layout, shrinking guest heap footprints ~30% and eliminating `i32.wrap_i64` index conversions.
+> 2. **Stable Tier 2 toolchain:** Works out of the box with standard stable `rustc --target wasm32-unknown-unknown` and `clang --target=wasm32-unknown-unknown` without custom sysroots.
+> 3. **Clean calling convention:** Keeps scalar/pointer parameters clean and preserves `"wasm-import-module"` / `"wasm-import-name"` function attributes.
 
 ---
 
@@ -469,9 +469,9 @@ Multi-module directories do **not** require a `modules.txt` manifest—dependenc
 
 ## 10. Known Limitations & Open Questions
 
-1. **Cross-block pointer subtraction (`p1 - p2`):** Subtracting pointers from the same allocation works cleanly via `off1 - off2`. Subtracting pointers from *different* allocations is UB in C/LLVM; subtracting their packed `i64` values is host-safe and deterministic.
+1. **Cross-block pointer subtraction (`p1 - p2`):** Subtracting pointers from the same allocation works cleanly via `p1 - p2` (`ptr.to_i32`). Subtracting pointers from *different* allocations is UB in C/LLVM; subtracting their 32-bit `ptr` values is host-safe and deterministic.
 2. **Vector types (`<4 x i32>`, etc.):** Auto-vectorization (`-O2`) can emit LLVM SIMD vector ops. Either pass `-fno-vectorize` / `-C target-feature=-simd128` to frontends initially, or scalarize small vectors in `llvm2wat`.
 3. **Exceptions & unwinding:** C++ exceptions (`invoke`/`landingpad`) and Rust unwinding are out of scope for Phase 4; use `-fno-exceptions` and `panic = "abort"`.
 4. **Varargs (`va_list` / `printf`):** Not supported in MVP; fixed-arity imports/host logging functions cover diagnostics.
-5. **Cross-module import naming:** LLVM IR `declare` only has a symbol name (`@scale_slice`), not a `(module, field)` pair like Wasm. We need a clean convention—e.g. Clang's `__attribute__((import_module("scale"), import_name("scale_slice")))` (which LLVM preserves as `"wasm-import-module"` / `"wasm-import-name"` function attributes on `wasm64`!), falling back to a CLI `--import-module` map or `"env"`.
-6. **Sub-word / unaligned pointer copies:** Because pointers are stored as 8 flat bytes `[off, handle]` with no side tags, byte-by-byte copies (`for (i=0; i<8; i++) dst[i] = src[i]`) and `memcpy` preserve handles automatically without special handling.
+5. **Cross-module import naming:** LLVM IR `declare` only has a symbol name (`@scale_slice`), not a `(module, field)` pair like Wasm. Clang's `__attribute__((import_module("scale"), import_name("scale_slice")))` and Rust's `#[link(wasm_import_module = "...")]` (preserved as `"wasm-import-module"` / `"wasm-import-name"` function attributes on `wasm32`) handle this cleanly, falling back to a CLI `--import-module` map or `"env"`.
+6. **Sub-word / unaligned pointer copies:** Because pointers are stored as 4 flat bytes with no side tags, byte-by-byte copies (`for (i=0; i<4; i++) dst[i] = src[i]`) and `memcpy` preserve pointers automatically without special handling.

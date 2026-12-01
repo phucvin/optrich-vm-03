@@ -4,7 +4,7 @@
 
 Because `segmem-vm-01` dropped tracing GC, Split Blocks, and side tags ([`docs/architecture.md`](architecture.md)), its surface area on top of standard WebAssembly 2.0 is intentionally small ([`include/segmem/wasm_binary.hpp`](../include/segmem/wasm_binary.hpp)):
 
-- One 8-byte value type: `ptr` (`0x6E` in SegMem `.wasm` binary; packed `(segment_id: u32 << 32) | offset: u32`, `0` = null).
+- One 32-bit value type: `ptr` (`0x6E` in SegMem `.wasm` binary; opaque 32-bit segmented pointer matching `wasm32-unknown-unknown`, `0` = null, backed by selectable `vaddr` / `packed` / `mmap` modes).
 - One custom opcode prefix: `0xF0 <subop>` (~35 sub-opcodes covering `ptr.alloc`/`free`/`realloc`/`len`, `ptr.frame_alloc`/`frame_free`, `ptr.data`, `ptr.add`/`null`/`is_null`/`eq`/`ne`/`to_i64`/`from_i64`, typed `ptr.read_*`/`write_*`, bulk `ptr.copy`/`fill`/`cmp`, and `funcref` integer casts).
 - One store-wide `MemoryStore` shared across module instances.
 - Flat 32-bit `funcref` IDs and typed `call_ref`.
@@ -39,7 +39,7 @@ DLR-FT is significantly easier to fork than Wasmi 2.x because it is a minimal **
 
 1. **In-tree decoder & validator:** Add `0x6E` (`ValType::Ptr`, stored as `u64` on the operand stack) and the `0xF0 <subop>` prefix (~35 cases; nearly all have zero immediates except `ptr.data u32`).
 2. **`MemoryStore` in `Store`:** Port [`src/memory_store.cpp`](../src/memory_store.cpp) (~250–350 LOC of `no_std` + `alloc` Rust) into DLR-FT's `Store`.
-3. **In-place executor:** Add a single `0xF0` match arm dispatching directly against `store.memory_store` and the operand stack. With unified 64-bit `ptr`, every `ptr.*` op has at most 3 operands and at most 1 result, making stack dispatch completely uniform.
+3. **In-place executor:** Add a single `0xF0` match arm dispatching directly against `store.memory_store` and the operand stack. With unified 32-bit `ptr`, every `ptr.*` op has at most 3 operands and at most 1 result, making stack dispatch completely uniform.
 4. **`call_ref` + `funcref` casts:** DLR-FT targets Wasm 2.0 (`call_indirect`), so add a small store-wide flat function table (~100 LOC) to support `funcref.to_i32`/`from_i32` and typed `call_ref`.
 
 ### Trade-off
@@ -57,7 +57,7 @@ Wasmi 2.x has a deeper compiler-interpreter pipeline (`wasmparser` → `wasmi_ir
 
 ### Architectural Fit & Gotchas
 - **Natural fit:**
-  - Wasmi 2.x's **fixed 64-bit stack cells** match `segmem-vm-01`'s 8-byte untagged `Value` slots 1-to-1 (so a packed 64-bit `ptr` occupies a single cell).
+  - Wasmi 2.x's **fixed 64-bit stack cells** match `segmem-vm-01`'s 8-byte untagged `Slot` values 1-to-1 (so a 32-bit `ptr` occupies a single cell zero-extended).
   - With unified `ptr`, every `ptr.*` op takes at most 3 operands (`ptr.write_*`, `ptr.copy`, `ptr.fill`, `ptr.cmp`) and returns at most 1 result (`ptr.read_ptr`), fitting cleanly into Wasmi's register/accumulator IR without multi-value workarounds.
   - `MemoryStore` attaches cleanly to `StoreInner`, and `call_ref` can ride on Wasmi's lock-free `CodeMap`.
 - **Tricky parts:**

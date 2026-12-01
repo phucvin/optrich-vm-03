@@ -1,5 +1,8 @@
 # Binaryen Optimization Opportunities (`examples/llvm_rust` Audit)
 
+> [!NOTE]
+> **`wasm32` Update:** The quantified audit below was captured on the earlier `wasm64-unknown-unknown` snapshots (where `usize` was `i64` and casts used `ptr.to_i64`/`ptr.from_i64`). `segmem-vm-01` now targets **`wasm32-unknown-unknown`** with 32-bit `ptr` (`ptr.to_i32` / `ptr.from_i32`), which naturally eliminates `usize`-driven `i32.wrap_i64(i64.extend_i32_u ...)` conversions (item #3 below). The remaining SegMem-specific passes (`ptr.add` folding, `Inlining.cpp` `__op_*` exemption, `ptr.to_i32`/`ptr.from_i32` cancellation, `SegMemNonNullFlowPass`, `SegMemFrameSROAPass`, etc.) apply directly to the current `wasm32` pipeline (`src/binaryen_opt.cpp`).
+
 This document catalogs concrete inefficiencies remaining across all **33 `.wat` files** in [`examples/llvm_rust/`](../examples/llvm_rust/) after the current in-process `libbinaryen` (`-O3` + pure-shim CSE) pipeline in [`src/binaryen_opt.cpp`](../src/binaryen_opt.cpp), along with how each can be optimized using Binaryen (`version_120`), small patches to `third_party/binaryen`, lowering/lifting improvements, or custom Binaryen IR passes.
 
 For how the current **Lower → Binaryen → Lift** bridge works, see [`binaryen-optimization.md`](binaryen-optimization.md).

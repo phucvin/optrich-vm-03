@@ -1,7 +1,12 @@
 # Memory Access Performance (`ptr.read_*` / `ptr.write_*`)
 
 > [!NOTE]
-> **ISA Update (`ptr` / `ptr.*`):** This analysis was originally written for the legacy `(handle, i32)` + `mem.*` opcodes. `segmem-vm-01` has since unified pointers into a single packed 64-bit `ptr` (`0x6E`) value type and `ptr.*` opcodes (and implemented Options 1, 2, 3b, 3c, part of 3a, and the AArch64 baseline JIT in Option 6). The remaining open items (GEP offset-folded loads/stores, `ptr.frame_alloc` fast path, MRU segment cache, and JIT loop hoisting) apply directly to `ptr.*`.
+> **ISA & Backend Update (32-bit `ptr` / Pluggable `MemoryMode`):** This analysis was originally written for the legacy `(handle, i32)` + `mem.*` opcodes (and later 64-bit `ptr`). `segmem-vm-01` now uses a unified **32-bit `ptr` (`0x6E`)** value type targeting `wasm32-unknown-unknown` with three runtime-selectable `MemoryMode` backends (`--mem-mode=vaddr|packed|mmap`; see [`docs/targeting-wasm32.md`](targeting-wasm32.md)):
+> * **`vaddr` (default):** 32-bit software virtual address space with a 2-level page table + L1 software TLB, full 4 GiB capacity, and per-allocation OOB/UAF/RO traps.
+> * **`packed`:** 32-bit bit-packed `(segment_id: u12 << 20) | offset: u20` with direct O(1) `blocks[p >> 20]` lookup.
+> * **`mmap`:** 8 GiB guard-paged `mmap` reservation + out-of-band TLSF allocator enabling branchless direct loads/stores (`*(T*)(base + (uint32_t)(p + off))`) with hardware `SIGSEGV` → `TrapError` guard pages (matching standard `wasm32` linear-memory load/store throughput in the JIT).
+>
+> Options 1, 2, 3b, 3c, part of 3a, and the AArch64 baseline JIT in Option 6 are implemented; the remaining open items (GEP offset-folded loads/stores, `ptr.frame_alloc` fast path, `MmapTlsf` bump frameArena + flat live-block table, and JIT loop hoisting) apply directly to `ptr.*`.
 
 This document analyzes the runtime overhead of `ptr.read_*` and `ptr.write_*` (historically `mem.read_*` / `mem.write_*`) in `segmem-vm-01` and outlines concrete optimization options—from low-risk hot-path cleanups to JIT-level hoisting—while preserving **100% host memory safety**.
 

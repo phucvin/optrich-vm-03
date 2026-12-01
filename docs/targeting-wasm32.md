@@ -157,30 +157,30 @@ This is **not supported in upstream `rustc`** (not even on nightly or via a cust
 
 ---
 
-## 5. Documentation Update Checklist (Post-Implementation)
+## 5. Documentation Update Checklist (Post-Implementation — Complete)
 
-If one of the options above is implemented, update the following docs in order of priority:
+All active docs and site copy have been updated for `wasm32-unknown-unknown` and 32-bit `ptr`:
 
-### Core Docs & Site (Must Update)
-* [`README.md`](../README.md) — Project overview, target triple (`wasm64-unknown-unknown` → `wasm32-unknown-unknown`), and pointer model summary.
-* [`docs/architecture.md`](architecture.md) — `ptr` (`0x6E`) representation (32-bit packed split, 32-bit software virtual space, or 4 GiB `mmap` + TLSF), `MemoryStore` lookup/bounds/UAF semantics, and `ptr.to_i32`/`ptr.from_i32` (if replacing `i64` casts).
-* [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) — Compiler commands (`rustc --target wasm32-unknown-unknown`, `clang --target=wasm32-unknown-unknown`, `zig -target wasm32-freestanding`), removal of nightly/`-Z build-std` sysroot instructions, and pointer lowering notes.
-* [`docs/faq.md`](faq.md) — *"Why does `segmem-vm-01` target `wasm64-unknown-unknown`..."*, unified `ptr` description, and `MemoryStore` / performance answers.
-* [`docs/multi-language-compilation.md`](multi-language-compilation.md) — Language/target matrix and pointer-width rationale.
-* [`examples/llvm_rust/README.md`](../examples/llvm_rust/README.md) — `.ll` generation instructions (`make regen-ll` / target triple).
-* [`site/index.html`](../site/index.html) — Landing page / playground copy referencing `wasm64`, 64-bit `ptr`, and `ptr.to_i64`.
+### Core Docs & Site (Updated)
+* [x] [`README.md`](../README.md) — Project overview, target triple (`wasm32-unknown-unknown`), and 32-bit `ptr` + `MemoryMode` summary.
+* [x] [`docs/architecture.md`](architecture.md) — 32-bit `ptr` (`0x6E`) representation, `vaddr`/`packed`/`mmap` `MemoryStore` semantics, and `ptr.to_i32`/`ptr.from_i32`.
+* [x] [`docs/llvm-ir-backend.md`](llvm-ir-backend.md) — Compiler commands (`rustc --target wasm32-unknown-unknown`, `clang --target=wasm32-unknown-unknown`, `zig -target wasm32-freestanding`), removal of nightly/`-Z build-std` sysroot instructions, and 32-bit pointer lowering notes.
+* [x] [`docs/faq.md`](faq.md) — Updated target rationale (`wasm32-unknown-unknown`), 32-bit `ptr` & `MemoryMode` answers, `03_heap_vec_and_box` trace numbers, and function pointer lowering (`ptr.to_i32`/`ptr.from_i32`).
+* [x] [`docs/multi-language-compilation.md`](multi-language-compilation.md) — Language/target matrix and 32-bit pointer rationale.
+* [x] [`examples/llvm_rust/README.md`](../examples/llvm_rust/README.md) — `.ll` generation instructions (`make regen-ll` / `wasm32-unknown-unknown`).
+* [x] [`site/index.html`](../site/index.html) — Landing page, SVG, interactive simulator, pipeline stages, and opcode reference updated for 32-bit `ptr` and `wasm32-unknown-unknown`.
 
-### Technical Deep-Dives & Walkthroughs (Update for Options 1, 2a & 2b)
-* [`docs/pointer-consideration.md`](pointer-consideration.md) — Add a section documenting the 64-bit → 32-bit `ptr` change, capacity/UAF tradeoffs, and A/B benchmarks.
-* [`docs/binaryen-optimization.md`](binaryen-optimization.md) & [`docs/binaryen-optimization-opportunities.md`](binaryen-optimization-opportunities.md) — Update `ptr` shim signatures (`i64` → `i32` if changed) and remove/revise `i32.wrap_i64` items that disappear with 32-bit `usize`.
-* [`docs/memory-access-performance.md`](memory-access-performance.md) — Update per-access unpacking / lookup cost (Option 2a's page table / software TLB or Option 2b's `mmap` guard-page fast path).
-* [`docs/segmented-memory-proposal.md`](segmented-memory-proposal.md) — Update the proposed `ptr` bit-width and semantics.
-* [`walkthrough/07_disjoint_set_library.md`](../walkthrough/07_disjoint_set_library.md) — Refresh `.ll`/`.wat` snippets and `usize` (`i64` → `i32`) explanations after regenerating examples.
+### Technical Deep-Dives & Walkthroughs (Updated)
+* [x] [`docs/pointer-consideration.md`](pointer-consideration.md) — Added §6 documenting the 64-bit → 32-bit `ptr` evolution and pluggable `MemoryMode` backends.
+* [x] [`docs/binaryen-optimization.md`](binaryen-optimization.md) & [`docs/binaryen-optimization-opportunities.md`](binaryen-optimization-opportunities.md) — Updated `ptr` shim signatures (`ptr.to_i32`/`ptr.from_i32`) and added `wasm32` audit note.
+* [x] [`docs/memory-access-performance.md`](memory-access-performance.md) — Updated ISA & backend banner for 32-bit `ptr` and `vaddr`/`packed`/`mmap`.
+* [x] [`docs/segmented-memory-proposal.md`](segmented-memory-proposal.md) — Updated proposed `ptr` bit-width (32-bit), `ptr.to_i32`/`ptr.from_i32`, and threat model across `MemoryMode` backends.
+* [x] [`walkthrough/07_disjoint_set_library.md`](../walkthrough/07_disjoint_set_library.md) — Refreshed to match the regenerated 32-bit `dsu.wat` (199 lines), `main.wat` (71 lines), 28-byte `Dsu` layout, shared `rust_alloc` import, and `expected.txt` (`live_bytes=140`, `peak_bytes=228`).
 
-### Language Guides, Benchmarks & Planning Docs (Consistency Pass)
-* **Language & runtime docs:** [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md) (update `rust_alloc` `RawVecInner` 32-bit layout/signatures and un-block Phases 5–8), [`docs/supporting-go.md`](supporting-go.md), [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md), [`docs/supporting-gc.md`](supporting-gc.md), [`docs/c-lowering.md`](c-lowering.md).
-* **Benchmarks:** [`docs/vs-linear-memory-wat.md`](vs-linear-memory-wat.md) (remove deferred note and switch baseline to direct `wasm32` vs. `wasm32` comparison) & [`docs/benchmark-swift-rust-c.md`](benchmark-swift-rust-c.md).
-* **Roadmap / misc:** [`docs/roadmap.md`](roadmap.md), [`docs/todo.md`](todo.md), [`docs/other-wasm-engines.md`](other-wasm-engines.md), [`docs/symbol-shortening-and-minification.md`](symbol-shortening-and-minification.md).
+### Language Guides, Benchmarks & Planning Docs (Updated)
+* [x] **Language & runtime docs:** [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md), [`docs/supporting-go.md`](supporting-go.md), [`docs/supporting-gc.md`](supporting-gc.md) (archived/historical [`docs/supporting-embedded-swift.md`](supporting-embedded-swift.md) and [`docs/c-lowering.md`](c-lowering.md) kept as historical records).
+* [x] **Benchmarks:** [`docs/vs-linear-memory-wat.md`](vs-linear-memory-wat.md) switched to direct `wasm32-unknown-unknown` linear-memory vs. SegMem comparison (archived [`docs/benchmark-swift-rust-c.md`](benchmark-swift-rust-c.md) kept as historical record).
+* [x] **Roadmap / misc:** [`docs/roadmap.md`](roadmap.md), [`docs/todo.md`](todo.md), [`docs/other-wasm-engines.md`](other-wasm-engines.md).
 
 ### Leave As-Is (Historical)
 * [`docs/rename-from-optrich-vm-03.md`](rename-from-optrich-vm-03.md) — Historical migration record.
