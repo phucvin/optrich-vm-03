@@ -1,101 +1,95 @@
 # Shared Rust Runtime Module (`rust_alloc` / `rust_core`)
 
-This document describes the design and implementation plan for factoring common Rust `alloc`/`core` slow-path helpers (such as `RawVecInner::grow_amortized` and `RawVecInner::finish_grow`) out of every compiled Rust module into a **single shared SegMem Wasm/WAT runtime module** that user modules import and call.
+This document describes the design, current implementation, and future roadmap for factoring common Rust `alloc`/`core` slow-path helpers (such as `RawVecInner::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow`) out of compiled Rust modules into **shared SegMem Wasm/WAT runtime modules** that user modules import and call.
+
+> [!NOTE]
+> **Current Status:** **Phases 1–4 are implemented and enabled by default** in both `llvm2wat` and `Runtime`, updated for the 32-bit `wasm32-unknown-unknown` target (`RawVecInner { cap: i32 @ 0, ptr: ptr @ 4 }`) and stateless symbol shortening. **Phases 5–8** (cyclic linking, demand-driven generic specialization modules, automated `libcore`/`liballoc` sharding, and full `std`) remain future work.
 
 ---
 
 ## Context & Problem Statement
 
-When compiling `#![no_std]` + `extern crate alloc` Rust crates to SegMem WAT/Wasm via `rustc --emit=llvm-ir` → `llvm2wat`:
+When compiling `#![no_std]` + `extern crate alloc` Rust crates to SegMem WAT/Wasm via `rustc --emit=llvm-ir` → `llvm2wat`, three issues arise without a shared runtime module:
 
 1. **Duplicated `liballoc` slow-path bodies across modules:**
    - `RawVec<T>::grow_one` is generic, so `liballoc.rlib` does not ship a precompiled symbol for `RawVec<u32>::grow_one` — `rustc` monomorphizes it directly into each crate's `.ll` file (e.g. `_RNvMs7_NtCs..._5alloc7raw_vecINtB5_6RawVecmE8grow_oneCs..._3dsu`).
    - At `-O`, `rustc` also pulls the non-generic `RawVecInner::finish_grow` / `RawVecInner::grow_amortized` bodies out of `liballoc.rlib`'s inlineable MIR/bitcode into each `.ll` file as `define internal fastcc ...`.
-   - As a result, every Rust module that uses `Vec::push` carries its own 45–60 line copy of `RawVec` growth logic, complete with `sret` `ptr.frame_alloc` frames, `Result` tag unpacking, and `ptr.to_i32`/`ptr.from_i32` sentinel roundtrips. In `examples/`, this repeats across:
-     - [`examples/llvm_rust/03_heap_vec_and_box.wat`](../examples/llvm_rust/03_heap_vec_and_box.wat) (`$fn_grow_VBu`)
-     - [`examples/llvm_rust/07_disjoint_set_library/dsu.wat`](../examples/llvm_rust/07_disjoint_set_library/dsu.wat) (`$fn_grow_5Sx`)
-     - [`examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat`](../examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat) (`$fn_grow_cYF`)
-     - [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat) (`$fn_grow_Jno` + 4 wrappers `$fn_grow_SY3`, `$fn_grow_1z9`, `$fn_grow_cWE`, `$fn_grow_ALk`)
-     - [`examples/llvm_multilang/04_log_analytics_stress/analytics.wat`](../examples/llvm_multilang/04_log_analytics_stress/analytics.wat) (`$fn_grow_bl9`)
+   - Without rewriting, every Rust module that uses `Vec::push` carries its own 45–60 line copy of `RawVec` growth logic, complete with `sret` `ptr.frame_alloc` frames, `Result` tag unpacking, and `ptr.to_i32`/`ptr.from_i32` sentinel roundtrips.
 
 2. **Accidental exports from `rlib` generic sharing:**
    - Because `rustc` compiles `--crate-type=rlib` with generic sharing enabled, monomorphized `alloc`/`core` helpers like `RawVec<u32>::grow_one` get `dso_local` (external) linkage in `.ll`.
-   - `llvm2wat` exports every non-`internal` function (`src/llvm2wat.cpp`), so modules end up exporting `grow~5Sx`, `grow~cYF`, etc. even though the Rust source never declared them `pub` and no other module imports them.
+   - Without internalization, `llvm2wat` exports every non-`internal` function, so modules end up exporting `grow~*` symbols even though the Rust source never declared them `pub` and no other module imports them.
 
 3. **Unresolved external `liballoc` calls in `-O0` / standalone crates:**
-   - Conversely, when `rustc` does *not* inline/instantiate `RawVecInner::grow_one` / `finish_grow` locally (e.g., `-O0` or certain standalone `--crate-type=lib` builds), the `.ll` file contains unresolved `declare`s to `liballoc` symbols that fail to link unless provided externally (the original motivation in [`todo.md`](todo.md)).
+   - Conversely, when `rustc` does *not* inline/instantiate `RawVecInner::grow_one` / `finish_grow` locally (e.g., `-O0` or standalone `--crate-type=lib` builds), the `.ll` file contains unresolved `declare`s to `liballoc` symbols that fail to link unless provided externally.
 
 ---
 
 ## Core Idea: A Shared `rust_alloc` / `rust_core` Module
 
-`segmem-vm-01` already supports zero-copy multi-module linking with first-class `ptr` capability handles. Passing a `&mut RawVecInner` (`ptr` handle) from any user module into a shared runtime module works directly with zero marshaling or linear-memory copying.
+`segmem-vm-01` supports zero-copy multi-module linking with first-class 32-bit `ptr` capability handles. Passing a `&mut RawVecInner` (`ptr` handle) from any user module into a shared runtime module works directly with zero marshaling or linear-memory copying.
 
-Notice that in [`16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat#L1096-L1145), all four monomorphized `Vec<T>` types (`Vec<Vec<u32>>`, `Vec<u32>`, `Vec<Slot>`, `Vec<DepEdge>`) already funnel into a **single non-generic function**:
+Because `RawVec<T>` growth only depends on the element size (SegMem's `ptr.alloc` / `ptr.realloc` handles allocation alignment), Rust runtime helpers split cleanly into two tiers:
 
-```wat
-;; RawVecInner::grow_amortized(self: ptr, len: i64, align: i64, elem_size: i64)
-(call $fn_grow_Jno (local.get $0) (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 8) (i64.const 24))
-```
-
-This naturally splits Rust runtime helpers into two tiers:
-
-1. **Shared non-generic runtime module (`rust_alloc.wat` / `rust_core.wat`):**
-   - Exports compact, SegMem-native implementations of layout-parameterized `alloc`/`core` helpers:
-     - `raw_vec_grow_amortized(self: ptr, len: i64, additional: i64, align: i64, elem_size: i64)` (or the exact ABI used by `RawVecInner::grow_amortized` / `finish_grow`)
-     - `raw_vec_grow_one(self: ptr, align: i64, elem_size: i64)`
-     - Future shared `core` helpers (e.g. UTF-8 validation, `core::slice::sort` non-generic helpers, `core::fmt` formatting routines).
-   - Implemented directly with `ptr.alloc` / `ptr.realloc` (no 24-byte `sret` `ptr.frame_alloc`, no `Result` tag unpacking, traps via `(unreachable)` on capacity overflow or OOM).
+1. **Shared non-generic runtime module (`runtime/rust_alloc.wat`):**
+   - Exports compact, SegMem-native implementations of layout-parameterized `RawVecInner` helpers for the 32-bit `wasm32` layout (`cap: i32 @ 0`, `ptr: ptr @ 4`):
+     - `raw_vec_grow_one(self: ptr, elem_size: i32)`
+     - `raw_vec_grow_amortized(self: ptr, len: i32, additional: i32, elem_size: i32)`
+     - `raw_vec_finish_grow(self: ptr, new_cap: i32, elem_size: i32) -> ptr`
+   - Implemented directly with `ptr.alloc` / `ptr.realloc` (no `sret` `ptr.frame_alloc`, no `Result` tag unpacking, traps via `(unreachable)` on capacity overflow or OOM).
    - Loaded once per `Runtime` instance alongside user modules, so code is never duplicated across modules in multi-module apps.
+   - Future shared `core` / `alloc` modules will extend this to UTF-8 validation, `core::num`, `core::fmt`, and `alloc::string` (see Phases 5–8 below).
 
 2. **Thin per-type call sites in user modules:**
-   - Monomorphized `RawVec<T>::grow_one(self)` only needs to pass constant `(align, elem_size)` into `(import "rust_alloc" "raw_vec_grow_one" ...)`.
-   - With unused `alloc`/`core` exports internalized (see Phase 2 below), Binaryen can either keep a 1-line wrapper or inline the single `(call $rust_alloc.raw_vec_grow_one (local.get $0) (i64.const <align>) (i64.const <size>))` directly at the cold branch of `Vec::push`.
+   - `llvm2wat` rewrites `RawVec<T>::grow_one(self)` call sites directly to `(call $__rust_alloc_grow_one (local.get $self) (i32.const <elem_size>))` importing from `"rust_alloc"` (or its stateless shortened form `"rust~vjr"` / `"raw~iTt"` by default):
+     ```wat
+     (import "rust~vjr" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i32)))
+     ...
+     (call $__rust_alloc_grow_one (local.get $4) (i32.const 4))
+     ```
+   - Local `core`/`alloc` definitions are internalized and dead local `RawVec` bodies are skipped before lowering and Binaryen optimization.
 
 ---
 
-## Implementation Plan
+## Current Implementation (Phases 1–4 — Complete)
 
-### Phase 1 — Define the Shared `rust_alloc.wat` Module & ABI
-1. Create a canonical shared runtime module (e.g. `runtime/rust_alloc.wat`, compiled/bundled or loadable via CLI/runtime flag).
-2. Implement the core `RawVecInner` operations in SegMem WAT:
-   - `raw_vec_grow_one(self: ptr, elem_size: i64)`:
-     - Reads `cap = ptr.read_i64(self, 0)` and `old_ptr = ptr.read_ptr(self, 8)`.
-     - Computes `min_cap` (`8` if `elem_size == 1`, `4` if `elem_size <= 1024`, else `1`, matching Rust's `RawVec::MIN_NON_ZERO_CAP`) and `new_cap = max(cap * 2, min_cap)`.
-     - Checks `new_cap * elem_size` overflow against `i32` / `isize::MAX`; traps with `(unreachable)` on overflow.
-     - Allocates via `ptr.alloc(new_bytes)` if `cap == 0`, otherwise `ptr.realloc(old_ptr, new_bytes)`; traps on `ptr.is_null`.
-     - Writes `new_cap` to `(self, 0)` and `new_ptr` to `(self, 8)`.
-   - `raw_vec_grow_amortized(self: ptr, len: i64, additional: i64, elem_size: i64)` and `raw_vec_finish_grow(...)` for `Vec::reserve` / `Vec::extend` paths.
-3. Add unit tests verifying `cap == 0` initial allocation, doubling growth, ZST/large-element handling, and overflow/OOM traps.
+### Phase 1 — Shared `rust_alloc.wat` Module & 32-bit ABI *(Complete)*
+- **Canonical module:** [`runtime/rust_alloc.wat`](../runtime/rust_alloc.wat), embedded verbatim in [`src/runtime.cpp`](../src/runtime.cpp) via `rustAllocWatSource()` (with a unit test asserting byte-for-byte parity between the on-disk file and the embedded source).
+- **32-bit `RawVecInner` ABI** (`cap: i32 @ 0`, `ptr: ptr @ 4`, updated in [`docs/targeting-wasm32.md`](targeting-wasm32.md)):
+  - `raw_vec_finish_grow(self: ptr, new_cap: i32, elem_size: i32) -> ptr`: validates `elem_size > 0`, `new_cap > 0`, and `new_cap <= 2147483647 / elem_size`, allocates via `ptr.alloc(new_bytes)` when `old_cap == 0` or `ptr.realloc(old_ptr, new_bytes)` otherwise, and traps with `(unreachable)` on overflow or `ptr.is_null`.
+  - `raw_vec_grow_amortized(self: ptr, len: i32, additional: i32, elem_size: i32)`: computes `required_cap = len + additional` with overflow checks, doubles `old_cap` (trapping if `old_cap > 1073741823`), applies Rust's `MIN_NON_ZERO_CAP` (`8` for 1-byte elements, `4` for `<= 1024`, else `1`), calls `raw_vec_finish_grow`, and writes `new_cap` @ 0 and `new_ptr` @ 4.
+  - `raw_vec_grow_one(self: ptr, elem_size: i32)`: delegates to `raw_vec_grow_amortized(self, ptr.read_i32(self, 0), 1, elem_size)`.
 
-### Phase 2 — Internalize Non-Crate `core`/`alloc` Instantiations in `llvm2wat`
-1. In [`src/llvm2wat.cpp`](../src/llvm2wat.cpp), add an option (e.g. `--internalize-std`, or enabled by default when `--shared-rust-runtime` is active) that inspects Rust v0 mangled symbol names:
-   - Any locally defined function whose **defining crate** is `core` (`_4core`) or `alloc` (`_5alloc`) is marked `isInternal = true` so it is not needlessly exported as part of the user module's public ABI.
-   - *Important:* Check the root defining crate rather than naive substring matching — user-crate trait impls and vtables (e.g. `_RNvX..._4core3ops4drop4Drop4drop` or `_RNSNvY..._4core3ops8function6FnOnce...vtable`) contain `_4core` in the trait path even though the implementation belongs to the user crate and may be imported cross-module.
-2. *(Optional complementary `rustc` flag)*: Document `-Z share-generics=no -C codegen-units=1` for builds that want `rustc` itself to mark monomorphized generics `internal` in LLVM IR.
+### Phase 2 — Internalizing Non-Crate `core`/`alloc` Definitions in `llvm2wat` *(Complete)*
+- Implemented in [`src/llvm2wat.cpp`](../src/llvm2wat.cpp) (`isRustStdDefiningCrate`) and controlled by `Llvm2WatOptions::internalizeStd` (default `true`, [`include/segmem/llvm2wat.hpp`](../include/segmem/llvm2wat.hpp)) and CLI flags `--internalize-std` / `--no-internalize-std` ([`src/llvm2wat_main.cpp`](../src/llvm2wat_main.cpp)).
+- Inspects the root defining crate of Rust v0 mangled symbols (`_4core` / `_5alloc`) rather than naive substring matching, so user-crate trait impls and vtables (e.g. `Drop::drop` or `FnOnce::call_once` containing `_4core` in the trait path) keep their original linkage.
+- Eliminates accidental `grow~*` and other `core`/`alloc` exports from compiled `rlib` modules.
 
-### Phase 3 — Rewrite `RawVec` Calls to `rust_alloc` Imports in `llvm2wat`
-1. Add a `--shared-rust-runtime` (or `--import-rust-alloc`) mode in `Llvm2WatOptions` (`include/segmem/llvm2wat.hpp`, `src/llvm2wat.cpp`):
-   - **External `declare`s** to `alloc::raw_vec::RawVecInner::grow_one` / `grow_amortized` / `finish_grow`: lower directly to `(import "rust_alloc" ...)` instead of failing as unresolved symbols.
-   - **Locally defined `RawVecInner::grow_amortized` / `finish_grow`:** skip lowering the local LLVM body and redirect call sites to `(import "rust_alloc" ...)`.
-   - **Locally defined monomorphized `RawVec<T>::grow_one`:**
-     - If it delegates to `RawVecInner::grow_amortized`, redirecting `RawVecInner::grow_amortized` automatically reduces `RawVec<T>::grow_one` to a 1-call stub (as in `signals.wat`).
-     - If `rustc` already inlined `grow_amortized`/`finish_grow` into `RawVec<T>::grow_one` (as in `dsu.ll`), either recognize the `RawVec<T>::grow_one` symbol + extract `elem_size` from the IR (or pass `-C inline-threshold` / `noinline` on `RawVecInner`) and emit a 1-call stub to `(import "rust_alloc" "raw_vec_grow_one")`.
-2. Ensure Binaryen runs *after* this rewrite so the dead local `RawVec` bodies are never lowered or optimized, and tiny 1-call stubs can be cleanly inlined or kept minimal.
+### Phase 3 — Rewriting `RawVec` Calls to `rust_alloc` Imports in `llvm2wat` *(Complete)*
+- Implemented in [`src/llvm2wat.cpp`](../src/llvm2wat.cpp) and controlled by `Llvm2WatOptions::sharedRustRuntime` (default `true`; CLI `--shared-rust-runtime` / `--import-rust-alloc` / `--no-shared-rust-runtime`).
+- Before function lowering and Binaryen optimization, discovers local `RawVec<T>::grow_one`, `RawVecInner::grow_amortized`, and `RawVecInner::finish_grow` definitions, extracts constant element sizes where specialized, skips lowering dead local bodies, and rewrites both local and external `declare` call sites to `$__rust_alloc_grow_one`, `$__rust_alloc_grow_amortized`, or `$__rust_alloc_finish_grow`.
+- Passes both the `"rust_alloc"` module name and field names through `formatSymbol()`, so with default stateless symbol shortening enabled (`shortenSymbols = true`), modules emit compact imports `(import "rust~vjr" "raw~iTt" ...)`.
+- **Current edge case:** In [`examples/llvm_rust/16_reactive_signals/signals.wat`](../examples/llvm_rust/16_reactive_signals/signals.wat), all four `RawVec<T>::grow_one` wrappers are internalized and eliminated (zero accidental `grow~*` exports), but under `wasm32` `-O` LLVM dead-argument-eliminated both `align` and `additional` from `RawVecInner::grow_amortized`, producing a 3-parameter `(self, len, elem_size)` signature (`$fn_grow_qjc`) that is not yet matched by the 4-/5-parameter rewrite when `elem_size` is a runtime argument. Matching this 3-parameter form is tracked as a small follow-up.
 
-### Phase 4 — Runtime Auto-Loading & End-to-End Verification
-1. Teach the `segmem` CLI ([`src/main.cpp`](../src/main.cpp)) and `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)) to optionally auto-register the built-in `rust_alloc` module when a loaded module imports `"rust_alloc"` (similar to host/builtin module registration), while still allowing explicit `rust_alloc.wat` / `rust_alloc.wasm` loading for standalone inspection.
-2. Benchmark and verify across all `Vec`-using examples (`03_heap_vec_and_box`, `07_disjoint_set_library`, `14_cross_module_graph_bfs`, `16_reactive_signals`, `04_log_analytics_stress`) in both VM and AArch64 `--jit` modes:
-   - Measure `.wat` / `.wasm` size reduction across single-module and multi-module apps.
-   - Verify bit-for-bit identical stdout and memory-accounting (`trace_mem`) output.
-   - Add a dedicated test for un-pre-sized `Vec::new()` + repeated `Vec::push()` growth in a standalone `--crate-type=lib` crate.
+### Phase 4 — Runtime Auto-Loading, Shortening Interop & Verification *(Complete)*
+- **Auto-loading in `Runtime`:** [`Runtime::registerRustAllocRuntime()`](../include/segmem/runtime.hpp) and `autoLoadRustAlloc_` (default `true`) in [`src/runtime.cpp`](../src/runtime.cpp) automatically register the built-in `rust_alloc` module on demand whenever a loaded module imports `"rust_alloc"` or its default shortened form `"rust~vjr"`.
+- **CLI override & opt-out:** `segmem` ([`src/main.cpp`](../src/main.cpp)) supports `--no-rust-alloc` to disable auto-loading and `--link rust_alloc=<file>` to explicitly override it with a custom `.wat`/`.wasm` module.
+- **Shortening & minification integration:** `ShortenOptions::preserveModules` defaults to `{}` so both `host` and `rust_alloc` imports are shortened automatically while `Runtime` resolves both full and shortened names via `registerLinkedAliases`; `MinifyOptions::preserveModules` keeps `"rust_alloc"` preserved by default for external runtime auto-loading (see [`docs/symbol-shortening-and-minification.md`](symbol-shortening-and-minification.md)).
+- **Test & example coverage:**
+  - [`tests/test_runtime.cpp`](../tests/test_runtime.cpp): verifies `runtime/rust_alloc.wat` parity with `rustAllocWatSource()`, `cap == 0` allocation, doubling growth, large-element handling, overflow traps, on-demand auto-loading, `--no-rust-alloc` failure when unregistered, and shortened import auto-loading.
+  - [`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp): verifies standalone `Vec::push` lowering against external `RawVecInner` `declare`s and `core`/`alloc` internalization.
+  - Regenerated `Vec`-growing examples now importing `"rust~vjr" "raw~iTt"` (`$__rust_alloc_grow_one`) with zero local `RawVec` growth bodies or `grow~*` exports:
+    - [`examples/llvm_rust/03_heap_vec_and_box.wat`](../examples/llvm_rust/03_heap_vec_and_box.wat)
+    - [`examples/llvm_rust/07_disjoint_set_library/dsu.wat`](../examples/llvm_rust/07_disjoint_set_library/dsu.wat)
+    - [`examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat`](../examples/llvm_rust/14_cross_module_graph_bfs/bfs.wat)
+    - [`examples/llvm_multilang/04_log_analytics_stress/analytics.wat`](../examples/llvm_multilang/04_log_analytics_stress/analytics.wat)
 
 ---
 
-## Expected Benefits
-- **Smaller modules across the board:** Removes ~50–60 lines of duplicated `RawVec` growth code (plus 24-byte `ptr.frame_alloc` frames) from every Rust module that pushes to a `Vec`.
-- **Cleaner exports:** Eliminates accidental `grow~*` exports from `rlib` modules.
-- **Unlocks standalone `Vec::push` without pre-sizing:** Resolves the external `liballoc` slow-path gap tracked in [`todo.md`](todo.md) without needing to link the full `liballoc.rlib` bitcode into every module.
+## Achieved Benefits
+- **Smaller modules across the board:** Removed ~50–60 lines of duplicated `RawVec` growth code (plus `sret` `ptr.frame_alloc` frames) from Rust modules that push to a `Vec`.
+- **Cleaner exports:** Eliminated accidental `grow~*` and `core`/`alloc` exports from `rlib` modules (including `16_reactive_signals`).
+- **Standalone `Vec::push` without pre-sizing:** External `RawVecInner` `declare`s lower directly to `rust_alloc` imports and auto-link at runtime without bundling `liballoc.rlib` bitcode.
 - **Extensible foundation:** The same import-and-share mechanism extends naturally to `core::fmt`, UTF-8 validation, sorting helpers, and eventually full Rust `std`.
 
 ---
@@ -110,10 +104,10 @@ Every `core`/`alloc`/`___rustc` symbol appearing in compiled `.ll` files falls i
 4. **User-crate impls of `core` traits (`define`/`declare`):** User `Drop::drop` impls and `FnOnce::call_once` vtables — **stay in user modules with original linkage**.
 
 To verify nothing shareable is missed as the codebase grows:
-- **Unresolved `declare` check (`-O0` / standalone `--crate-type=lib`):** Compiling at `-O0` prevents `rustc` from inlining `libcore`/`liballoc` bodies, immediately surfacing any uncovered external `declare` as a link error in `llvm2wat`.
+- **Unresolved `declare` check (`-O0` / standalone `--crate-type=lib`):** Compiling at `-O0` prevents `rustc` from inlining `libcore`/`liballoc` bodies, immediately surfacing any uncovered external `declare` as a link error in `llvm2wat`. (Standalone `Vec::push` against external `RawVecInner` `declare`s is already covered in [`tests/test_llvm2wat.cpp`](../tests/test_llvm2wat.cpp).)
+- **Post-lowering `.wat`/`.wasm` assertions:** Assert zero user modules export `core`/`alloc` symbols (`grow~*`, etc.) and that `Vec`-growing modules import `"rust_alloc"` (`"rust~vjr"`) with zero local `ptr.realloc` bodies.
 - **Diagnostic audit mode (`--warn-local-std`, future):** Have `llvm2wat` report any remaining locally defined `core`/`alloc` function (symbol + WAT size) after shared-runtime rewriting.
-- **Post-lowering `.wat`/`.wasm` assertions:** Assert zero user modules export `core`/`alloc` symbols (`grow~*`, etc.) and that `Vec`-growing modules import `"rust_alloc"` with zero local `ptr.realloc` bodies.
-- **Cross-module duplication scan:** Scan `.ll` files for `core`/`alloc` `define`s appearing in ≥ 2 modules (ignoring crate-hash suffixes) to identify the next highest-value candidates to share.
+- **Cross-module duplication scan (future):** Scan `.ll` files for `core`/`alloc` `define`s appearing in ≥ 2 modules (ignoring crate-hash suffixes) to identify the next highest-value candidates to share.
 
 ---
 
@@ -169,7 +163,9 @@ Because SegMem passes `ptr` capability handles across module boundaries with zer
 1. **Two-phase cyclic module linking in `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)):**
    - Split instantiation into (a) allocate instances + register exports/function tables for all modules in a strongly connected component, then (b) bind cross-module imports and run init/start.
    - Unblocks both `libcore` cross-module cycles (`core::str` ↔ `core::fmt`) and user-type generic specialization cycles (`types.wasm` ↔ `mono_lib_Type.wasm`).
-2. **Close `llvm2wat` IR gaps ([`docs/todo.md`](todo.md)):**
+2. **Match dead-arg-eliminated 3-param `RawVecInner::grow_amortized(self, len, elem_size)` in `llvm2wat`:**
+   - Handle the `wasm32` `-O` case (e.g. `16_reactive_signals/signals.ll`) where LLVM drops both `align` and `additional` (`= 1`) while keeping `elem_size` as a runtime parameter, eliminating the last remaining local `RawVec` body (`$fn_grow_qjc`).
+3. **Close `llvm2wat` IR gaps ([`docs/todo.md`](todo.md)):**
    - Full `i128` arithmetic, comparison, and shift lowering (required for `core::fmt` and `core::num`).
    - Remaining overflow, saturating, bit, and math intrinsics + small SIMD vector scalarization.
 
