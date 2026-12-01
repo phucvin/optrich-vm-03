@@ -61,6 +61,49 @@ make test-llvm2wat
 
 ---
 
+## Modules Produced & Runtime Footprint
+
+### Default (single user `.wasm`)
+
+By default, `rustc` monomorphizes Rust generics (`Vec<i32>`, `BTreeMap<&str, i32>`, `HashMap<u32, String>`) directly into `main.ll`, so `llvm2wat` produces **1** user `.wasm` module and `segmem` loads **2** guest modules at runtime (plus **1** native C++ host module):
+
+| Module | Type | Produced on disk? | Size | Role |
+| :--- | :--- | :--- | :--- | :--- |
+| **`std_collections`** | Guest `.wasm` (or `.wat`) | Yes (by `llvm2wat`) | **17,928 bytes (~17.5 KiB)** `.wasm`<br>*(248,316 bytes / ~242.5 KiB `.wat`)* | `main` plus the monomorphized `Vec`, `String`, `BTreeMap`, and `HashMap` code |
+| **`rust_alloc`** *(imported as `rust~vjr`)* | Built-in guest WAT | No (embedded in `segmem`) | **3,710 bytes (~3.6 KiB)** WAT | Shared `RawVec` growth helper (`raw_vec_grow_one`), auto-loaded from [`runtime/rust_alloc.wat`](../runtime/rust_alloc.wat) |
+| **`std_pal`** | Native C++ host module | No (built into `Runtime`) | N/A | Host imports (`fill_random`, `write_stdout`, `monotonic_time_ns`) |
+
+### Splitting Generics into Shared Modules (`--mono-cache-dir`)
+
+To extract cross-crate generic instantiations (`alloc`, `hashbrown`, etc.) into separate reusable `.wasm` modules, pass `--mono-cache-dir <dir>` to `llvm2wat` and `-L <dir>` to `segmem`:
+
+```bash
+mkdir -p /tmp/mono_cache
+./build/llvm2wat --no-binaryen --emit-wasm --mono-cache-dir /tmp/mono_cache \
+  examples/llvm_rust_std/01_std_collections/main.ll \
+  -o /tmp/mono_cache/main.wasm
+./build/segmem -L /tmp/mono_cache /tmp/mono_cache/main.wasm
+```
+
+For `01_std_collections`, this produces **5 `.wasm` files** (loaded on demand alongside built-in `rust_alloc` and host `std_pal`):
+
+| File | Size | Contents |
+| :--- | ---: | :--- |
+| `main.wasm` | **13,172 bytes (~12.9 KiB)** | `main` + inlined `Vec`/`String` code + closure-bearing helpers |
+| `mono_hashbrown_WQ9nOuTd.wasm` | **2,164 bytes** | `HashMap<u32, String>::insert` |
+| `mono_hashbrown_HpDE2tQr.wasm` | **1,725 bytes** | `HashMap<u32, String>::get` |
+| `mono_alloc_TcsTdVwV.wasm` | **825 bytes** | `alloc` / `BTreeMap` specialization |
+| `mono_alloc_UiThYdM9.wasm` | **351 bytes** | `alloc` specialization |
+
+Other user modules compiled against the same `--mono-cache-dir` reuse these `mono_*.wasm` modules instead of re-emitting them.
+
+**Why `main.wasm` still keeps ~12.9 KiB with `--mono-cache-dir`:**
+- **`rustc -C opt-level=2` inlining:** Small `Vec` and `String` methods are inlined directly into `main()` by LLVM before `llvm2wat` runs.
+- **Closure-parameterized generics:** Instantiations containing anonymous closures (`NC...` in Rust v0 mangling, such as `hashbrown::raw::RawTable::reserve_rehash<make_hasher::{closure#0}>` and `LazyStorage::initialize<{closure#0}>`) are kept local because closure types are not shareable across crates.
+- **Non-generic `core`/`alloc`/`std` shards (`--shard-std-dir`):** Loaded only when `main.ll` contains external `declare`s into `core`/`alloc`/`std` (e.g., `core::fmt`, `core::str`); `01_std_collections/main.ll` has none, so no `rust_core_*` shards are needed.
+
+---
+
 ## How It Works Internally
 
 Supporting unmodified Rust `std` without per-module linear memory relies on five layers working together across `llvm2wat` and `Runtime`:
