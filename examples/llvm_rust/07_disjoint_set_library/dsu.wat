@@ -1,5 +1,5 @@
 (module
-  (import "rust_alloc" "raw_vec_grow_one" (func $__rust_alloc_grow_one (param ptr i64)))
+  (import "rust_alloc" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
   (export "comp~JW1" (func $fn_comp_JW1))
   (export "unio~yPK" (func $fn_unio_yPK))
   (export "new~UIs" (func $fn_new_UIs))

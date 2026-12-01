@@ -2,7 +2,7 @@
   (type $__sig_0 (func (param ptr)))
   (type $__sig_1 (func (param ptr) (result i32)))
   (data $g_ACTIVE_RT "\00\00\00\00\00\00\00\00")
-  (import "rust_alloc" "raw_vec_grow_one" (func $__rust_alloc_grow_one (param ptr i64)))
+  (import "rust_alloc" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
   (export "exit~Obh" (func $fn_exit_Obh))
   (export "ente~BAc" (func $fn_ente_BAc))
   (export "allo~jIe" (func $fn_allo_jIe))

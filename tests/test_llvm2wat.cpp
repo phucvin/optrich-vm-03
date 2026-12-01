@@ -1,5 +1,6 @@
 #include "segmem/llvm2wat.hpp"
 #include "segmem/llvm_parser.hpp"
+#include "segmem/minify.hpp"
 #include "segmem/runtime.hpp"
 #include "segmem/wasm_binary.hpp"
 
@@ -556,9 +557,11 @@ done:
     opts.internalizeStd = true;
     std::string wat = compileLlvmIrTextToWat(ir, opts);
 
-    // Must import from rust_alloc and must NOT export the internalized core::num helper
-    if (wat.find("(import \"rust_alloc\" \"raw_vec_grow_one\"") == std::string::npos ||
-        wat.find("(import \"rust_alloc\" \"raw_vec_grow_amortized\"") == std::string::npos) {
+    // Must import from rust_alloc (with shortened field names) and must NOT export the internalized core::num helper
+    std::string shortGrowOne = shortenIdentifier("raw_vec_grow_one");
+    std::string shortGrowAmort = shortenIdentifier("raw_vec_grow_amortized");
+    if (wat.find("(import \"rust_alloc\" \"" + shortGrowOne + "\"") == std::string::npos ||
+        wat.find("(import \"rust_alloc\" \"" + shortGrowAmort + "\"") == std::string::npos) {
         std::lock_guard<std::mutex> lk(g_ioMutex);
         std::cerr << "FAIL shared rust runtime: missing rust_alloc imports in WAT:\n" << wat;
         ++g_failures;

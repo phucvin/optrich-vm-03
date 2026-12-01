@@ -120,6 +120,10 @@ auto findLinkedFunc(const std::unordered_map<std::string, FuncRef>& table,
     return table.end();
 }
 
+bool isRustAllocModuleName(std::string_view name) {
+    return name == "rust_alloc" || name == shortenIdentifier("rust_alloc");
+}
+
 } // namespace
 
 // ============================================================================
@@ -445,10 +449,11 @@ LinkedInstance& Runtime::instantiate(std::string_view name, CompiledModule mod) 
         throw TrapError("linker error: duplicate module name '" + modName + "'");
     }
 
-    // Auto-register the built-in `rust_alloc` module on demand if imported and not yet present.
-    if (autoLoadRustAlloc_ && modName != "rust_alloc" && !instancesByName_.count("rust_alloc")) {
+    // Auto-register the built-in `rust_alloc` module on demand if imported and not yet present
+    // (matches both `"rust_alloc"` and its default stateless shortened form).
+    if (autoLoadRustAlloc_ && !isRustAllocModuleName(modName) && !instancesByName_.count("rust_alloc")) {
         for (const auto& imp : mod.imports) {
-            if (imp.module == "rust_alloc" &&
+            if (isRustAllocModuleName(imp.module) &&
                 findLinkedFunc(linkedFuncs_, imp.module, imp.field) == linkedFuncs_.end()) {
                 registerRustAllocRuntime();
                 break;
@@ -565,7 +570,7 @@ LinkedInstance& Runtime::instantiateWithResolverImpl(
         if (loading.count(depName)) {
             throw TrapError("linker error: cyclic module dependency involving '" + depName + "'");
         }
-        if (depName == "rust_alloc" && autoLoadRustAlloc_) {
+        if (isRustAllocModuleName(depName) && autoLoadRustAlloc_) {
             try {
                 CompiledModule depMod = resolver(depName);
                 instantiateWithResolverImpl(depName, std::move(depMod), resolver, loading);

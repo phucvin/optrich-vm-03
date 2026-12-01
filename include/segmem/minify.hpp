@@ -13,7 +13,12 @@
 namespace segmem {
 
 struct MinifyOptions {
-    // Module names that must never be renamed (e.g. host namespace, built-in rust_alloc, entry module).
+    // Module names that must never be renamed during whole-graph minification.
+    // Note: `"host"` and `"rust_alloc"` are preserved by default because they are
+    // external built-in namespaces provided by `Runtime` rather than in-graph modules;
+    // assigning arbitrary sequential IDs ("a", "b") to them would break linking unless
+    // `rust_alloc` is bundled into the minified graph or `Runtime` receives a `MinifyMap`
+    // / fixed compact built-in alias table.
     std::unordered_set<std::string> preserveModules = {"host", "rust_alloc"};
     // Exported function/global names that must never be renamed (e.g. public entrypoints).
     std::unordered_set<std::string> preserveExports = {"main"};
@@ -48,7 +53,10 @@ MinifyMap minifyCompiledGraph(std::vector<std::pair<std::string, CompiledModule>
 // Exporter and importer independently compute "<leaf>~<hash>" (<= maxLen chars)
 // with zero build-time coordination.
 struct ShortenOptions {
-    std::unordered_set<std::string> preserveModules = {"host", "rust_alloc"};
+    // Module names to skip during stateless shortening. Empty by default because `Runtime`
+    // automatically resolves stateless shortened aliases (for default maxLen=8, hashLen=3)
+    // for both `"host"` and built-in `"rust_alloc"` imports.
+    std::unordered_set<std::string> preserveModules = {};
     std::unordered_set<std::string> preserveExports = {"main"};
     std::string entryModule;
     uint32_t maxLen = 8;

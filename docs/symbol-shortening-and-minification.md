@@ -53,7 +53,7 @@ This makes all four interop patterns work with zero changes to host code, tests,
 1. **Compiled `.ll`/`.wasm` ↔ Compiled `.ll`/`.wasm`:** Exact match on shortened names.
 2. **Hand-written `.wat` ↔ Compiled `.ll`/`.wasm`:** Both directions link seamlessly via exact + shortened aliases.
 3. **Host C++ / CLI `invoke("trap_double_free")`:** Resolves to `"trap~dfo"` automatically.
-4. **Host functions (`registerHostFunc("host", "trace_str", ...)`):** Matches both hand-written `("host", "trace_str")` and compiled `("host", "trac~GHI")`.
+4. **Built-in namespaces (`host` and `rust_alloc`):** `Runtime` automatically registers default stateless shortened aliases (`maxLen=8, hashLen=3`) for both `host` functions (e.g., `("host", "trace_str")` and `("host", "trac~GHI")`) and built-in `rust_alloc` exports (auto-loading `rust_alloc` whether imported as `"rust_alloc"` or its shortened form).
 
 ### Why Module Names Stay Unshortened by Default
 `llvm2wat` does **not** shorten module names during normal compilation because:
@@ -69,11 +69,15 @@ Module-name shortening is still available explicitly via `--shorten-dir` and `--
 When all modules in an application are bundled together at build time, `minifyWatGraph` / `minifyCompiledGraph` performs **collision-safe sequential renaming** across the entire module graph:
 
 1. **Compact ID generator (`encodeCompactId`):** Deterministic sequence `a..z`, `A..Z`, `a0..a9`, `aa..` (first char in `[a-zA-Z]`, rest in `[0-9a-zA-Z]`).
-2. **Phase 1 — Module names:** Reserves `preserveModules` (default `{"host"}`) and `entryModule` (e.g. `"main"`), sorts all graph module names lexicographically, and assigns each non-preserved module the next unused compact ID.
+2. **Phase 1 — Module names:** Reserves `preserveModules` (default `{"host", "rust_alloc"}`) and `entryModule` (e.g. `"main"`), sorts all graph module names lexicographically, and assigns each non-preserved module the next unused compact ID.
 3. **Phase 2 — Per-module exports:** For each module, reserves `preserveExports` (default `{"main"}`, scoped to `entryModule` if set), sorts exported names, and assigns the next unused compact ID.
 4. **Phase 3 — In-place rewrite:** Updates each module's own name, its exports, and every in-graph import `(module, field)`. External/host imports are left untouched.
 
 Because preserved names are reserved before assigning IDs, collisions are impossible even if a module already has a preserved export literally named `"a"`.
+
+> **Note on `host` and `rust_alloc` in whole-graph minification:** Because `host` (C++ host functions) and external `rust_alloc` (auto-loaded by `Runtime`) live outside the minified module graph, whole-graph minification cannot assign them arbitrary sequential IDs (`"a"`, `"b"`) without breaking runtime linking. To shrink them in minified bundles:
+> - **Bundled `rust_alloc`:** Include `runtime/rust_alloc.wat` inside the graph passed to `minifyWatGraph` and remove `"rust_alloc"` from `preserveModules` so it is minified to 1-byte IDs alongside user modules.
+> - **External `host` / `rust_alloc`:** Either pass the `MinifyMap` (or a fixed compact built-in alias table) into `Runtime`, or apply stateless shortening (`shortenWatModule`) to external `host` / `rust_alloc` imports.
 
 ---
 

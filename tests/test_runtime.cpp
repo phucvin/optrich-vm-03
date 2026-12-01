@@ -785,6 +785,47 @@ static void testRustAllocRuntime() {
         rt.setAutoLoadRustAlloc(false);
         EXPECT_TRAP(rt.instantiateWat("user", userWat));
     }
+
+    // 5. Stateless shortening of both `host` and `rust_alloc` imports resolves and auto-loads cleanly
+    {
+        const char* mixedWat = R"(
+          (module
+            (import "host" "print_i32" (func $print_i32 (param i32)))
+            (import "rust_alloc" "raw_vec_grow_one" (func $grow_one (param ptr i64)))
+            (func (export "main") (result i64)
+              (local $rv ptr)
+              (local $cap i64)
+              (local $buf ptr)
+              (local.set $rv (ptr.frame_alloc (i32.const 16)))
+              (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+              (call $grow_one (local.get $rv) (i64.const 4))
+              (local.set $cap (ptr.read_i64 (local.get $rv) (i32.const 0)))
+              (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+              (call $print_i32 (i32.wrap_i64 (local.get $cap)))
+              (ptr.free (local.get $buf))
+              (ptr.frame_free (local.get $rv))
+              (local.get $cap)))
+        )";
+        auto wm = parseWatModule(mixedWat);
+        ShortenOptions sopts;
+        sopts.entryModule = "main";
+        shortenWatModule(wm, "main", sopts);
+
+        // Both long host field ("print_i32") and ("rust_alloc", "raw_vec_grow_one") are shortened
+        EXPECT_EQ(wm.imports[0].module, "host");
+        EXPECT_TRUE(wm.imports[0].field.size() <= 8 && wm.imports[0].field != "print_i32");
+        EXPECT_TRUE(wm.imports[1].module.size() <= 8 && wm.imports[1].module != "rust_alloc");
+        EXPECT_TRUE(wm.imports[1].field.size() <= 8 && wm.imports[1].field != "raw_vec_grow_one");
+
+        std::ostringstream out;
+        Runtime rt;
+        rt.registerHostFuncs(out);
+        auto& inst = rt.instantiateWasm("main", encodeWatModuleToWasm(wm));
+        EXPECT_TRUE(rt.hasInstance("rust_alloc"));
+        EXPECT_EQ(inst.invoke("main")[0].val.i64, 4);
+        EXPECT_EQ(out.str(), "4\n");
+        EXPECT_EQ(rt.memory().stats().liveBlocks, 0u);
+    }
 }
 
 int main() {

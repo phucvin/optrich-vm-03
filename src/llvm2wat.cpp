@@ -719,13 +719,16 @@ public:
 
         // 3b. External function imports (including host/env imports via wasm-import-module)
         if (needRustAllocGrowOne_) {
-            out << "  (import \"rust_alloc\" \"raw_vec_grow_one\" (func $__rust_alloc_grow_one (param ptr i64)))\n";
+            out << "  (import \"rust_alloc\" \"" << formatSymbol("raw_vec_grow_one")
+                << "\" (func $__rust_alloc_grow_one (param ptr i64)))\n";
         }
         if (needRustAllocGrowAmortized_) {
-            out << "  (import \"rust_alloc\" \"raw_vec_grow_amortized\" (func $__rust_alloc_grow_amortized (param ptr i64 i64 i64)))\n";
+            out << "  (import \"rust_alloc\" \"" << formatSymbol("raw_vec_grow_amortized")
+                << "\" (func $__rust_alloc_grow_amortized (param ptr i64 i64 i64)))\n";
         }
         if (needRustAllocFinishGrow_) {
-            out << "  (import \"rust_alloc\" \"raw_vec_finish_grow\" (func $__rust_alloc_finish_grow (param ptr i64 i64) (result ptr)))\n";
+            out << "  (import \"rust_alloc\" \"" << formatSymbol("raw_vec_finish_grow")
+                << "\" (func $__rust_alloc_finish_grow (param ptr i64 i64) (result ptr)))\n";
         }
         for (const auto& fn : mod_.functions) {
             if (!fn.isDecl) continue;

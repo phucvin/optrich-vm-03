@@ -1,5 +1,5 @@
 (module
-  (import "rust_alloc" "raw_vec_grow_one" (func $__rust_alloc_grow_one (param ptr i64)))
+  (import "rust_alloc" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
   (import "codec" "fnv1a_32" (func $fn_fnv1_xTU (param ptr i64) (result i32)))
   (export "anal~izI" (func $fn_anal_izI))
   (func $fn_lt_aPB (param $0 ptr) (param $1 ptr) (param $2 ptr) (param $3 i64) (result ptr)
