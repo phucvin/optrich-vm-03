@@ -70,7 +70,8 @@ This naturally splits Rust runtime helpers into two tiers:
 
 ### Phase 2 — Internalize Non-Crate `core`/`alloc` Instantiations in `llvm2wat`
 1. In [`src/llvm2wat.cpp`](../src/llvm2wat.cpp), add an option (e.g. `--internalize-std`, or enabled by default when `--shared-rust-runtime` is active) that inspects Rust v0 mangled symbol names:
-   - Any locally defined function whose defining crate is `core` (`_4core`) or `alloc` (`_5alloc`) is marked `isInternal = true` so it is not needlessly exported as part of the user module's public ABI.
+   - Any locally defined function whose **defining crate** is `core` (`_4core`) or `alloc` (`_5alloc`) is marked `isInternal = true` so it is not needlessly exported as part of the user module's public ABI.
+   - *Important:* Check the root defining crate rather than naive substring matching — user-crate trait impls and vtables (e.g. `_RNvX..._4core3ops4drop4Drop4drop` or `_RNSNvY..._4core3ops8function6FnOnce...vtable`) contain `_4core` in the trait path even though the implementation belongs to the user crate and may be imported cross-module.
 2. *(Optional complementary `rustc` flag)*: Document `-Z share-generics=no -C codegen-units=1` for builds that want `rustc` itself to mark monomorphized generics `internal` in LLVM IR.
 
 ### Phase 3 — Rewrite `RawVec` Calls to `rust_alloc` Imports in `llvm2wat`
@@ -95,4 +96,57 @@ This naturally splits Rust runtime helpers into two tiers:
 - **Smaller modules across the board:** Removes ~50–60 lines of duplicated `RawVec` growth code (plus 24-byte `ptr.frame_alloc` frames) from every Rust module that pushes to a `Vec`.
 - **Cleaner exports:** Eliminates accidental `grow~*` exports from `rlib` modules.
 - **Unlocks standalone `Vec::push` without pre-sizing:** Resolves the external `liballoc` slow-path gap tracked in [`todo.md`](todo.md) without needing to link the full `liballoc.rlib` bitcode into every module.
-- **Extensible foundation:** The same import-and-share mechanism extends naturally to `core::fmt`, UTF-8 validation, and sorting helpers as more Rust stdlib surface is used.
+- **Extensible foundation:** The same import-and-share mechanism extends naturally to `core::fmt`, UTF-8 validation, sorting helpers, and eventually full Rust `std`.
+
+---
+
+## Verifying Coverage: How We Know Shareable `core`/`alloc` Code Is Moved
+
+Every `core`/`alloc`/`___rustc` symbol appearing in compiled `.ll` files falls into one of four buckets:
+
+1. **Allocator & panic shims (`declare`):** `___rust_alloc*`, `___rust_realloc`, `___rust_dealloc`, `core::panicking::*`, `handle_alloc_error`, `handle_error`, `slice_index_fail`, `unwrap_failed`, `assert_failed` — lowered directly in [`src/llvm2wat.cpp`](../src/llvm2wat.cpp) to `ptr.alloc`/`ptr.realloc`/`ptr.free` or `(unreachable)`.
+2. **Non-generic `core`/`alloc` runtime helpers (`define`/`declare`):** Layout-parameterized or concrete stdlib helpers (e.g. `RawVecInner::*`, `alloc::string::from_utf16*`, `core::fmt::write`, `core::str::run_utf8_validation`) — **these belong in shared runtime modules**.
+3. **Monomorphized generic `core`/`alloc` bodies (`define`):** Type-specific instantiations like `core::ptr::drop_glue`, `core::slice::sort::*`, or `Rc<T>::drop_slow` — **internalized in user modules** unless explicitly pre-sharded for common concrete types (see below).
+4. **User-crate impls of `core` traits (`define`/`declare`):** User `Drop::drop` impls and `FnOnce::call_once` vtables — **stay in user modules with original linkage**.
+
+To verify nothing shareable is missed as the codebase grows:
+- **Unresolved `declare` check (`-O0` / standalone `--crate-type=lib`):** Compiling at `-O0` prevents `rustc` from inlining `libcore`/`liballoc` bodies, immediately surfacing any uncovered external `declare` as a link error in `llvm2wat`.
+- **Diagnostic audit mode (`--warn-local-std`, future):** Have `llvm2wat` report any remaining locally defined `core`/`alloc` function (symbol + WAT size) after shared-runtime rewriting.
+- **Post-lowering `.wat`/`.wasm` assertions:** Assert zero user modules export `core`/`alloc` symbols (`grow~*`, etc.) and that `Vec`-growing modules import `"rust_alloc"` with zero local `ptr.realloc` bodies.
+- **Cross-module duplication scan:** Scan `.ll` files for `core`/`alloc` `define`s appearing in ≥ 2 modules (ignoring crate-hash suffixes) to identify the next highest-value candidates to share.
+
+---
+
+## Beyond `RawVec`: Scaling to Multi-Module `core`, `alloc`, and Full `std`
+
+### Actual Non-Generic Surface Area (`rustc 1.102.0-nightly`)
+Inspecting `liballoc-*.rlib` and `libcore-*.rlib` shows that most of `alloc` is generic (only **107** non-generic global symbols total), while `core` carries **538** non-generic global symbols:
+- **`liballoc` (107):** `string` (31 — UTF-8/UTF-16 decoding, `Clone`, `try_reserve`, `Drain`), `ffi` (25 — `CString`/`CStr`), `wtf8` (12), `io` (7), `boxed` (6), `vec` (5 — mostly `assert_failed` traps), `str` (4 — Unicode case mapping), `raw_vec` (3), `rcs` (3), `collections` (3 — *only* `Display::fmt` for error types; `BTreeMap`/`VecDeque`/`BinaryHeap` are generic, though `VecDeque` and `String` growth already delegate to `RawVec`), `fmt` (1 — `format_inner`).
+- **`libcore` (538):** dominated by `fmt` (166), `num` (87), `panicking` (43 — already trapped), `char` (40), `net` (30), `mem` (22), `str` (21), `io` (18), `unicode` (16), `slice` (12).
+
+### 1. Compile `core`/`alloc` Through Our Own Pipeline (Not Hand-Written WAT)
+Hand-written WAT (`runtime/rust_alloc.wat`) is a pragmatic Phase 1 choice for `RawVec` (small, hot, avoids `sret` + `Result` overhead, and requires no new `llvm2wat` features). It does **not** scale to 600+ `core`/`alloc` functions.
+
+Once the remaining IR lowering gaps in [`docs/todo.md`](todo.md) are closed — primarily **full `i128` arithmetic/shifts** (required by `core::fmt`/`core::num`), remaining overflow/saturating/bit intrinsics, and small-vector scalarization — we can compile `libcore` and `liballoc` bitcode directly through `rustc → llvm2wat` into shared `.wasm` runtime modules, keeping hand-written overrides only where desired (e.g. `RawVec`).
+
+### 2. Multi-Module Sharding for On-Demand Lazy Loading
+`Runtime::instantiateWithResolver` ([`src/runtime.cpp`](../src/runtime.cpp)) already resolves module imports lazily by module name. Instead of one monolithic runtime module, `core` and `alloc` can be compiled into **subsystem shards** so only the shards a user module actually imports are loaded:
+- e.g. `rust_alloc_raw_vec.wasm`, `rust_alloc_string.wasm`, `rust_alloc_str.wasm`, `rust_core_str.wasm`, `rust_core_num.wasm`, `rust_core_fmt.wasm`, `rust_core_unicode.wasm`.
+- `llvm2wat` maps external symbol prefixes (`_4core3fmt` → `"rust_core_fmt"`, `_5alloc6string` → `"rust_alloc_string"`, etc.) to the corresponding shard.
+- **Handling cyclic dependencies:** Because `Runtime::instantiateWithResolverImpl` currently enforces acyclic module graphs and `libcore` has a few cross-module cycles (e.g. `core::str` ↔ `core::fmt`), we can either:
+  1. Partition `libcore`/`liballoc` by **strongly connected components (SCCs)** at build time to guarantee a strict DAG of shards, or
+  2. Add **two-phase cyclic module linking** in `Runtime` (register all module exports/tables first, then bind imports).
+
+### 3. Pre-Compiled Generic Shards for Common Concrete Types
+For heavy algorithmic generics (`core::slice::sort`, `BTreeMap`, `HashMap`), we can optionally pre-compile concrete specialization shards — acting like a shared monomorphization cache:
+- e.g. `rust_sort_u32.wasm`, `rust_sort_i32.wasm`, `rust_sort_u64.wasm`, `rust_sort_str.wasm`, `rust_btree_u64_u64.wasm`, `rust_hashmap_str_u64.wasm`.
+- When `llvm2wat` sees a local monomorphization matching a known pre-compiled shard (canonical comparator/type), it drops the local body and emits an import; uncommon user types or custom closures (`sort_by(|a, b| ...)`) fall back to internalized local monomorphization.
+- Small generic helpers (`Option::map`, `Vec::len`, `Iterator::next`) remain inlined in user modules for performance.
+
+### 4. Path to Full Rust `std` (No `#![no_std]`) with Tiny User Modules
+In standard Wasm, per-module linear memory makes dynamically sharing `std`/`alloc`/`core` impractical without copying or sacrificing isolation, so every Rust `.wasm` binary statically bundles `core` + `alloc` + `std` (100 KB–2 MB+).
+
+Because SegMem passes `ptr` capability handles across module boundaries with zero copying and per-allocation bounds checks, **`std`, `alloc`, and `core` can live as shared on-demand `.wasm` shards**, leaving normal Rust user modules at just a few KB of business logic. Reaching full `std` requires:
+1. Closing the remaining `llvm2wat` IR gaps (`i128` ops, remaining intrinsics, small-vector scalarization).
+2. Building `std` once via `-Z build-std=std,panic_abort` (`wasm64-unknown-unknown`, `-C panic=abort`, where `std::sync` locks are single-threaded no-ops) and sharding its bitcode into on-demand `.wasm` modules.
+3. Wiring a thin host PAL for OS-facing features: `stdout`/`stderr` (`println!`) → host write/trace, `RandomState` (`HashMap`) → host entropy, and `Instant`/`SystemTime` → host clock (leaving unsupported OS APIs like `fs`/`net` as stubs or optional capability imports).
