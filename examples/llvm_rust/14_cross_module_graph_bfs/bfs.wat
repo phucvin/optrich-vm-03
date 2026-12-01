@@ -1,5 +1,5 @@
 (module
-  (import "rust_alloc" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
+  (import "rust~vjr" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
   (export "run~BhJ" (func $fn_run_BhJ))
   (func $fn_run_BhJ (param $0 ptr) (param $1 ptr) (param $2 i64)
     (local $3 i64)

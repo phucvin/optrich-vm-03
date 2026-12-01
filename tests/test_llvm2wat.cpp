@@ -557,11 +557,12 @@ done:
     opts.internalizeStd = true;
     std::string wat = compileLlvmIrTextToWat(ir, opts);
 
-    // Must import from rust_alloc (with shortened field names) and must NOT export the internalized core::num helper
+    // Must import from rust_alloc (with shortened module and field names) and must NOT export the internalized core::num helper
+    std::string shortRustAlloc = shortenIdentifier("rust_alloc");
     std::string shortGrowOne = shortenIdentifier("raw_vec_grow_one");
     std::string shortGrowAmort = shortenIdentifier("raw_vec_grow_amortized");
-    if (wat.find("(import \"rust_alloc\" \"" + shortGrowOne + "\"") == std::string::npos ||
-        wat.find("(import \"rust_alloc\" \"" + shortGrowAmort + "\"") == std::string::npos) {
+    if (wat.find("(import \"" + shortRustAlloc + "\" \"" + shortGrowOne + "\"") == std::string::npos ||
+        wat.find("(import \"" + shortRustAlloc + "\" \"" + shortGrowAmort + "\"") == std::string::npos) {
         std::lock_guard<std::mutex> lk(g_ioMutex);
         std::cerr << "FAIL shared rust runtime: missing rust_alloc imports in WAT:\n" << wat;
         ++g_failures;

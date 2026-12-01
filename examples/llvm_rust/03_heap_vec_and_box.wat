@@ -4,7 +4,7 @@
   (data $str_vec_len "vec_len")
   (data $str_vec_sum "vec_sum")
   (data $str_after "after")
-  (import "rust_alloc" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
+  (import "rust~vjr" "raw~iTt" (func $__rust_alloc_grow_one (param ptr i64)))
   (import "host" "trac~3aU" (func $fn_trac_iUK (param ptr i32)))
   (import "host" "trac~GTg" (func $fn_trac_Lgl (param ptr i32 i32)))
   (export "main" (func $fn_main))
