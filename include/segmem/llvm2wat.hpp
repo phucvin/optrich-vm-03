@@ -25,6 +25,12 @@ struct Llvm2WatOptions {
     // Run native C++ Binaryen (wasm-opt) optimization bridge (src/binaryen_opt.cpp).
     bool optimizeWithBinaryen = true;
     std::string binaryenOptLevel = "-O3";
+    // Mark locally defined Rust `core` / `alloc` monomorphizations as internal so they
+    // are not accidentally exported as part of a user module's public ABI.
+    bool internalizeStd = true;
+    // Rewrite Rust `alloc::raw_vec::RawVec*` growth helpers (both local and external)
+    // to imports from the shared `rust_alloc` runtime module.
+    bool sharedRustRuntime = true;
 };
 
 // Lowers a parsed LlvmModule to SegMem VM 01 WAT source text.

@@ -656,6 +656,137 @@ static void testVmPrimitives() {
     }
 }
 
+static void testRustAllocRuntime() {
+    // 1. Canonical on-disk runtime/rust_alloc.wat matches built-in rustAllocWatSource()
+    {
+        std::ifstream in("runtime/rust_alloc.wat", std::ios::binary);
+        EXPECT_TRUE(static_cast<bool>(in));
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        EXPECT_EQ(ss.str(), std::string(rustAllocWatSource()));
+    }
+
+    // 2. Test initial allocation (MIN_NON_ZERO_CAP), doubling growth with data preservation,
+    //    grow_amortized large reserve, and finish_grow in both VM and JIT modes.
+    const char* userWat = R"(
+      (module
+        (import "rust_alloc" "raw_vec_grow_one"
+          (func $grow_one (param ptr i64)))
+        (import "rust_alloc" "raw_vec_grow_amortized"
+          (func $grow_amortized (param ptr i64 i64 i64)))
+        (import "rust_alloc" "raw_vec_finish_grow"
+          (func $finish_grow (param ptr i64 i64) (result ptr)))
+
+        (func (export "test_min_cap") (param $elem_size i64) (result i64)
+          (local $rv ptr)
+          (local $cap i64)
+          (local $buf ptr)
+          (local.set $rv (ptr.frame_alloc (i32.const 16)))
+          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+          (call $grow_one (local.get $rv) (local.get $elem_size))
+          (local.set $cap (ptr.read_i64 (local.get $rv) (i32.const 0)))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (ptr.free (local.get $buf))
+          (ptr.frame_free (local.get $rv))
+          (local.get $cap))
+
+        (func (export "test_double_and_preserve") (result i64)
+          (local $rv ptr)
+          (local $buf ptr)
+          (local $i i32)
+          (local $sum i64)
+          (local.set $rv (ptr.frame_alloc (i32.const 16)))
+          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+
+          ;; 0 -> 4 (elem_size=4)
+          (call $grow_one (local.get $rv) (i64.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (ptr.write_i32 (local.get $buf) (i32.const 0) (i32.const 10))
+          (ptr.write_i32 (local.get $buf) (i32.const 4) (i32.const 20))
+          (ptr.write_i32 (local.get $buf) (i32.const 8) (i32.const 30))
+          (ptr.write_i32 (local.get $buf) (i32.const 12) (i32.const 40))
+
+          ;; 4 -> 8
+          (call $grow_one (local.get $rv) (i64.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+          (ptr.write_i32 (local.get $buf) (i32.const 16) (i32.const 50))
+
+          ;; 8 -> 20 via grow_amortized(len=5, additional=15)
+          (call $grow_amortized (local.get $rv) (i64.const 5) (i64.const 15) (i64.const 4))
+          (local.set $buf (ptr.read_ptr (local.get $rv) (i32.const 8)))
+
+          ;; Sum preserved elements + new cap (10+20+30+40+50 = 150, cap = 20 -> 150*100 + 20 = 15020)
+          (local.set $sum
+            (i64.add
+              (i64.mul
+                (i64.extend_i32_s
+                  (i32.add
+                    (i32.add (ptr.read_i32 (local.get $buf) (i32.const 0))
+                             (ptr.read_i32 (local.get $buf) (i32.const 4)))
+                    (i32.add
+                      (i32.add (ptr.read_i32 (local.get $buf) (i32.const 8))
+                               (ptr.read_i32 (local.get $buf) (i32.const 12)))
+                      (ptr.read_i32 (local.get $buf) (i32.const 16)))))
+                (i64.const 100))
+              (ptr.read_i64 (local.get $rv) (i32.const 0))))
+          (ptr.free (local.get $buf))
+          (ptr.frame_free (local.get $rv))
+          (local.get $sum))
+
+        (func (export "test_overflow") (param $cap i64) (param $elem_size i64)
+          (local $rv ptr)
+          (local.set $rv (ptr.frame_alloc (i32.const 16)))
+          (ptr.write_i64 (local.get $rv) (i32.const 0) (local.get $cap))
+          (call $grow_one (local.get $rv) (local.get $elem_size)))
+
+        (func (export "test_amortized_overflow") (param $len i64) (param $add i64) (param $elem_size i64)
+          (local $rv ptr)
+          (local.set $rv (ptr.frame_alloc (i32.const 16)))
+          (ptr.write_i64 (local.get $rv) (i32.const 0) (i64.const 0))
+          (call $grow_amortized (local.get $rv) (local.get $len) (local.get $add) (local.get $elem_size)))
+      )
+    )";
+
+    for (bool jit : {false, true}) {
+        Runtime rt;
+        rt.setJitEnabled(jit);
+        // Auto-registers rust_alloc on demand!
+        auto& inst = rt.instantiateWat("user", userWat);
+        EXPECT_TRUE(rt.hasInstance("rust_alloc"));
+
+        // MIN_NON_ZERO_CAP: 8 for size 1, 4 for size 2..1024, 1 for size > 1024
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(1)})[0].val.i64, 8);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(4)})[0].val.i64, 4);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(1024)})[0].val.i64, 4);
+        EXPECT_EQ(inst.invoke("test_min_cap", {TypedValue::i64(2048)})[0].val.i64, 1);
+
+        // Doubling growth + grow_amortized preserves all bytes and frees cleanly
+        EXPECT_EQ(inst.invoke("test_double_and_preserve")[0].val.i64, 15020);
+        EXPECT_EQ(rt.memory().stats().liveBlocks, 0u);
+
+        // Traps: ZST (elem_size=0), negative elem_size, byte overflow (> i32::MAX), len+add overflow
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(0), TypedValue::i64(0)}));
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(0), TypedValue::i64(-4)}));
+        EXPECT_TRAP(inst.invoke("test_overflow", {TypedValue::i64(1 << 29), TypedValue::i64(8)}));
+        EXPECT_TRAP(inst.invoke("test_amortized_overflow",
+                                {TypedValue::i64(0x7fffffffffffffffLL), TypedValue::i64(1), TypedValue::i64(4)}));
+    }
+
+    // 3. OOM trap when exceeding Runtime maxBlockSize
+    {
+        Runtime rt(1024); // 1 KiB max block size
+        auto& inst = rt.instantiateWat("user", userWat);
+        EXPECT_TRAP(inst.invoke("test_min_cap", {TypedValue::i64(2048)}));
+    }
+
+    // 4. Disabling auto-load traps if rust_alloc is not explicitly registered
+    {
+        Runtime rt;
+        rt.setAutoLoadRustAlloc(false);
+        EXPECT_TRAP(rt.instantiateWat("user", userWat));
+    }
+}
+
 int main() {
     RUN_TEST(testZeroCopyCrossModulePipeline);
     RUN_TEST(testCrossModuleCallRefAndModuleIsolation);
@@ -665,6 +796,7 @@ int main() {
     RUN_TEST(testUnifiedHostFuncsAndMemStats);
     RUN_TEST(testCollisionSafeMinification);
     RUN_TEST(testVmPrimitives);
+    RUN_TEST(testRustAllocRuntime);
 
     std::cout << "[Phase 3] All " << gPassed << " multi-module Runtime/Linker tests passed!\n";
     return 0;

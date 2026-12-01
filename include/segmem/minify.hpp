@@ -13,8 +13,8 @@
 namespace segmem {
 
 struct MinifyOptions {
-    // Module names that must never be renamed (e.g. host namespace, entry module).
-    std::unordered_set<std::string> preserveModules = {"host"};
+    // Module names that must never be renamed (e.g. host namespace, built-in rust_alloc, entry module).
+    std::unordered_set<std::string> preserveModules = {"host", "rust_alloc"};
     // Exported function/global names that must never be renamed (e.g. public entrypoints).
     std::unordered_set<std::string> preserveExports = {"main"};
     // If non-empty, `preserveExports` applies specifically to this module (and this module
@@ -48,7 +48,7 @@ MinifyMap minifyCompiledGraph(std::vector<std::pair<std::string, CompiledModule>
 // Exporter and importer independently compute "<leaf>~<hash>" (<= maxLen chars)
 // with zero build-time coordination.
 struct ShortenOptions {
-    std::unordered_set<std::string> preserveModules = {"host"};
+    std::unordered_set<std::string> preserveModules = {"host", "rust_alloc"};
     std::unordered_set<std::string> preserveExports = {"main"};
     std::string entryModule;
     uint32_t maxLen = 8;

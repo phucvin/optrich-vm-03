@@ -456,6 +456,149 @@ static void testLlvmBitcodeSupport() {
     std::cout << "PASS llvm2wat bitcode (.bc) magic, error handling, and Rust+C interop\n";
 }
 
+// Standalone `--crate-type=lib` test: un-pre-sized `Vec::new()` + repeated `Vec::push()`
+// calling external `declare`s of `alloc::raw_vec::RawVecInner::grow_one` and
+// `alloc::raw_vec::RawVecInner::grow_amortized`, plus verifying `core`/`alloc`
+// internalization removes accidental exports.
+static void testSharedRustRuntimeStandaloneVecPush() {
+    const std::string ir = R"(
+target datalayout = "e-m:e-p:64:64-i64:64-n32:64-S128"
+target triple = "wasm64-unknown-unknown"
+
+declare dso_local void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr, i64, i64)
+declare dso_local { i64, i64 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr, i64, i64, i64, i64)
+declare dso_local void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr, i64, i64)
+declare dso_local void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i64, i64)
+
+; Accidental rlib core helper export that must be internalized by --internalize-std
+define dso_local i32 @_RNvNtCsdYfpy0cm6B4_4core3num10helper_add(i32 %a, i32 %b) {
+entry:
+  %r = add i32 %a, %b
+  ret i32 %r
+}
+
+; Un-pre-sized Vec<i32>::new() + push 0..n-1 (growing 0 -> 4 -> 8 -> 16 -> 32), then reserve +10, sum & free.
+define dso_local i32 @push_and_sum(i32 %n) {
+entry:
+  %rv = alloca [16 x i8], align 8
+  store i64 0, ptr %rv, align 8
+  %ptr_slot = getelementptr inbounds i8, ptr %rv, i64 8
+  store ptr null, ptr %ptr_slot, align 8
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %next_i, %after_push ]
+  %cond = icmp slt i32 %i, %n
+  br i1 %cond, label %body, label %reserve_step
+
+body:
+  %cap = load i64, ptr %rv, align 8
+  %i64 = sext i32 %i to i64
+  %need_grow = icmp eq i64 %i64, %cap
+  br i1 %need_grow, label %do_grow, label %write_elem
+
+do_grow:
+  call void @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner8grow_one(ptr %rv, i64 4, i64 4)
+  br label %write_elem
+
+write_elem:
+  %buf = load ptr, ptr %ptr_slot, align 8
+  %byte_off = shl i64 %i64, 2
+  %elem_ptr = getelementptr inbounds i8, ptr %buf, i64 %byte_off
+  store i32 %i, ptr %elem_ptr, align 4
+  br label %after_push
+
+after_push:
+  %next_i = call i32 @_RNvNtCsdYfpy0cm6B4_4core3num10helper_add(i32 %i, i32 1)
+  br label %loop
+
+reserve_step:
+  %n64 = sext i32 %n to i64
+  %res = call { i64, i64 } @_RNvMs8_NtCs1kk4FBGAjRi_5alloc7raw_vecNtB5_11RawVecInner14grow_amortized(ptr %rv, i64 %n64, i64 10, i64 4, i64 4)
+  %tag = extractvalue { i64, i64 } %res, 0
+  %ok = icmp eq i64 %tag, -1
+  br i1 %ok, label %sum_init, label %err
+
+err:
+  %payload = extractvalue { i64, i64 } %res, 1
+  call void @_RNvNtCs1kk4FBGAjRi_5alloc7raw_vec12handle_error(i64 %tag, i64 %payload)
+  unreachable
+
+sum_init:
+  %final_buf = load ptr, ptr %ptr_slot, align 8
+  %final_cap = load i64, ptr %rv, align 8
+  br label %sum_loop
+
+sum_loop:
+  %j = phi i32 [ 0, %sum_init ], [ %j_next, %sum_body ]
+  %acc = phi i32 [ 0, %sum_init ], [ %acc_next, %sum_body ]
+  %j_cond = icmp slt i32 %j, %n
+  br i1 %j_cond, label %sum_body, label %done
+
+sum_body:
+  %j64 = sext i32 %j to i64
+  %j_off = shl i64 %j64, 2
+  %j_ptr = getelementptr inbounds i8, ptr %final_buf, i64 %j_off
+  %val = load i32, ptr %j_ptr, align 4
+  %acc_next = add i32 %acc, %val
+  %j_next = add i32 %j, 1
+  br label %sum_loop
+
+done:
+  %cap_bytes = shl i64 %final_cap, 2
+  call void @_RNvCsdYfpy0cm6B4_7___rustc14___rust_dealloc(ptr %final_buf, i64 %cap_bytes, i64 4)
+  ret i32 %acc
+}
+)";
+
+    Llvm2WatOptions opts;
+    opts.sharedRustRuntime = true;
+    opts.internalizeStd = true;
+    std::string wat = compileLlvmIrTextToWat(ir, opts);
+
+    // Must import from rust_alloc and must NOT export the internalized core::num helper
+    if (wat.find("(import \"rust_alloc\" \"raw_vec_grow_one\"") == std::string::npos ||
+        wat.find("(import \"rust_alloc\" \"raw_vec_grow_amortized\"") == std::string::npos) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cerr << "FAIL shared rust runtime: missing rust_alloc imports in WAT:\n" << wat;
+        ++g_failures;
+        return;
+    }
+    if (wat.find("export \"helper") != std::string::npos) {
+        std::lock_guard<std::mutex> lk(g_ioMutex);
+        std::cerr << "FAIL internalizeStd: core::num helper was unexpectedly exported:\n" << wat;
+        ++g_failures;
+        return;
+    }
+
+    // Run in both WAT and Wasm binary paths (respecting --jit flag)
+    for (bool useWasmBin : {false, true}) {
+        Runtime rt;
+        rt.setJitEnabled(g_useJit);
+        auto& inst = useWasmBin
+            ? rt.instantiateWasm("standalone_vec", encodeWatToWasm(wat))
+            : rt.instantiateWat("standalone_vec", wat);
+        auto res = inst.invoke("push_and_sum", {TypedValue::i32(25)});
+        // sum(0..24) = 24 * 25 / 2 = 300
+        if (res.size() != 1 || res[0].val.i32 != 300) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
+            std::cerr << "FAIL shared rust runtime standalone Vec::push: expected 300, got "
+                      << (res.empty() ? -1 : res[0].val.i32) << "\n";
+            ++g_failures;
+            return;
+        }
+        if (rt.memory().stats().liveBlocks != 0) {
+            std::lock_guard<std::mutex> lk(g_ioMutex);
+            std::cerr << "FAIL shared rust runtime standalone Vec::push: leaked "
+                      << rt.memory().stats().liveBlocks << " blocks\n";
+            ++g_failures;
+            return;
+        }
+    }
+    std::lock_guard<std::mutex> lk(g_ioMutex);
+    std::cout << "PASS llvm2wat shared rust_alloc standalone Vec::push + core/alloc internalization\n";
+}
+
 int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string_view(argv[i]) == "--regen") {
@@ -478,6 +621,7 @@ int main(int argc, char** argv) {
     collectSuiteTasks("examples/llvm_multilang", tasks);
     if (!g_emitWasmOnly) {
         tasks.push_back([]() { testLlvmBitcodeSupport(); });
+        tasks.push_back([]() { testSharedRustRuntimeStandaloneVecPush(); });
     }
 
     unsigned hw = std::thread::hardware_concurrency();

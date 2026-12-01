@@ -65,6 +65,7 @@ static void printUsage() {
         << "  -L <dir>                  Add directory to search for imported modules (repeatable;\n"
         << "                            the entrypoint's parent directory is always searched)\n"
         << "  --link <name>=<file>      Explicitly link a dependency module before entrypoint (repeatable)\n"
+        << "  --no-rust-alloc           Disable automatic registration of built-in `rust_alloc` module\n"
         << "  --jit                     Enable native baseline JIT backend (AArch64)\n"
         << "  --mem-stats               Print MemoryStore live block/byte stats after execution\n";
 }
@@ -72,8 +73,9 @@ static void printUsage() {
 int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::string>> linkedMods;
     std::vector<fs::path> searchDirs;
-    bool showMemStats = false;
-    bool enableJit    = false;
+    bool showMemStats      = false;
+    bool enableJit         = false;
+    bool autoLoadRustAlloc = true;
 
     int argi = 1;
     while (argi < argc) {
@@ -97,6 +99,9 @@ int main(int argc, char** argv) {
                 return 1;
             }
             searchDirs.emplace_back(argv[++argi]);
+            ++argi;
+        } else if (a == "--no-rust-alloc") {
+            autoLoadRustAlloc = false;
             ++argi;
         } else if (a == "--jit") {
             enableJit = true;
@@ -140,6 +145,7 @@ int main(int argc, char** argv) {
     try {
         Runtime rt;
         rt.setJitEnabled(enableJit);
+        rt.setAutoLoadRustAlloc(autoLoadRustAlloc);
         rt.registerHostFuncs(std::cout);
 
         Llvm2WatOptions llvmOpts;

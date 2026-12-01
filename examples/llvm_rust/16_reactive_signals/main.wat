@@ -48,7 +48,6 @@
   (import "signals" "sign~3mA" (func $fn_sign_3mA (param i32 i32) (result ptr)))
   (import "signals" "sign~P2m" (func $fn_sign_P2m (param i32 i32)))
   (import "host" "trac~3aU" (func $fn_trac_iUK (param ptr i32)))
-  (export "drop~PXu" (func $fn_drop_PXu))
   (export "main" (func $fn_main))
   (start $__segmem_init)
   (func $__segmem_init

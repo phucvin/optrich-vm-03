@@ -440,6 +440,55 @@ bool isIgnoredDecl(std::string_view name) {
            isBuiltinAllocator(name) || isPanicHelper(name);
 }
 
+// Returns true if `name` is a Rust v0 mangled symbol whose defining crate (first `Cs<hash>_`
+// crate root in the path) is `core` (`4core`) or `alloc` (`5alloc`).
+bool isRustStdDefiningCrate(std::string_view name) {
+    if (!name.starts_with("_R")) return false;
+    for (size_t i = 2; i + 4 < name.size(); ++i) {
+        if (name[i] == 'C' && name[i + 1] == 's') {
+            size_t j = i + 2;
+            while (j < name.size() &&
+                   ((name[j] >= '0' && name[j] <= '9') ||
+                    (name[j] >= 'a' && name[j] <= 'z') ||
+                    (name[j] >= 'A' && name[j] <= 'Z'))) {
+                ++j;
+            }
+            if (j > i + 2 && j < name.size() && name[j] == '_') {
+                std::string_view crateIdent = name.substr(j + 1);
+                return crateIdent.starts_with("4core") || crateIdent.starts_with("5alloc");
+            }
+        }
+    }
+    return false;
+}
+
+bool isRawVecSymbol(std::string_view name) {
+    return isRustStdDefiningCrate(name) &&
+           name.find("_5alloc7raw_vec") != std::string_view::npos;
+}
+
+bool isRawVecGrowOne(std::string_view name) {
+    return isRawVecSymbol(name) &&
+           name.find("8grow_one") != std::string_view::npos;
+}
+
+bool isRawVecGrowAmortized(std::string_view name) {
+    return isRawVecSymbol(name) &&
+           name.find("14grow_amortized") != std::string_view::npos;
+}
+
+bool isRawVecFinishGrow(std::string_view name) {
+    return isRawVecSymbol(name) &&
+           name.find("11finish_grow") != std::string_view::npos;
+}
+
+std::optional<int64_t> constIntValue(const LlvmValue& v) {
+    if (!v.isLocal && v.constant && v.constant->kind == LlvmConst::Kind::Int) {
+        return v.constant->intVal;
+    }
+    return std::nullopt;
+}
+
 struct WatSig {
     std::vector<std::string> params;
     std::vector<std::string> results;
@@ -479,12 +528,124 @@ public:
         return cur;
     }
 
+    bool shouldInternalize(const LlvmFunction& fn) const {
+        return fn.isInternal ||
+               ((opts_.internalizeStd || opts_.sharedRustRuntime) && isRustStdDefiningCrate(fn.name));
+    }
+
+    // Extract constant element size (in bytes) from a locally defined RawVec helper.
+    std::optional<int64_t> extractRawVecElemSize(const LlvmFunction& fn, int depth = 0) const {
+        if (depth > 4) return std::nullopt;
+
+        if (isRawVecFinishGrow(fn.name)) {
+            if (fn.params.size() < 3) return std::nullopt;
+            const std::string& capParam = fn.params[2].name;
+            for (const auto& blk : fn.blocks) {
+                for (const auto& inst : blk.insts) {
+                    if (inst.op == LlvmOp::Shl && inst.operands.size() == 2 &&
+                        inst.operands[0].isLocal && inst.operands[0].localName == capParam) {
+                        if (auto k = constIntValue(inst.operands[1]); k && *k >= 0 && *k < 62) {
+                            return int64_t(1) << *k;
+                        }
+                    }
+                    if (inst.op == LlvmOp::Mul && inst.operands.size() == 2) {
+                        if (inst.operands[0].isLocal && inst.operands[0].localName == capParam) {
+                            if (auto c = constIntValue(inst.operands[1]); c && *c > 0) return *c;
+                        }
+                        if (inst.operands[1].isLocal && inst.operands[1].localName == capParam) {
+                            if (auto c = constIntValue(inst.operands[0]); c && *c > 0) return *c;
+                        }
+                    }
+                    if (inst.op == LlvmOp::Call && !inst.callee.isLocal && inst.callee.constant &&
+                        inst.callee.constant->kind == LlvmConst::Kind::GlobalRef) {
+                        const std::string& cname = inst.callee.constant->strVal;
+                        if (cname.starts_with("llvm.umul.with.overflow.") && inst.callArgs.size() == 2) {
+                            if (inst.callArgs[0].isLocal && inst.callArgs[0].localName == capParam) {
+                                if (auto c = constIntValue(inst.callArgs[1]); c && *c > 0) return *c;
+                            }
+                            if (inst.callArgs[1].isLocal && inst.callArgs[1].localName == capParam) {
+                                if (auto c = constIntValue(inst.callArgs[0]); c && *c > 0) return *c;
+                            }
+                        }
+                        if ((cname.find("___rust_alloc") != std::string::npos &&
+                             !inst.callArgs.empty() && inst.callArgs[0].isLocal &&
+                             inst.callArgs[0].localName == capParam) ||
+                            (cname.find("___rust_realloc") != std::string::npos &&
+                             inst.callArgs.size() >= 4 && inst.callArgs[3].isLocal &&
+                             inst.callArgs[3].localName == capParam)) {
+                            return int64_t(1);
+                        }
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+
+        for (const auto& blk : fn.blocks) {
+            for (const auto& inst : blk.insts) {
+                if (inst.op != LlvmOp::Call) continue;
+                if (inst.callee.isLocal || !inst.callee.constant ||
+                    inst.callee.constant->kind != LlvmConst::Kind::GlobalRef) continue;
+                std::string cname = resolveAlias(inst.callee.constant->strVal);
+
+                if (isRawVecGrowAmortized(cname)) {
+                    if (inst.callArgs.size() == 4) {
+                        if (auto c = constIntValue(inst.callArgs[3]); c && *c > 0) return *c;
+                    } else if (inst.callArgs.size() == 5) {
+                        if (auto c = constIntValue(inst.callArgs[4]); c && *c > 0) return *c;
+                    }
+                    if (auto it = funcMap_.find(cname); it != funcMap_.end() && !it->second->isDecl) {
+                        if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
+                    }
+                } else if (isRawVecFinishGrow(cname)) {
+                    if (inst.callArgs.size() >= 5) {
+                        if (auto c = constIntValue(inst.callArgs[4]); c && *c > 0) return *c;
+                    }
+                    if (auto it = funcMap_.find(cname); it != funcMap_.end() && !it->second->isDecl) {
+                        if (auto sz = extractRawVecElemSize(*it->second, depth + 1)) return sz;
+                    }
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
     std::string compile() {
+        // 0. If shared Rust runtime is enabled, discover local RawVec slow-path definitions
+        //    so their call sites can be rewritten to `rust_alloc` imports and dead local
+        //    bodies can be skipped before lowering and Binaryen optimization.
+        if (opts_.sharedRustRuntime) {
+            for (const auto& fn : mod_.functions) {
+                if (fn.isDecl) continue;
+                if (isRawVecGrowOne(fn.name) && fn.params.size() == 1) {
+                    if (auto sz = extractRawVecElemSize(fn)) {
+                        rawVecGrowOneElemSize_[fn.name] = *sz;
+                        if (shouldInternalize(fn)) {
+                            skippedRawVecDefs_.insert(fn.name);
+                        }
+                    }
+                } else if (isRawVecGrowAmortized(fn.name)) {
+                    auto sz = extractRawVecElemSize(fn);
+                    if (sz) rawVecAmortizedElemSize_[fn.name] = *sz;
+                    if (shouldInternalize(fn) && (fn.params.size() >= 4 || sz.has_value())) {
+                        skippedRawVecDefs_.insert(fn.name);
+                    }
+                } else if (isRawVecFinishGrow(fn.name)) {
+                    auto sz = extractRawVecElemSize(fn);
+                    if (sz) rawVecFinishGrowElemSize_[fn.name] = *sz;
+                    if (shouldInternalize(fn) && (fn.params.size() >= 5 || sz.has_value())) {
+                        skippedRawVecDefs_.insert(fn.name);
+                    }
+                }
+            }
+        }
+
         // 1. Lower all defined functions first so we know all referenced globals,
         //    imports, host trace funcs, and indirect call_ref type signatures.
         std::vector<std::string> funcBodies;
         for (const auto& fn : mod_.functions) {
             if (fn.isDecl) continue;
+            if (skippedRawVecDefs_.count(fn.name)) continue;
             funcBodies.push_back(compileFunction(fn));
         }
 
@@ -557,6 +718,15 @@ public:
         }
 
         // 3b. External function imports (including host/env imports via wasm-import-module)
+        if (needRustAllocGrowOne_) {
+            out << "  (import \"rust_alloc\" \"raw_vec_grow_one\" (func $__rust_alloc_grow_one (param ptr i64)))\n";
+        }
+        if (needRustAllocGrowAmortized_) {
+            out << "  (import \"rust_alloc\" \"raw_vec_grow_amortized\" (func $__rust_alloc_grow_amortized (param ptr i64 i64 i64)))\n";
+        }
+        if (needRustAllocFinishGrow_) {
+            out << "  (import \"rust_alloc\" \"raw_vec_finish_grow\" (func $__rust_alloc_finish_grow (param ptr i64 i64) (result ptr)))\n";
+        }
         for (const auto& fn : mod_.functions) {
             if (!fn.isDecl) continue;
             if (isIgnoredDecl(fn.name)) continue;
@@ -1374,6 +1544,106 @@ private:
                          isPanicHelper(directName))) {
             body << ind << "(unreachable)\n";
             return;
+        }
+
+        // 2b. Shared Rust runtime (`rust_alloc`) RawVec slow-path rewrites
+        if (isDirect && opts_.sharedRustRuntime && isRawVecSymbol(directName)) {
+            if (isRawVecGrowOne(directName)) {
+                auto itSz = rawVecGrowOneElemSize_.find(directName);
+                if (itSz != rawVecGrowOneElemSize_.end() && inst.callArgs.size() == 1) {
+                    needRustAllocGrowOne_ = true;
+                    auto self = evalValue(ctx, inst.callArgs[0])[0];
+                    body << ind << "(call $__rust_alloc_grow_one " << self
+                         << " (i64.const " << itSz->second << "))\n";
+                    return;
+                }
+                // External/generic RawVecInner::grow_one(self, align, elem_size) or (self, elem_size)
+                if (inst.callArgs.size() == 3 || inst.callArgs.size() == 2) {
+                    needRustAllocGrowOne_ = true;
+                    auto self = evalValue(ctx, inst.callArgs[0])[0];
+                    auto elemSize = evalValue(ctx, inst.callArgs.back())[0];
+                    body << ind << "(call $__rust_alloc_grow_one " << self << " " << elemSize << ")\n";
+                    if (!inst.result.empty()) {
+                        auto dst = ctx.valLocals.at(inst.result);
+                        if (dst.size() >= 1) body << ind << "(local.set " << dst[0] << " (i64.const -1))\n";
+                        if (dst.size() >= 2) body << ind << "(local.set " << dst[1] << " (i64.const 0))\n";
+                    }
+                    return;
+                }
+            }
+            if (isRawVecGrowAmortized(directName)) {
+                std::string selfExpr, lenExpr, addExpr, szExpr;
+                bool matched = false;
+                if (inst.callArgs.size() == 5) {
+                    // (self, len, additional, align, elem_size)
+                    selfExpr = evalValue(ctx, inst.callArgs[0])[0];
+                    lenExpr  = evalValue(ctx, inst.callArgs[1])[0];
+                    addExpr  = evalValue(ctx, inst.callArgs[2])[0];
+                    szExpr   = evalValue(ctx, inst.callArgs[4])[0];
+                    matched  = true;
+                } else if (inst.callArgs.size() == 4) {
+                    // (self, len, align, elem_size) with additional == 1 specialized
+                    selfExpr = evalValue(ctx, inst.callArgs[0])[0];
+                    lenExpr  = evalValue(ctx, inst.callArgs[1])[0];
+                    addExpr  = "(i64.const 1)";
+                    szExpr   = evalValue(ctx, inst.callArgs[3])[0];
+                    matched  = true;
+                } else if (inst.callArgs.size() == 3 || inst.callArgs.size() == 2) {
+                    if (auto itSz = rawVecAmortizedElemSize_.find(directName);
+                        itSz != rawVecAmortizedElemSize_.end()) {
+                        selfExpr = evalValue(ctx, inst.callArgs[0])[0];
+                        lenExpr  = evalValue(ctx, inst.callArgs[1])[0];
+                        addExpr  = (inst.callArgs.size() == 3)
+                                       ? evalValue(ctx, inst.callArgs[2])[0]
+                                       : "(i64.const 1)";
+                        szExpr   = "(i64.const " + std::to_string(itSz->second) + ")";
+                        matched  = true;
+                    }
+                }
+                if (matched) {
+                    needRustAllocGrowAmortized_ = true;
+                    body << ind << "(call $__rust_alloc_grow_amortized " << selfExpr << " "
+                         << lenExpr << " " << addExpr << " " << szExpr << ")\n";
+                    if (!inst.result.empty()) {
+                        auto dst = ctx.valLocals.at(inst.result);
+                        if (dst.size() >= 1) body << ind << "(local.set " << dst[0] << " (i64.const -1))\n";
+                        if (dst.size() >= 2) body << ind << "(local.set " << dst[1] << " (i64.const 0))\n";
+                    }
+                    return;
+                }
+            }
+            if (isRawVecFinishGrow(directName)) {
+                std::string sretExpr, selfExpr, capExpr, szExpr;
+                bool matched = false;
+                if (inst.callArgs.size() == 5) {
+                    // (sret, self, cap, align, elem_size)
+                    sretExpr = evalValue(ctx, inst.callArgs[0])[0];
+                    selfExpr = evalValue(ctx, inst.callArgs[1])[0];
+                    capExpr  = evalValue(ctx, inst.callArgs[2])[0];
+                    szExpr   = evalValue(ctx, inst.callArgs[4])[0];
+                    matched  = true;
+                } else if (inst.callArgs.size() == 3) {
+                    if (auto itSz = rawVecFinishGrowElemSize_.find(directName);
+                        itSz != rawVecFinishGrowElemSize_.end()) {
+                        sretExpr = evalValue(ctx, inst.callArgs[0])[0];
+                        selfExpr = evalValue(ctx, inst.callArgs[1])[0];
+                        capExpr  = evalValue(ctx, inst.callArgs[2])[0];
+                        szExpr   = "(i64.const " + std::to_string(itSz->second) + ")";
+                        matched  = true;
+                    }
+                }
+                if (matched) {
+                    needRustAllocFinishGrow_ = true;
+                    std::string tmpPtr = ctx.allocTemp("ptr");
+                    body << ind << "(local.set " << tmpPtr << " (call $__rust_alloc_finish_grow "
+                         << selfExpr << " " << capExpr << " " << szExpr << "))\n";
+                    body << ind << "(ptr.write_i64 " << sretExpr << " (i32.const 0) (i64.const 0))\n";
+                    body << ind << "(ptr.write_ptr " << sretExpr << " (i32.const 8) (local.get " << tmpPtr << "))\n";
+                    body << ind << "(ptr.write_i64 " << sretExpr << " (i32.const 16) (i64.mul "
+                         << capExpr << " " << szExpr << "))\n";
+                    return;
+                }
+            }
         }
 
         // 3. Builtin allocators & memory ops
@@ -2879,7 +3149,7 @@ private:
         std::string bodyStr = body.str();
         std::ostringstream out;
         out << "  (func " << watFuncId(fn.name);
-        if (!fn.isInternal) {
+        if (!shouldInternalize(fn)) {
             out << " (export \"" << registerExport(fn.name) << "\")";
         }
         for (const auto& [pname, ptype] : paramDecls) {
@@ -2969,6 +3239,15 @@ private:
     std::vector<WatSig> callRefTypes_;
     std::unordered_set<std::string> referencedDecls_;
     std::unordered_set<std::string> referencedGlobals_;
+
+    // Shared Rust runtime (`rust_alloc`) rewrite state
+    std::unordered_map<std::string, int64_t> rawVecGrowOneElemSize_;
+    std::unordered_map<std::string, int64_t> rawVecAmortizedElemSize_;
+    std::unordered_map<std::string, int64_t> rawVecFinishGrowElemSize_;
+    std::unordered_set<std::string> skippedRawVecDefs_;
+    bool needRustAllocGrowOne_ = false;
+    bool needRustAllocGrowAmortized_ = false;
+    bool needRustAllocFinishGrow_ = false;
 };
 
 } // namespace

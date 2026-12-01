@@ -71,6 +71,16 @@ public:
     //   trace_i32, trace_i64, trace_f64, trace_str, trace_handle, trace_mem_stats.
     void registerHostFuncs(std::ostream& out);
 
+    // Register the built-in shared Rust runtime module (`rust_alloc`), exporting
+    // raw_vec_grow_one, raw_vec_grow_amortized, and raw_vec_finish_grow.
+    // No-op if a `rust_alloc` instance is already registered.
+    LinkedInstance& registerRustAllocRuntime();
+
+    // Control whether `Runtime` automatically registers the built-in `rust_alloc`
+    // module on demand when a loaded module imports from `"rust_alloc"` (default: true).
+    void setAutoLoadRustAlloc(bool enabled) noexcept { autoLoadRustAlloc_ = enabled; }
+    bool autoLoadRustAlloc() const noexcept          { return autoLoadRustAlloc_; }
+
     // Compile and instantiate a WAT module, linking its imports and exporting its symbols under `name`.
     LinkedInstance& instantiateWat(std::string_view name,
                                    std::string_view watSrc,
@@ -152,7 +162,8 @@ private:
     bool    executeGuestJit(LinkedInstance* inst, uint32_t definedFuncIdx, Slot* argBase, uint32_t callDepth);
 
     MemoryStore mem_;
-    bool        jitEnabled_ = false;
+    bool        jitEnabled_        = false;
+    bool        autoLoadRustAlloc_ = true;
 
     // Flat runtime FuncRef table (index 0 = null sentinel; valid FuncRefs are 1..N)
     std::vector<FuncEntry> funcTable_;
@@ -169,5 +180,9 @@ private:
     std::vector<Slot>      stack_;
     std::vector<CallFrame> frames_;
 };
+
+// Returns the canonical built-in WAT source for the shared `rust_alloc` runtime module
+// (matches `runtime/rust_alloc.wat`).
+std::string_view rustAllocWatSource() noexcept;
 
 } // namespace segmem

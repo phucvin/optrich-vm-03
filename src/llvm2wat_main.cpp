@@ -31,6 +31,7 @@ void printUsage(const char* prog) {
     std::cerr << "Usage: " << prog
               << " <input.ll|input.bc> [-o <output.wat|output.wasm>] [--emit-wasm|-b]"
               << " [--binaryen|--no-binaryen] [--binaryen-opt <level>]"
+              << " [--shared-rust-runtime|--no-shared-rust-runtime] [--internalize-std|--no-internalize-std]"
               << " [--shorten-symbols [--max-sym-len <N>] [--hash-len <N>]]"
               << " [-L <dir>]... [--import <sym>=<mod>]... [--link-ll <mod>=<dep.ll|dep.bc>]...\n"
               << "       " << prog
@@ -73,6 +74,15 @@ int main(int argc, char** argv) {
             } else if (arg == "--binaryen-opt" && i + 1 < argc) {
                 opts.optimizeWithBinaryen = true;
                 opts.binaryenOptLevel = argv[++i];
+            } else if (arg == "--shared-rust-runtime" || arg == "--import-rust-alloc") {
+                opts.sharedRustRuntime = true;
+                opts.internalizeStd = true;
+            } else if (arg == "--no-shared-rust-runtime") {
+                opts.sharedRustRuntime = false;
+            } else if (arg == "--internalize-std") {
+                opts.internalizeStd = true;
+            } else if (arg == "--no-internalize-std") {
+                opts.internalizeStd = false;
             } else if (arg == "--minify-dir" && i + 1 < argc) {
                 minifyDir = argv[++i];
             } else if (arg == "--shorten-dir" && i + 1 < argc) {
