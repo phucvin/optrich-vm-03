@@ -164,6 +164,42 @@ See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-ad
 
 ---
 
+### How do function pointers work?
+
+`segmem-vm-01` represents callable functions via a **runtime-global `FuncRef` table** and invokes them through typed `call_ref` instructions:
+
+1. **Runtime-global `FuncRef` IDs (`src/runtime.cpp`):**
+   * The `Runtime` maintains a single flat `funcTable_` shared across all linked module instances and registered host functions.
+   * Every function gets a 1-based `uint32_t` `FuncRef` ID (`0` is `kNullFuncRef`), and each table entry stores the target `LinkedInstance*` + function index (or host callback) along with its `FuncType` signature.
+   * In hand-written WAT, functions can be passed directly as `funcref` values (`ref.func $fn`) and invoked with `(call_ref (type $sig) ...)`.
+
+2. **How C / C++ / Rust function pointers fit into `ptr` (`src/llvm2wat.cpp`):**
+   * Because LLVM uses opaque `ptr` for both data and function pointers (so function pointers can live in structs, arrays, vtables, and `Option<fn(...)>`), `llvm2wat` packs a function pointer into a 64-bit `ptr` with `segment_id = 0` and `offset = funcref_id`:
+     ```wat
+     (ptr.from_i64 (i64.extend_i32_u (funcref.to_i32 (ref.func $fn))))
+     ```
+   * Because every valid `FuncRef` is `>= 1`, a valid function pointer is always non-zero, preserving C null checks and Rust's `Option<fn(...)>` niche optimization.
+   * Static function pointers and vtables (such as Rust `&dyn Trait` or C++ vtables) are stored in `(data ...)` segments and patched at instantiation time by `(start $__segmem_init)` using `ptr.write_i64` with the instance's `ref.func` IDs.
+
+3. **Indirect calls (`call_ref`):**
+   * Indirect calls unpack the low 32-bit `FuncRef` ID and dispatch through a deduplicated `(type $__sig_N ...)`:
+     ```wat
+     (call_ref (type $__sig_N) args...
+       (funcref.from_i32 (i32.wrap_i64 (ptr.to_i64 $fn_ptr))))
+     ```
+   * `funcref.to_i32` and `funcref.from_i32` are zero-cost bit-casts on the 8-byte VM `Slot`.
+
+4. **Zero-copy cross-module callbacks & vtables:**
+   * Because `FuncRef` IDs are runtime-global rather than module-local, a callback pointer or `&dyn Trait` fat pointer `(data_ptr, vtable_ptr)` created in Module A can be passed directly to Module B and invoked via `call_ref` with no translation or trampolines—`call_ref` automatically switches to the callee's `LinkedInstance`.
+
+5. **Host safety:**
+   * Every `call_ref` validates at runtime that `fref != 0` (non-null), `fref < funcTableSize` (in bounds), and `entry.sig == expectedType` (exact signature match), trapping cleanly on null, forged, or wrong-signature function pointers.
+   * Accidentally dereferencing a function pointer as data (`ptr.read_*` / `ptr.write_*`) also traps cleanly because its high 32 bits are `segment_id = 0` (the reserved null segment).
+
+**Examples:** Start with [`examples/llvm_rust/06_fn_pointers_and_dyn_trait.rs`](../examples/llvm_rust/06_fn_pointers_and_dyn_trait.rs) → [`06_fn_pointers_and_dyn_trait.wat`](../examples/llvm_rust/06_fn_pointers_and_dyn_trait.wat) for a compact end-to-end example of `$__segmem_init` vtable patching and `call_ref`. For cross-module dispatch and safety traps, see [`11_cross_module_callbacks_and_closures`](../examples/llvm_rust/11_cross_module_callbacks_and_closures), [`12_cross_module_dyn_trait_plugins`](../examples/llvm_rust/12_cross_module_dyn_trait_plugins), [`02_cpp_shapes_vtable`](../examples/llvm_multilang/02_cpp_shapes_vtable), and [`15_host_safety_and_trap_guards`](../examples/llvm_rust/15_host_safety_and_trap_guards).
+
+---
+
 ### Why does Rust `Vec::drop` still guard `ptr.free` with an `if`, and why doesn't `ptr.free` ignore already-freed pointers?
 
 Historically, lowered Rust `Vec` drops had **two** nested `if` guards before `ptr.free`: an outer `cap != 0` check and an inner `ptr.is_null` check.
