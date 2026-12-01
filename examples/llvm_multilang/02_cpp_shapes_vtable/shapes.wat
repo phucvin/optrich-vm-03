@@ -59,11 +59,7 @@
     (i32.shl (i32.add (ptr.read_i32 (local.get $0) (i32.const 8)) (ptr.read_i32 (local.get $0) (i32.const 12))) (i32.const 1))
   )
   (func $fn_Rect_bv7 (param $0 ptr)
-    (if (i32.eqz (ptr.is_null (local.get $0)))
-      (then
-        (ptr.free (local.get $0))
-      )
-    )
+    (ptr.free (local.get $0))
   )
   (func $fn_area_LfD (param $0 ptr) (result i32)
     (local $1 i32)

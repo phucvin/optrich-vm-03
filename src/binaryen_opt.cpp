@@ -2842,6 +2842,9 @@ struct SegMemTrampolineAndAliasPass : public wasm::Pass {
             if (fn->imported() || !fn->body || fn->name == module->start) continue;
             auto* call = fn->body->dynCast<wasm::Call>();
             if (!call || call->target == fn->name) continue;
+            // Never forward to synthetic SegMem opcode shims (__op_*): they are
+            // lifted back to opcodes and cannot be exported or referenced by ref.func.
+            if (call->target.str.starts_with("__op_")) continue;
             auto* targetFn = module->getFunctionOrNull(call->target);
             if (!targetFn || targetFn->type != fn->type) continue;
             if (call->operands.size() != fn->getNumParams()) continue;

@@ -612,7 +612,7 @@ private:
         return kAttrs.count(s) > 0;
     }
 
-    void skipAttributes(std::vector<std::string>* outGroups = nullptr) {
+    void skipAttributes(std::vector<std::string>* outGroups = nullptr, bool* outNonNull = nullptr) {
         while (true) {
             if (check(TokKind::AttrGroup)) {
                 if (outGroups) outGroups->push_back(cur().text);
@@ -628,6 +628,9 @@ private:
             }
             if (check(TokKind::Ident) && isAttrKeyword(cur().text)) {
                 std::string attr = advance().text;
+                if (outNonNull && (attr == "nonnull" || attr == "dereferenceable")) {
+                    *outNonNull = true;
+                }
                 if (attr == "align" && check(TokKind::Int)) {
                     advance();
                 } else if (check(TokKind::LParen)) {
@@ -1421,7 +1424,8 @@ private:
             if (!check(TokKind::RParen)) {
                 do {
                     LlvmTypePtr aty = parseType();
-                    skipAttributes();
+                    bool argNonNull = false;
+                    skipAttributes(nullptr, &argNonNull);
                     if (aty->kind == LlvmType::Kind::Metadata) {
                         // e.g. metadata !12
                         if (check(TokKind::MetaId)) advance();
@@ -1432,6 +1436,7 @@ private:
                     } else {
                         inst.callArgs.push_back(parseValue(aty));
                     }
+                    inst.callArgNonNull.push_back(argNonNull);
                 } while (match(TokKind::Comma));
             }
             expect(TokKind::RParen, "')'");

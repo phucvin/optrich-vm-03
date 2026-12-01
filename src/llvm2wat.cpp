@@ -1409,13 +1409,21 @@ private:
                          directName == "realloc")) {
             auto p = evalValue(ctx, inst.callArgs[0]);
             // __rust_realloc(ptr, old_size, align, new_size) vs realloc(ptr, new_size)
+            bool isRustRealloc = directName.find("___rust_realloc") != std::string::npos;
             size_t newSzIdx = (inst.callArgs.size() >= 4) ? 3 : 1;
             auto newSz = foldWrapI64(evalValue(ctx, inst.callArgs[newSzIdx])[0]);
             auto dst = ctx.valLocals.at(inst.result);
-            body << ind << "(if (ptr.is_null " << p[0] << ")\n";
-            body << ind << "  (then (local.set " << dst[0] << " (ptr.alloc " << newSz << ")))\n";
-            body << ind << "  (else (local.set " << dst[0] << " (ptr.realloc " << p[0]
-                 << " " << newSz << "))))\n";
+            bool arg0NonNull = isRustRealloc ||
+                (!inst.callArgNonNull.empty() && inst.callArgNonNull[0]);
+            if (arg0NonNull) {
+                body << ind << "(local.set " << dst[0] << " (ptr.realloc " << p[0]
+                     << " " << newSz << "))\n";
+            } else {
+                body << ind << "(if (ptr.is_null " << p[0] << ")\n";
+                body << ind << "  (then (local.set " << dst[0] << " (ptr.alloc " << newSz << ")))\n";
+                body << ind << "  (else (local.set " << dst[0] << " (ptr.realloc " << p[0]
+                     << " " << newSz << "))))\n";
+            }
             return;
         }
         if (isDirect && (directName.find("___rust_dealloc") != std::string::npos ||
@@ -1423,7 +1431,10 @@ private:
                          directName == "_ZdlPv" || directName == "_ZdlPvm" ||
                          directName == "_ZdaPv" || directName == "_ZdaPvm")) {
             auto p = evalValue(ctx, inst.callArgs[0]);
-            if (directName == "segmem_free") {
+            bool arg0NonNull = directName == "segmem_free" ||
+                directName.find("___rust_dealloc") != std::string::npos ||
+                (!inst.callArgNonNull.empty() && inst.callArgNonNull[0]);
+            if (arg0NonNull) {
                 body << ind << "(ptr.free " << p[0] << ")\n";
             } else {
                 body << ind << "(if (i32.eqz (ptr.is_null " << p[0] << ")) (then (ptr.free " << p[0] << ")))\n";

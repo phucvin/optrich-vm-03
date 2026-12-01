@@ -554,14 +554,7 @@
         (if (i32.eqz (ptr.is_null (local.tee $4 (block $__blk_5 (result ptr)
           (if (i64.ne (ptr.read_i64 (local.get $0) (i32.const 0)) (i64.const 0))
             (then
-              (br $__blk_5 (if (result ptr) (ptr.is_null (local.tee $4 (ptr.read_ptr (local.get $0) (i32.const 8))))
-                (then
-                  (ptr.alloc (i32.wrap_i64 (local.get $2)))
-                )
-                (else
-                  (ptr.realloc (local.get $4) (i32.wrap_i64 (local.get $2)))
-                )
-              ))
+              (br $__blk_5 (ptr.realloc (ptr.read_ptr (local.get $0) (i32.const 8)) (i32.wrap_i64 (local.get $2))))
             )
           )
           (ptr.alloc (i32.wrap_i64 (local.get $2)))
@@ -743,7 +736,7 @@
       (ptr.write_i32 (local.get $2) (i32.const 12) (local.get $9))
       (ptr.write_i64 (local.get $2) (i32.const 16) (local.get $7))
       (ptr.write_i32 (local.get $2) (i32.const 24) (local.get $14))
-      (if (i32.and (i32.eqz (ptr.is_null (local.get $0))) (i64.ne (ptr.read_i64 (local.get $6) (i32.const 8)) (i64.const 0)))
+      (if (i64.ne (ptr.read_i64 (local.get $6) (i32.const 8)) (i64.const 0))
         (then
           (ptr.free (local.get $0))
         )

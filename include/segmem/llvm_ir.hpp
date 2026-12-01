@@ -228,6 +228,7 @@ struct LlvmInst {
     // Call
     LlvmValue callee;
     std::vector<LlvmValue> callArgs;
+    std::vector<bool> callArgNonNull;
 };
 
 struct LlvmBasicBlock {

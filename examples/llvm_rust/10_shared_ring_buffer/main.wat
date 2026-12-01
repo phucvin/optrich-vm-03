@@ -33,11 +33,7 @@
             (call $fn_trac_Lgl (ptr.data $str_remaining) (i32.const 9) (i32.wrap_i64 (call $fn_len_X9D (local.get $1))))
             (if (i64.ne (ptr.read_i64 (local.get $0) (i32.const 8)) (i64.const 0))
               (then
-                (if (i32.eqz (ptr.is_null (local.tee $1 (ptr.read_ptr (local.get $0) (i32.const 16)))))
-                  (then
-                    (ptr.free (local.get $1))
-                  )
-                )
+                (ptr.free (ptr.read_ptr (local.get $0) (i32.const 16)))
               )
             )
             (ptr.frame_free (local.get $0))

@@ -23,11 +23,7 @@
     (ptr.write_i64 (ptr.data $vtable_3) (i32.const 32) (local.get $0))
   )
   (func $fn_drop_T2t (param $0 ptr)
-    (if (i32.eqz (ptr.is_null (local.get $0)))
-      (then
-        (ptr.free (local.get $0))
-      )
-    )
+    (ptr.free (local.get $0))
   )
   (func $fn_new_4xP (param $0 ptr) (result i32)
     (local $1 i32)

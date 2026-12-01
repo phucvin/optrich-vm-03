@@ -57,20 +57,12 @@
     (call $fn_trac_Lgl (ptr.data $str_same_0_7) (i32.const 8) (i64.eq (local.get $8) (local.get $9)))
     (if (i64.ne (ptr.read_i64 (local.get $0) (i32.const 112)) (i64.const 0))
       (then
-        (if (i32.eqz (ptr.is_null (local.tee $1 (ptr.read_ptr (local.get $0) (i32.const 120)))))
-          (then
-            (ptr.free (local.get $1))
-          )
-        )
+        (ptr.free (ptr.read_ptr (local.get $0) (i32.const 120)))
       )
     )
     (if (i64.ne (ptr.read_i64 (local.get $0) (i32.const 136)) (i64.const 0))
       (then
-        (if (i32.eqz (ptr.is_null (local.tee $1 (ptr.read_ptr (local.get $0) (i32.const 144)))))
-          (then
-            (ptr.free (local.get $1))
-          )
-        )
+        (ptr.free (ptr.read_ptr (local.get $0) (i32.const 144)))
       )
     )
     (call $fn_trac_iUK (ptr.data $str_after_drop) (i32.const 10))

@@ -164,6 +164,16 @@ See [Pointer Representation](pointer-consideration.md#3-recommended-design-if-ad
 
 ---
 
+### Why does Rust `Vec::drop` still guard `ptr.free` with an `if`, and why doesn't `ptr.free` ignore already-freed pointers?
+
+Historically, lowered Rust `Vec` drops had **two** nested `if` guards before `ptr.free`: an outer `cap != 0` check and an inner `ptr.is_null` check.
+
+* **Inner `ptr.is_null` guard (eliminated):** `llvm2wat` previously injected `(if (i32.eqz (ptr.is_null p)) (then (ptr.free p)))` for `___rust_dealloc` (and a null-check branch for `___rust_realloc`), treating them like C's `free(NULL)` / `realloc(NULL, sz)`. Because Rust's `GlobalAlloc` contract forbids null pointers and LLVM annotates `nonnull` / `dereferenceable` on those call arguments (as well as C++ deleting destructors like `_ZdlPvm`), `llvm_parser.cpp` now tracks `callArgNonNull` and `llvm2wat.cpp` emits direct `(ptr.free p)` / `(ptr.realloc p newSz)` for `___rust_dealloc`, `___rust_realloc`, `segmem_free`, and any `nonnull`/`dereferenceable`-annotated C/C++ `free`/`operator delete`/`realloc` call (nullable C/C++ calls retain the guard).
+* **Outer `cap != 0` guard (still needed):** The remaining `if` is **not** checking "already freed" — it is emitted directly by `rustc`'s `RawVecInner::deallocate` into LLVM IR because an empty `Vec<T>` (`cap == 0`) does not allocate and stores `NonNull::dangling()` (`align_of::<T>()`, e.g. `ptr(0, 4)` for `Vec<u32>`, not `null`) for niche optimization. When the `Vec` comes from an opaque cross-module import (such as `Dsu::new` in `examples/llvm_rust/07_disjoint_set_library/main.wat`), LLVM cannot statically prove `cap != 0` and must keep the branch.
+* **Why `ptr.free` traps instead of silently ignoring already-freed pointers:** Deterministic double-free detection (and trapping on null, forged, or non-zero-offset pointers) is a core VM safety invariant (`04_double_free.trap.expected.txt`). Furthermore, `MemoryStore` recycles freed segment IDs via `freeList_`, so silently ignoring a stale handle could instead destroy a newly allocated object reusing that ID. Relaxing `ptr.free` wouldn't remove the `cap != 0` check in Rust anyway, since `rustc` emits that check before `llvm2wat` runs.
+
+---
+
 ## Guest Rust & Build/Test Workflow
 
 ### Do all Rust guest modules need `#![no_std]` and a `#[global_allocator]`?
