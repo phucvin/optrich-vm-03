@@ -23,6 +23,33 @@ See [Architecture & Memory Model](architecture.md) for the full design rationale
 
 ---
 
+### Can `ptr` be made unforgeable?
+
+Yes—`ptr` (`0x6E`) is already a distinct, statically typed Wasm value type on the operand stack and in locals, which gives `segmem-vm-01` a strong head start. However, making `ptr` truly unforgeable requires closing **four forgery vectors** that exist today:
+
+1. **`ptr.from_i32` (`inttoptr`):** Guest code can cast any arbitrary `i32` into a `ptr`.
+2. **In-memory type punning:** Because segments are flat `uint8_t[]` byte arrays with no side metadata, guest code can write a guessed address with `ptr.write_i32` and read it back with `ptr.read_ptr`.
+3. **Cross-allocation arithmetic:** Already blocked in `vaddr` and `packed` modes via per-allocation bounds checks, but possible in `mmap` mode where allocations share a contiguous 8 GiB arena.
+4. **Temporal forgery (ABA reuse):** Freeing a segment and recycling its address/ID allows a stale `ptr` to alias a newly allocated block belonging to another module.
+
+The preferred design for closing these without giving up `wasm32` 4-byte pointers or flat C/Rust layouts is **Option A (CHERI-style 1-bit shadow tags per 4-byte word + restricted `ptr.from_i32` over `vaddr`)**, which could be added as an opt-in `--mem-mode=vaddr-tagged` backend. See [Targeting Unforgeable `ptr` Capabilities](targeting-unforgeable.md) for the full design comparison and tradeoffs.
+
+---
+
+### Why is `ptr.from_i32` needed?
+
+Even when guest code is written in safe Rust or normal C, `llvm2wat` needs `ptr.from_i32` (LLVM `inttoptr`) for five concrete patterns that appear throughout real compiled modules:
+
+1. **Rust `NonNull::dangling()` for empty `Vec<T>`, `String`, and ZSTs:** An empty `Vec<u32>` or `String` does not allocate on the heap, yet `NonNull<T>` must hold a non-zero, properly aligned address (so `Option<Vec<T>>` niche optimization can use `0` for `None`). `rustc` therefore materializes small alignment constants like `(ptr.from_i32 (i32.const 1))` (for `u8`/`String`, e.g. `09_zero_copy_kv_parser/main.wat`) or `(ptr.from_i32 (i32.const 4))` (for `u32`, e.g. `07_disjoint_set_library/dsu.wat`, `16_reactive_signals/signals.wat`).
+2. **Packing `funcref` IDs into opaque `ptr` values:** LLVM uses a single opaque `ptr` type for both data pointers and function pointers. `llvm2wat` packs `ref.func` IDs (`1..65535`) into `ptr` via `(ptr.from_i32 (funcref.to_i32 (ref.func $fn)))` so callbacks and trait-object drop/method pointers can be passed and stored anywhere a `ptr` is expected.
+3. **Sentinel pointer values & low-bit pointer tagging:** C and Rust libraries use sentinel addresses such as `(void*)-1` (`(ptr.from_i32 (i32.const -1))` in `16_reactive_signals/main.wat`) and tagged pointers (`ptr.to_i32` → set/clear low alignment bits → `ptr.from_i32`, as in `04_enums_niches_and_ptrtoint.rs`).
+4. **LLVM `-O2` integer-carrier roundtrips (`Result` / `Option` / `phi`):** Even when source code never casts a pointer to an integer, LLVM's optimizer frequently merges a real allocation pointer and a dangling/error constant into a single `i32` `phi` or `select` (for example, `dsu.wat:54–57` stores either `4` or `ptr.to_i32($2)` into an `i32` local and converts it back with `ptr.from_i32`).
+5. **Host-safety trap tests:** Negative tests like `15_host_safety_and_trap_guards/traps.wat` deliberately construct forged pointers via `ptr.from_i32` to verify the VM traps deterministically without touching host memory.
+
+*(Note: Under a future unforgeable `vaddr-tagged` mode, cases 1, 2, and non-dereferenceable sentinels like `-1` can still work safely because they are never dereferenced as data, while case 4 can be eliminated by retyping `i32` pointer-carrier `if`/blocks back to `ptr` in `binaryen_opt.cpp` and case 3 can use Rust Strict Provenance `ptr::with_addr` / `ptr.add`.)*
+
+---
+
 ### Why was the standard `wasm32` linear-memory transpiler deprecated in favor of LLVM IR → SegMem WAT?
 
 Standard `wasm32` erases pointer provenance into flat 32-bit offsets inside a single linear memory. Once lowered to `wasm32`, a transpiler cannot reliably distinguish pointers from integers or recover which allocation a pointer belongs to, so idiomatic Rust/C structs (e.g., `&[T]`, `Vec<T>`, structs containing pointers) cannot be automatically lowered to per-allocation `ptr` values for zero-copy sharing across modules.
