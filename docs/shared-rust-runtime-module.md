@@ -137,16 +137,60 @@ Once the remaining IR lowering gaps in [`docs/todo.md`](todo.md) are closed — 
   1. Partition `libcore`/`liballoc` by **strongly connected components (SCCs)** at build time to guarantee a strict DAG of shards, or
   2. Add **two-phase cyclic module linking** in `Runtime` (register all module exports/tables first, then bind imports).
 
-### 3. Pre-Compiled Generic Shards for Common Concrete Types
-For heavy algorithmic generics (`core::slice::sort`, `BTreeMap`, `HashMap`), we can optionally pre-compile concrete specialization shards — acting like a shared monomorphization cache:
-- e.g. `rust_sort_u32.wasm`, `rust_sort_i32.wasm`, `rust_sort_u64.wasm`, `rust_sort_str.wasm`, `rust_btree_u64_u64.wasm`, `rust_hashmap_str_u64.wasm`.
-- When `llvm2wat` sees a local monomorphization matching a known pre-compiled shard (canonical comparator/type), it drops the local body and emits an import; uncommon user types or custom closures (`sort_by(|a, b| ...)`) fall back to internalized local monomorphization.
-- Small generic helpers (`Option::map`, `Vec::len`, `Iterator::next`) remain inlined in user modules for performance.
+### 3. Demand-Driven Generic Specialization Modules (`--mono-cache-dir`)
+Rather than maintaining a hardcoded allowlist of pre-compiled types, we can generalize generic sharing across **both `core`/`alloc` and arbitrary user generic libraries** by emitting concrete specializations into their own reusable Wasm modules on demand:
+
+- **How it works (zero `rustc` modifications):**
+  - Rust v0 mangled symbols already encode `(defining_crate, item_path, concrete_type_args)`. Stripping the per-referencing-crate instantiation suffix gives a **canonical symbol** shared by every user crate that instantiates the same generic with the same concrete types (e.g. `BTreeMap<u64, Order>::insert`, `slice::sort::<u32>`, or `my_graph::Graph<NodeId>::bfs`).
+  - When `llvm2wat` compiles a user `.ll` with `--mono-cache-dir <dir>`, any `define` whose **defining crate ≠ current crate** and that passes extraction heuristics is mapped to a specialization module (e.g. `mono_<crate>_<hash>.wasm`):
+    - **Cache miss:** Extract the function (plus any private immutable `ptr.data` constants it references) into `<dir>/mono_<crate>_<hash>.wasm`.
+    - **Cache hit:** Skip lowering the local body completely.
+  - In the user module, replace the local definition with `(import "mono_<crate>_<hash>" "<canonical_sym>" ...)`.
+  - Multiple user modules (`A.wasm`, `B.wasm`, `C.wasm`) automatically share the exact same specialized `.wasm` module, and `Runtime::instantiateWithResolver` loads it only when actually imported.
+- **Key heuristics & edge cases:**
+  - **Size / hotness threshold:** Only extract non-trivial or cold bodies (e.g. ≥ 20–30 IR instructions, loops, recursion, or `#[cold]` paths like `sort`, `BTreeMap` rebalance, `HashMap` rehash). Keep small helpers (`Option::map`, `Vec::len`, `Iterator::next`) inlined in user modules.
+  - **Skip non-shareable types:** Do not extract instantiations containing anonymous closures (`NC...` in v0 mangling, e.g. `sort_by(|a, b| ...)`) or private crate-local types.
+  - **User-type cycles:** If `types.wasm` defines `Order` *and* calls `sorter::sort<Order>` (which in turn calls `Order::cmp` in `types.wasm`), `types.wasm` ↔ `mono_sorter_Order.wasm` forms a cycle — cleanly handled once `Runtime` supports two-phase cyclic linking.
+  - **Read-only globals:** Copy any referenced private LLVM constant globals into the extracted specialization module as immutable `ptr.data` segments.
 
 ### 4. Path to Full Rust `std` (No `#![no_std]`) with Tiny User Modules
 In standard Wasm, per-module linear memory makes dynamically sharing `std`/`alloc`/`core` impractical without copying or sacrificing isolation, so every Rust `.wasm` binary statically bundles `core` + `alloc` + `std` (100 KB–2 MB+).
 
-Because SegMem passes `ptr` capability handles across module boundaries with zero copying and per-allocation bounds checks, **`std`, `alloc`, and `core` can live as shared on-demand `.wasm` shards**, leaving normal Rust user modules at just a few KB of business logic. Reaching full `std` requires:
-1. Closing the remaining `llvm2wat` IR gaps (`i128` ops, remaining intrinsics, small-vector scalarization).
-2. Building `std` once via `-Z build-std=std,panic_abort` (`wasm64-unknown-unknown`, `-C panic=abort`, where `std::sync` locks are single-threaded no-ops) and sharding its bitcode into on-demand `.wasm` modules.
-3. Wiring a thin host PAL for OS-facing features: `stdout`/`stderr` (`println!`) → host write/trace, `RandomState` (`HashMap`) → host entropy, and `Instant`/`SystemTime` → host clock (leaving unsupported OS APIs like `fs`/`net` as stubs or optional capability imports).
+Because SegMem passes `ptr` capability handles across module boundaries with zero copying and per-allocation bounds checks, **`std`, `alloc`, and `core` can live as shared on-demand `.wasm` shards**, leaving normal Rust user modules at just a few KB of business logic.
+
+---
+
+## Future Implementation Plan (Post-[`targeting-wasm32.md`](targeting-wasm32.md))
+
+> [!NOTE]
+> **Sequencing:** Phases 5–8 below are planned **after** [`docs/targeting-wasm32.md`](targeting-wasm32.md) lands, so that sharded `core`/`alloc`/`std` modules and the generic monomorphization cache are built once against the target ABI (enabling stable Rust `wasm32-unknown-unknown` as well as `wasm64`).
+
+### Phase 5 — Runtime Cyclic Linking & Remaining `llvm2wat` IR Gaps
+1. **Two-phase cyclic module linking in `Runtime` ([`src/runtime.cpp`](../src/runtime.cpp)):**
+   - Split instantiation into (a) allocate instances + register exports/function tables for all modules in a strongly connected component, then (b) bind cross-module imports and run init/start.
+   - Unblocks both `libcore` cross-module cycles (`core::str` ↔ `core::fmt`) and user-type generic specialization cycles (`types.wasm` ↔ `mono_lib_Type.wasm`).
+2. **Close `llvm2wat` IR gaps ([`docs/todo.md`](todo.md)):**
+   - Full `i128` arithmetic, comparison, and shift lowering (required for `core::fmt` and `core::num`).
+   - Remaining overflow, saturating, bit, and math intrinsics + small SIMD vector scalarization.
+
+### Phase 6 — Demand-Driven Generic Specialization Extraction (`--mono-cache-dir`)
+1. **Canonical Rust v0 symbol parser in `llvm2wat`:**
+   - Extract `(defining_crate, canonical_symbol, contains_closure_or_local_type)` from Rust v0 mangled names, stripping the per-referencing-crate instantiation suffix.
+2. **Extraction pass + `--mono-cache-dir <dir>` CLI flag:**
+   - Identify cross-crate monomorphizations above the IR instruction/complexity threshold (skipping closures and tiny inlineable helpers).
+   - Emit missing specialization modules (function + transitive private `ptr.data` constants + external imports) into `<dir>/mono_<crate>_<hash>.wasm`, and replace local definitions in user modules with imports.
+   - Add multi-module tests verifying two user crates instantiating the same generic library (`my_sorter::sort<Order>`, `core::slice::sort::<u32>`, `BTreeMap<u64, u64>`) produce one shared specialization `.wasm` imported by both, with bit-for-bit identical VM & JIT results.
+
+### Phase 7 — Automated Sharding of `libcore` & `liballoc` Bitcode
+1. Build a script/driver that compiles `libcore` and `liballoc` bitcode through `llvm2wat` into subsystem `.wasm` shards (`rust_core_str`, `rust_core_num`, `rust_core_fmt`, `rust_core_unicode`, `rust_alloc_string`, `rust_alloc_str`, while optionally retaining the compact `rust_alloc` `RawVec` override).
+2. Teach `llvm2wat` symbol resolution to map external `core`/`alloc` `declare`s to their corresponding shard modules, and teach `Runtime` resolver search paths (`-L`) to auto-discover shards on demand.
+3. Add a `--warn-local-std` diagnostic flag and CI test asserting zero unexpected local `core`/`alloc` definitions or accidental exports.
+
+### Phase 8 — Full Rust `std` Support (`-Z build-std=std,panic_abort`)
+1. Compile `libstd` (with `-C panic=abort` and single-threaded no-op `std::sync` primitives) into on-demand `.wasm` runtime shards using the Phase 7 pipeline.
+2. Add a thin host PAL module for OS-facing `std` features:
+   - `stdout`/`stderr` (`println!`, `eprintln!`) → host write/trace
+   - `RandomState` (`HashMap`) → host entropy (or deterministic seed option)
+   - `Instant`/`SystemTime` → host clock
+   - `fs`/`net`/`env` → clean `Unsupported` stubs (or optional host capability imports).
+3. Add end-to-end standard Rust examples (no `#![no_std]`, using `println!`, `HashMap`, `BTreeMap`, `format!`, `String`, `Vec`) and benchmark user `.wasm` size vs. standard statically linked Rust Wasm.
