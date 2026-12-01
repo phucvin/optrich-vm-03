@@ -7,16 +7,8 @@ This document tracks deferred work and future enhancements beyond the completed 
 ## Later / Deferred
 
 ### 1. LLVM IR Coverage Gaps
-* **Full `i128` arithmetic, comparison, and shift ops:** `flattenType` currently maps `i128` to `(i64, i64)`, but full 128-bit add/sub/mul/div/rem/shift/icmp lowering is deferred (needed when Rust code pulls in `core::fmt` or heavy 128-bit math).
-* **Remaining overflow, saturating, bit, & math intrinsics (`src/llvm2wat.cpp` `lowerIntrinsic`):**
-  * Signed multiply overflow (`llvm.smul.with.overflow.{i32,i64}`) and narrower integer widths (`.i8`, `.i16`).
-  * Saturating integer arithmetic (`llvm.uadd.sat.*`, `llvm.usub.sat.*`, `llvm.sadd.sat.*`, `llvm.ssub.sat.*`).
-  * Bit/funnel shifts & byte-swaps (`llvm.bswap.*`, `llvm.bitreverse.*`, `llvm.fshl.*`, `llvm.fshr.*`).
-  * Additional float/`libm` intrinsics (`llvm.fma.*`, `llvm.copysign.*`, `llvm.minnum.*`/`maxnum.*`, `llvm.round.*`, `llvm.rint.*`, and host-forwarded transcendentals `sin`/`cos`/`exp`/`log`/`pow`).
-* **Small SIMD vector scalarization (`<2 x i32>`, `<4 x i32>`, `<2 x i64>`, etc.):** Lex, parse, and scalarize fixed-width LLVM vector types and `insertelement`/`extractelement`/`shufflevector` so `-O2`/`-O3` auto-vectorized IR compiles without passing `-fno-vectorize -fno-slp-vectorize`.
-* **Rust `liballoc` slow-path helpers & shared runtime module** (see [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md) for full context and implementation plan): Standalone `--crate-type=lib` Rust crates either emit external calls to pre-monomorphized `liballoc` symbols (`alloc::raw_vec::RawVecInner::grow_one`, `finish_grow`, `handle_error`/`capacity_overflow`) or duplicate 50+ lines of `RawVec` growth logic (and accidental `grow~*` exports) in every `-O` module. Either:
-  * Factor common `alloc`/`core` helpers into a shared `rust_alloc` / `rust_core` Wasm/WAT module imported by user modules (recommended; detailed in [`shared-rust-runtime-module.md`](shared-rust-runtime-module.md)), or
-  * Synthesize inline/local WAT helpers in `llvm2wat` or link `liballoc.rlib` bitcode before lowering so arbitrary `Vec::push` growth works without pre-sizing (`Vec::with_capacity`).
+*(Full `i128` arithmetic/shifts/comparisons, overflow/saturating/bit/funnel-shift/float intrinsics, `<N x T>` SIMD vector scalarization, cyclic module linking, `--mono-cache-dir`, `--shard-std-dir`, and `std_pal` are implemented; see [`docs/shared-rust-runtime-module.md`](shared-rust-runtime-module.md).)*
+* **Host-forwarded transcendental `libm` intrinsics (`src/llvm2wat.cpp` `lowerIntrinsic`):** `llvm.sin.*`, `llvm.cos.*`, `llvm.exp.*`, `llvm.log.*`, `llvm.pow.*` (currently only core Wasm float ops + `fma`/`copysign`/`minnum`/`maxnum`/`round`/`rint`/`nearbyint` are lowered).
 
 ### 2. Target & Language Frontends
 * **Zig (`zig build-obj -target wasm32-freestanding -femit-llvm-ir`):** Add end-to-end Zig examples with a thin `std.mem.Allocator` backed by `ptr.alloc`/`ptr.free`, plus Zig ↔ Rust/C zero-copy slice interop.
@@ -32,6 +24,9 @@ This document tracks deferred work and future enhancements beyond the completed 
   * **Dedicated `ptr.frame_alloc` stack-frame fast path (`src/vm.cpp`, `src/compiler.cpp`):** Cache `(uint8_t* frameBase, uint32_t frameSize)` in the active call frame on `PtrFrameAlloc` and emit `FrameRead*Imm` / `FrameWrite*Imm` for `$__frame` accesses to bypass `blocks_[seg_id]` indirection; statically verify constant-offset bounds when `ptr.frame_alloc (i32.const N)` has a constant size.
   * **1-entry MRU segment cache (benchmark-gated):** Cache `(HandleId lastId, uint8_t* lastData, uint32_t lastSize)` in registers inside `executeGuest` (invalidated on `PtrFree`, `PtrFrameFree`, `PtrRealloc`, and host calls); keep only if `make bench` and `make bench-llvm2wat` show a net win over pointer-chasing overhead.
 * **Baseline JIT compiler (x86_64 & loop-invariant hoisting):** AArch64 baseline JIT (`include/segmem/jit.hpp`, `src/jit.cpp`, `segmem --jit`) with inline `ptr.*` bounds-check fast paths is implemented; future work includes an `x86_64` backend and loop-invariant segment/bounds hoisting.
+
+### 5. Security / Unforgeable `ptr` (Optional)
+* **CHERI-style 1-bit shadow tags (`--mem-mode=vaddr-tagged`):** Add `MemoryMode::TaggedVAddr` with a 1-bit validity bitmap per 4-byte word in `MemoryStore` and restricted `ptr.from_i32` (`v < 0x10000`) for stronger intra-runtime isolation; see [`docs/targeting-unforgeable.md`](targeting-unforgeable.md).
 
 ---
 

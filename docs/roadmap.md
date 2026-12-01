@@ -44,7 +44,7 @@
 * **VM & Memory Additions:** Unified `ptr` (`0x6E`) value type and `ptr.*` opcodes (retiring legacy `handle`/`mem.*`), `funcref.to_i32`/`from_i32`, saturating `trunc_sat`, small-block pool, LIFO stack-frame arena (`ptr.frame_alloc`/`ptr.frame_free`), native C++ Binaryen (`wasm-opt`) optimization bridge, AArch64 baseline JIT, and peephole superinstructions.
 * **SegMem Wasm Binary Format (`0xF0` prefix):** Added standard `\0asm` binary encoder/decoder (`include/segmem/wasm_binary.hpp`, `src/wasm_binary.cpp`) so `llvm2wat --emit-wasm` and `compileLlvmToModule` compile directly to `CompiledModule` without WAT text round-tripping at runtime.
 * **Stackifier CFG Structurization:** Loop-aware RPO Stackifier lowers reducible CFGs with 0 dispatch loops across the test suite.
-* **Deferred / Later:** See [`docs/todo.md`](todo.md) (`i128` full ops, SIMD scalarization, Zig/TinyGo, ASan/fuzzing, x86_64 baseline JIT).
+* **Deferred / Later:** See [`docs/todo.md`](todo.md) (transcendental `libm` intrinsics, Zig/TinyGo, ASan/fuzzing, x86_64 baseline JIT, optional `--mem-mode=vaddr-tagged`).
 
 ---
 
