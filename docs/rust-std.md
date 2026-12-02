@@ -168,6 +168,26 @@ To avoid statically duplicating `core`/`alloc`/`std` into every user `.wasm` mod
 
 ---
 
+## Current Gaps & Why More Work Is Needed
+
+While the current prototype proves that `std` collections (`Vec`, `String`, `BTreeMap`, `HashMap`) can execute on SegMem's segmented `ptr` model, three major gaps remain before Rust `std` support reaches the intended state:
+
+1. **`std` / `alloc` code is not cleanly separated from user modules:**
+   - By default, a 49-line `main.rs` compiles to **~18 KB** because `rustc` monomorphizes `Vec`, `String`, `BTreeMap`, and `HashMap` directly into `main.ll` (only `raw_vec_grow_one` is split out to `rust_alloc`).
+   - Even with `--mono-cache-dir`, `main.wasm` only drops from ~18 KB to ~13 KB because `rustc -C opt-level=2` aggressively inlines `Vec`/`String`/`BTreeMap` into `main()`, and closure-parameterized generics (`RawTable::reserve_rehash<make_hasher::{closure#0}>`, `LazyStorage::initialize`) cannot be extracted across crates.
+   - `--shard-std-dir` is not even triggered on `01_std_collections` because `main.ll` contains no external `core`/`alloc`/`std` `declare`s—so the goal of genuinely tiny user modules backed by shared `std` modules is not yet achieved in practice.
+
+2. **Not idiomatic `std` yet (manual FFI instead of a real `std::sys` PAL):**
+   - [`01_std_collections/main.rs`](../examples/llvm_rust_std/01_std_collections/main.rs) cannot use `println!()`, `format!()`, or `std::time::Instant::now()`; it manually declares `#[link(wasm_import_module = "std_pal")] extern "C" { fn write_stdout(...); fn monotonic_time_ns(); }`.
+   - It must be compiled as `--crate-type=lib` with `#[no_mangle] pub extern "C" fn main() -> i32` rather than a normal binary crate with `fn main()`.
+   - Under the hood, `std` bridging currently relies on a few symbol-matching shims in `llvm2wat` (`hashmap_random_keys`, `Fallibility`) rather than a real `std::sys` PAL (e.g., via `-Z build-std` or a custom target) wiring `std::io`, `std::fmt`, `std::time`, `std::env`, etc. to `std_pal`.
+
+3. **Toolchain & Binaryen rough edges:**
+   - Running `./build/segmem examples/llvm_rust_std/01_std_collections/main.ll` directly fails with `CompileError: unknown value type 'nullref'` because Binaryen optimization breaks on the lowered WAT, forcing a manual 2-step `llvm2wat --no-binaryen` → `segmem` workflow.
+   - `--mono-cache-dir` and `--shard-std-dir` are manual opt-in flags rather than an automatic, cohesive build and runtime workflow.
+
+---
+
 ## Related Documentation
 
 - [Shared Rust Runtime & Phases 5–8 Design](shared-rust-runtime-module.md) — Detailed architecture of `rust_alloc`, cyclic linking, mono-cache extraction, `std` sharding, and `std_pal`.
